@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Key subtitle passages ({0} of {1}):",
   "VOTSummaryDisclaimer": "This is an automatic selection of key sentences, not an AI-generated summary.",
   "VOTSummaryLoaded": "Subtitles retrieved: {0}.",
-  "VOTSummaryDone": "Done. Processed {0} subtitle lines locally."
+  "VOTSummaryDone": "Done. Processed {0} subtitle lines locally.",
+  "forkAudioCache": {
+    "title": "Audio translation cache",
+    "enabled": "Use saved translations",
+    "saveNew": "Save new translations to cache",
+    "background": "Full background audio download",
+    "limit": "Limit MiB (0 = unlimited)",
+    "retention": "Retention days (0 = unlimited)",
+    "evict": "Evict old entries",
+    "error": "Cache error: ",
+    "stored": "Stored: ",
+    "quota": "Free quota: ",
+    "downloading": "Downloading: ",
+    "delete": "Delete",
+    "save": "Save",
+    "clear": "Clear cache",
+    "confirm": "Delete all inactive translations?",
+    "refresh": "Refresh"
+  }
 }

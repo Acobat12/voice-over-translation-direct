@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Kľúčové úryvky titulkov ({0} z {1}):",
   "VOTSummaryDisclaimer": "Ide o automatický výber dôležitých viet, nie o zhrnutie neurónovou sieťou.",
   "VOTSummaryLoaded": "Získané titulky: {0}.",
-  "VOTSummaryDone": "Hotovo. Lokálne spracovaných {0} riadkov titulkov."
+  "VOTSummaryDone": "Hotovo. Lokálne spracovaných {0} riadkov titulkov.",
+  "forkAudioCache": {
+    "title": "Vyrovnávacia pamäť zvukových prekladov",
+    "enabled": "Používať uložené preklady",
+    "saveNew": "Ukladať nové preklady do vyrovnávacej pamäte",
+    "background": "Úplné sťahovanie zvuku na pozadí",
+    "limit": "Limit MiB (0 = neobmedzený)",
+    "retention": "Dni uchovávania (0 = neobmedzené)",
+    "evict": "Odstraňovať staré položky",
+    "error": "Chyba vyrovnávacej pamäte: ",
+    "stored": "Uložené: ",
+    "quota": "Voľná kvóta: ",
+    "downloading": "Sťahovanie: ",
+    "delete": "Odstrániť",
+    "save": "Uložiť",
+    "clear": "Vymazať vyrovnávaciu pamäť",
+    "confirm": "Odstrániť všetky neaktívne preklady?",
+    "refresh": "Obnoviť"
+  }
 }

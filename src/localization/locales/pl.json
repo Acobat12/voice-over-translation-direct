@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Kluczowe fragmenty napisów ({0} z {1}):",
   "VOTSummaryDisclaimer": "To automatyczny wybór ważnych zdań, a nie streszczenie tworzone przez sieć neuronową.",
   "VOTSummaryLoaded": "Pobrano napisy: {0}.",
-  "VOTSummaryDone": "Gotowe. Przetworzono lokalnie {0} wierszy napisów."
+  "VOTSummaryDone": "Gotowe. Przetworzono lokalnie {0} wierszy napisów.",
+  "forkAudioCache": {
+    "title": "Pamięć podręczna tłumaczeń audio",
+    "enabled": "Używaj zapisanych tłumaczeń",
+    "saveNew": "Zapisuj nowe tłumaczenia w pamięci podręcznej",
+    "background": "Pobieraj całe audio w tle",
+    "limit": "Limit MiB (0 = bez limitu)",
+    "retention": "Dni przechowywania (0 = bez limitu)",
+    "evict": "Usuwaj stare wpisy",
+    "error": "Błąd pamięci podręcznej: ",
+    "stored": "Zapisano: ",
+    "quota": "Wolny limit: ",
+    "downloading": "Pobieranie: ",
+    "delete": "Usuń",
+    "save": "Zapisz",
+    "clear": "Wyczyść pamięć podręczną",
+    "confirm": "Usunąć wszystkie nieaktywne tłumaczenia?",
+    "refresh": "Odśwież"
+  }
 }

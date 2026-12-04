@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Fragmentet kryesore të titrave ({0} nga {1}):",
   "VOTSummaryDisclaimer": "Kjo është një përzgjedhje automatike e fjalive të rëndësishme, jo një përmbledhje nga rrjeti nervor.",
   "VOTSummaryLoaded": "Titrat e marrë: {0}.",
-  "VOTSummaryDone": "Gati. U përpunuan lokalisht {0} rreshta titrash."
+  "VOTSummaryDone": "Gati. U përpunuan lokalisht {0} rreshta titrash.",
+  "forkAudioCache": {
+    "title": "Memoria e përkohshme e përkthimeve audio",
+    "enabled": "Përdor përkthimet e ruajtura",
+    "saveNew": "Ruaj përkthimet e reja në memorie",
+    "background": "Shkarkim i plotë i audios në sfond",
+    "limit": "Kufiri MiB (0 = pa kufi)",
+    "retention": "Ditët e ruajtjes (0 = pa kufi)",
+    "evict": "Hiq hyrjet e vjetra",
+    "error": "Gabim i memories së përkohshme: ",
+    "stored": "Ruajtur: ",
+    "quota": "Kuotë e lirë: ",
+    "downloading": "Duke shkarkuar: ",
+    "delete": "Fshi",
+    "save": "Ruaj",
+    "clear": "Pastro memorien e përkohshme",
+    "confirm": "Të fshihen të gjitha përkthimet joaktive?",
+    "refresh": "Rifresko"
+  }
 }

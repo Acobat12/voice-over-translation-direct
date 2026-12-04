@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Petikan utama sari kata ({0} daripada {1}):",
   "VOTSummaryDisclaimer": "Ini ialah pemilihan automatik ayat penting, bukan ringkasan oleh rangkaian neural.",
   "VOTSummaryLoaded": "Sari kata diperoleh: {0}.",
-  "VOTSummaryDone": "Selesai. {0} baris sari kata diproses secara setempat."
+  "VOTSummaryDone": "Selesai. {0} baris sari kata diproses secara setempat.",
+  "forkAudioCache": {
+    "title": "Cache terjemahan audio",
+    "enabled": "Gunakan terjemahan yang disimpan",
+    "saveNew": "Simpan terjemahan baharu dalam cache",
+    "background": "Muat turun audio penuh di latar belakang",
+    "limit": "Had MiB (0 = tanpa had)",
+    "retention": "Hari penyimpanan (0 = tanpa had)",
+    "evict": "Buang entri lama",
+    "error": "Ralat cache: ",
+    "stored": "Disimpan: ",
+    "quota": "Kuota tersedia: ",
+    "downloading": "Memuat turun: ",
+    "delete": "Padam",
+    "save": "Simpan",
+    "clear": "Kosongkan cache",
+    "confirm": "Padam semua terjemahan tidak aktif?",
+    "refresh": "Muat semula"
+  }
 }

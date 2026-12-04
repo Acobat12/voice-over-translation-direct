@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Trechos principais das legendas ({0} de {1}):",
   "VOTSummaryDisclaimer": "Esta é uma seleção automática de frases importantes, não um resumo gerado por uma rede neural.",
   "VOTSummaryLoaded": "Legendas obtidas: {0}.",
-  "VOTSummaryDone": "Concluído. {0} linhas de legendas processadas localmente."
+  "VOTSummaryDone": "Concluído. {0} linhas de legendas processadas localmente.",
+  "forkAudioCache": {
+    "title": "Cache de traduções de áudio",
+    "enabled": "Usar traduções guardadas",
+    "saveNew": "Guardar novas traduções no cache",
+    "background": "Transferência completa de áudio em segundo plano",
+    "limit": "Limite MiB (0 = ilimitado)",
+    "retention": "Dias de retenção (0 = ilimitado)",
+    "evict": "Remover entradas antigas",
+    "error": "Erro de cache: ",
+    "stored": "Guardado: ",
+    "quota": "Quota disponível: ",
+    "downloading": "A transferir: ",
+    "delete": "Eliminar",
+    "save": "Guardar",
+    "clear": "Limpar cache",
+    "confirm": "Eliminar todas as traduções inativas?",
+    "refresh": "Atualizar"
+  }
 }

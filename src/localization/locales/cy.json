@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Darnau allweddol o'r isdeitlau ({0} o {1}):",
   "VOTSummaryDisclaimer": "Detholiad awtomatig o frawddegau pwysig yw hwn, nid crynodeb gan rwydwaith niwral.",
   "VOTSummaryLoaded": "Cafwyd isdeitlau: {0}.",
-  "VOTSummaryDone": "Wedi gorffen. Proseswyd {0} llinell o isdeitlau'n lleol."
+  "VOTSummaryDone": "Wedi gorffen. Proseswyd {0} llinell o isdeitlau'n lleol.",
+  "forkAudioCache": {
+    "title": "Celc cyfieithiadau sain",
+    "enabled": "Defnyddio cyfieithiadau sydd wedi'u cadw",
+    "saveNew": "Cadw cyfieithiadau newydd yn y celc",
+    "background": "Lawrlwytho'r sain gyfan yn y cefndir",
+    "limit": "Terfyn MiB (0 = diderfyn)",
+    "retention": "Dyddiau cadw (0 = diderfyn)",
+    "evict": "Dileu hen gofnodion",
+    "error": "Gwall celc: ",
+    "stored": "Wedi'i gadw: ",
+    "quota": "Cwota rhydd: ",
+    "downloading": "Wrthi'n lawrlwytho: ",
+    "delete": "Dileu",
+    "save": "Cadw",
+    "clear": "Clirio'r celc",
+    "confirm": "Dileu pob cyfieithiad anweithredol?",
+    "refresh": "Adnewyddu"
+  }
 }

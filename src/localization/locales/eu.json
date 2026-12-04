@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Azpitituluen pasarte nagusiak ({0}/{1}):",
   "VOTSummaryDisclaimer": "Esaldi garrantzitsuen hautaketa automatikoa da hau, ez sare neuronal batek sortutako laburpena.",
   "VOTSummaryLoaded": "Azpitituluak lortu dira: {0}.",
-  "VOTSummaryDone": "Eginda. {0} azpititulu-lerro prozesatu dira lokalean."
+  "VOTSummaryDone": "Eginda. {0} azpititulu-lerro prozesatu dira lokalean.",
+  "forkAudioCache": {
+    "title": "Audio-itzulpenen cachea",
+    "enabled": "Erabili gordetako itzulpenak",
+    "saveNew": "Gorde itzulpen berriak cachean",
+    "background": "Deskargatu audio osoa atzeko planoan",
+    "limit": "Muga MiB (0 = mugagabea)",
+    "retention": "Gordetze-egunak (0 = mugagabea)",
+    "evict": "Kendu sarrera zaharrak",
+    "error": "Cachearen errorea: ",
+    "stored": "Gordeta: ",
+    "quota": "Kuota librea: ",
+    "downloading": "Deskargatzen: ",
+    "delete": "Ezabatu",
+    "save": "Gorde",
+    "clear": "Garbitu cachea",
+    "confirm": "Itzulpen inaktibo guztiak ezabatu?",
+    "refresh": "Freskatu"
+  }
 }

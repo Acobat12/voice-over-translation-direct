@@ -2,12 +2,15 @@
   height: 8px;
   aspect-ratio: 5;
   --vot-loader-bg: no-repeat
-    radial-gradient(
-      farthest-side,
-      rgba(var(--vot-onsurface-rgb, 0, 0, 0), 0.38) 94%,
-      transparent
-    );
-  background: var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg),
+  radial-gradient(
+    farthest-side,
+    rgba(var(--vot-onsurface-rgb, 0, 0, 0), 0.38) 94%,
+    transparent
+  );
+  background:
+    var(--vot-loader-bg),
+    var(--vot-loader-bg),
+    var(--vot-loader-bg),
     var(--vot-loader-bg);
   background-size: 20% 100%;
   animation:

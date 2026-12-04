@@ -1,5 +1,4 @@
 import YoutubeHelper from "@vot.js/ext/helpers/youtube";
-import { timeout } from "../utils/async";
 import debug from "../utils/debug";
 import { GM_fetch } from "../utils/gm";
 import { lang } from "../utils/localization";
@@ -1030,17 +1029,29 @@ export const SubtitlesProcessor = {
   async getSubtitles(
     client: SubtitlesClient,
     videoData: VideoDataForSubtitles,
+    {
+      getRequestData = () => videoData,
+      isCurrent = () => true,
+    }: {
+      getRequestData?: () =>
+        | VideoDataForSubtitles
+        | Promise<VideoDataForSubtitles>;
+      isCurrent?: () => boolean;
+    } = {},
   ): Promise<SubtitleDescriptor[]> {
-    const {
-      host,
-      url,
-      detectedLanguage: requestLang,
-      videoId,
-      duration,
-      subtitles: extraSubtitles = [],
-    } = videoData;
+    const extendedClient = client as ExtendedSubtitlesClient;
 
-    try {
+    {
+      if (!isCurrent()) return [];
+      const data = await getRequestData();
+      if (!isCurrent()) return [];
+      const {
+        host,
+        url,
+        videoId,
+        duration,
+        detectedLanguage: requestLang,
+      } = data;
       const requestPayload: SubtitlesRequestPayload = {
         videoData: {
           host: host as SubtitlesRequestPayload["videoData"]["host"],
@@ -1050,47 +1061,65 @@ export const SubtitlesProcessor = {
         },
         requestLang: requestLang as SubtitlesRequestPayload["requestLang"],
       };
-
-      const extendedClient = client as ExtendedSubtitlesClient;
-      const preferYandexSubtitlesFlow = shouldPreferYandexSubtitlesFlow(
-        extendedClient,
-        videoData,
-      );
-      const subtitlesRequest =
-        preferYandexSubtitlesFlow &&
-        typeof extendedClient.getSubtitlesYAImpl === "function"
-          ? extendedClient.getSubtitlesYAImpl({
-              videoData: {
-                ...videoData,
-                url: normalizeSubtitlesVideoUrl(videoData.url),
-              },
-              requestLang,
-              headers: {},
-            })
-          : client.getSubtitles(requestPayload);
-
-      const response = await Promise.race([
-        subtitlesRequest,
-        timeout(5000, "Timeout"),
-      ]);
-
-      const res = response as SubtitlesResponsePayload;
-      debug.log("[FORK] Subtitles response:", res);
-      if (res.waiting) {
-        console.error("[FORK] Failed to get Yandex subtitles");
+      debug.log("[FORK][subtitles] request source", {
+        url,
+        host,
+        videoId,
+        requestLang,
+      });
+      const useYA =
+        shouldPreferYandexSubtitlesFlow(extendedClient, data) &&
+        typeof extendedClient.getSubtitlesYAImpl === "function";
+      debug.log("[FORK][subtitles] request route", {
+        method: useYA ? "getSubtitlesYAImpl" : "getSubtitles",
+        client: client.constructor.name,
+        targetLanguage: data.responseLanguage,
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let res: SubtitlesResponsePayload;
+      try {
+        const request =
+          useYA && typeof extendedClient.getSubtitlesYAImpl === "function"
+            ? extendedClient.getSubtitlesYAImpl({
+                videoData: { ...data, url: normalizeSubtitlesVideoUrl(url) },
+                requestLang,
+                headers: {},
+              })
+            : client.getSubtitles(requestPayload);
+        res = await Promise.race([
+          request,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("Subtitles request timeout")),
+              15_000,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
       }
-
-      const yandexSubs = buildYandexSubtitles(res);
-
-      const all = [...yandexSubs, ...extraSubtitles];
-      return sortSubtitles(all, requestLang);
-    } catch (error) {
-      let message = "Error in getSubtitles function";
-      if (error instanceof Error && error.message === "Timeout") {
-        message = "Failed to get Yandex subtitles: timeout";
-      }
-      console.error(`[FORK] ${message}`, error);
-      throw error;
+      if (!isCurrent()) return [];
+      const latest = await getRequestData();
+      if (!isCurrent()) return [];
+      const changed =
+        latest.url !== url ||
+        latest.detectedLanguage !== requestLang ||
+        latest.host !== host ||
+        latest.videoId !== videoId ||
+        latest.exactTranslationSource !== data.exactTranslationSource;
+      debug.log("[FORK][subtitles] poll", {
+        waiting: res.waiting,
+        count: res.subtitles?.length ?? 0,
+        exactTranslationSource: Boolean(data.exactTranslationSource),
+        sourceChanged: changed,
+        languages: (res.subtitles ?? []).map((s) => ({
+          original: s.language,
+          translated: s.translatedLanguage,
+        })),
+      });
+      return changed
+        ? []
+        : sortSubtitles(buildYandexSubtitles(res), videoData.detectedLanguage);
     }
   },
 };

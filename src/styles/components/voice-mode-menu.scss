@@ -34,7 +34,8 @@
 
   &[data-selected="true"] {
     background: rgba(var(--vot-primary-rgb, 139, 180, 245), 0.18);
-    box-shadow: inset 0 0 0 1px rgba(var(--vot-primary-rgb, 139, 180, 245), 0.32);
+    box-shadow: inset 0 0 0 1px
+      rgba(var(--vot-primary-rgb, 139, 180, 245), 0.32);
   }
 
   &[data-selected="true"][data-mode="standard"] {
@@ -143,7 +144,8 @@
   transition: opacity var(--vot-duration-fast) var(--vot-easing-standard);
 }
 
-.vot-voice-mode-menu-item[data-selected="true"] .vot-voice-mode-menu-item-check {
+.vot-voice-mode-menu-item[data-selected="true"]
+  .vot-voice-mode-menu-item-check {
   opacity: 1;
 }
 

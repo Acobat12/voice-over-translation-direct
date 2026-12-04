@@ -1283,7 +1283,13 @@ export class VOTVideoManager {
       }
     }
 
+    const helperVideoUrl =
+      !rawVideoDataError && /^https?:\/\//i.test(String(rawVideoData.url || ""))
+        ? rawVideoData.url
+        : undefined;
+
     const videoData = {
+      helperVideoUrl,
       translationHelp,
       isStream,
       duration: Math.round(

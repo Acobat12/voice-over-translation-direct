@@ -253,7 +253,7 @@ export class VideoLifecycleController {
           err,
         );
       });
-    }, 800);
+    }, 0);
   }
 
   private getCurrentSourceKey(): string {

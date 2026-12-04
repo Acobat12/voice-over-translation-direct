@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "字幕の重要な箇所（{1}件中{0}件）：",
   "VOTSummaryDisclaimer": "これは重要な文の自動抽出であり、ニューラルネットワークによる要約ではありません。",
   "VOTSummaryLoaded": "字幕を取得しました：{0}。",
-  "VOTSummaryDone": "完了。字幕{0}行をローカルで処理しました。"
+  "VOTSummaryDone": "完了。字幕{0}行をローカルで処理しました。",
+  "forkAudioCache": {
+    "title": "音声翻訳キャッシュ",
+    "enabled": "保存済みの翻訳を使用",
+    "saveNew": "新しい翻訳をキャッシュに保存",
+    "background": "バックグラウンドで音声を完全にダウンロード",
+    "limit": "上限 MiB（0 は無制限）",
+    "retention": "保存日数（0 は無期限）",
+    "evict": "古い項目を削除",
+    "error": "キャッシュエラー: ",
+    "stored": "保存済み: ",
+    "quota": "空き容量: ",
+    "downloading": "ダウンロード中: ",
+    "delete": "削除",
+    "save": "保存",
+    "clear": "キャッシュを消去",
+    "confirm": "使用中でない翻訳をすべて削除しますか？",
+    "refresh": "更新"
+  }
 }

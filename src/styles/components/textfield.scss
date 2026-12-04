@@ -51,7 +51,9 @@
       border 0.2s,
       box-shadow 0.2s !important;
 
-    &:not(:focus):not(:is(.vot-show-placeholder, .vot-show-placeholer))::placeholder {
+    &:not(:focus):not(
+      :is(.vot-show-placeholder, .vot-show-placeholer)
+    )::placeholder {
       color: transparent !important;
     }
 

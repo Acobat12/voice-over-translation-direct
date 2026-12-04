@@ -1,3 +1,4 @@
+import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
 import type { VideoHandler } from "../../index";
 import { localizationProvider } from "../../localization/localizationProvider";
 import { SubtitlesProcessor } from "../../subtitles/processor";
@@ -6,7 +7,6 @@ import type {
   SubtitleDescriptor,
 } from "../../subtitles/types";
 import debug from "../../utils/debug";
-import { isVkPage } from "../../utils/pageContext";
 import { proxifyYandexSubtitlesUrl } from "./proxyShared";
 
 type IndexedSubtitleDescriptor = {
@@ -31,6 +31,169 @@ const VALID_SUBTITLE_FORMATS = new Set<SubtitleDescriptor["format"]>([
 const SUBTITLES_INDEX_OPTION_PATTERN = /^\d+$/u;
 const subtitlesSelectionRequestVersion = new WeakMap<VideoHandler, number>();
 const subtitlesListLogKey = new WeakMap<VideoHandler, string>();
+
+const RETRY_MS = 60_000;
+type SubtitleWatch = {
+  key: string;
+  url: string;
+  enabled: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+  running?: Promise<void>;
+  lastAudio?: string;
+  audioPending?: boolean;
+  translationKey?: string;
+  preparationPending?: boolean;
+};
+const watches = new WeakMap<VideoHandler, SubtitleWatch>();
+function currentWatch(handler: VideoHandler, watch: SubtitleWatch) {
+  return (
+    watches.get(handler) === watch &&
+    getCurrentSubtitlesCacheKey(handler) === watch.key &&
+    handler.videoData?.url === watch.url
+  );
+}
+export function stopSubtitlesWatch(handler: VideoHandler) {
+  const watch = watches.get(handler);
+  if (watch) clearTimeout(watch.timer);
+  watches.delete(handler);
+  nextSubtitlesSelectionRequestVersion(handler);
+}
+function watchFor(handler: VideoHandler): SubtitleWatch | undefined {
+  const key = getCurrentSubtitlesCacheKey(handler);
+  if (!key || !handler.videoData) return;
+  const old = watches.get(handler);
+  if (old && currentWatch(handler, old)) return old;
+  stopSubtitlesWatch(handler);
+  const watch: SubtitleWatch = {
+    key,
+    url: handler.videoData.url,
+    enabled: false,
+  };
+  watches.set(handler, watch);
+  return watch;
+}
+function scheduleCheck(handler: VideoHandler, watch: SubtitleWatch) {
+  clearTimeout(watch.timer);
+  if (!watch.enabled || !currentWatch(handler, watch)) return;
+  watch.timer = setTimeout(() => {
+    watch.timer = undefined;
+    if (watch.enabled && currentWatch(handler, watch))
+      void refreshWatchedSubtitles(handler, watch);
+  }, RETRY_MS);
+}
+async function selectBest(handler: VideoHandler, watch: SubtitleWatch) {
+  if (!watch.enabled || !currentWatch(handler, watch)) return;
+  const to = getPreferredSubtitlesLanguage(handler);
+  if (!to) return;
+  const best = pickBestSubtitlesIndex(
+    getIndexedSubtitleDescriptors(handler.subtitles),
+    getCacheDetectedLanguage(handler) ?? handler.translateFromLang,
+    to,
+  );
+  if (best == null) return;
+  const select = handler.uiManager.votOverlayView?.subtitlesSelect;
+  if (
+    select &&
+    getSelectedSubtitlesValue(select.selectedValues) === String(best) &&
+    handler.yandexSubtitles?.subtitles.length
+  )
+    return;
+  await changeSubtitlesLang.call(handler, String(best), true);
+}
+async function refreshWatchedSubtitles(
+  handler: VideoHandler,
+  watch: SubtitleWatch,
+  prepare = false,
+) {
+  if (!currentWatch(handler, watch) || (!watch.enabled && !prepare)) return;
+  if (watch.running) return watch.running;
+  clearTimeout(watch.timer);
+  watch.timer = undefined;
+  const task = (async () => {
+    try {
+      await handler.loadSubtitles(prepare);
+      await selectBest(handler, watch);
+    } catch (error) {
+      debug.log("[FORK][subtitles] background check failed", error);
+    } finally {
+      if (
+        currentWatch(handler, watch) &&
+        watch.enabled &&
+        !handler.subtitles.some(
+          (s) =>
+            s.source === "yandex" &&
+            langMatches(s.language, getPreferredSubtitlesLanguage(handler)),
+        )
+      )
+        scheduleCheck(handler, watch);
+    }
+  })();
+  watch.running = task;
+  try {
+    await task;
+  } finally {
+    if (watch.running === task) watch.running = undefined;
+    if (watch.preparationPending && currentWatch(handler, watch)) {
+      watch.preparationPending = false;
+      watch.audioPending = false;
+      void refreshWatchedSubtitles(handler, watch, true);
+    } else if (watch.audioPending && currentWatch(handler, watch)) {
+      watch.audioPending = false;
+      if (
+        !handler.subtitles.some(
+          (s) =>
+            s.source === "yandex" &&
+            langMatches(s.language, getPreferredSubtitlesLanguage(handler)),
+        )
+      )
+        void refreshWatchedSubtitles(handler, watch, !watch.enabled);
+    }
+  }
+}
+// Preparation is independent of the user's display preference.
+export function subtitlesTranslationRequested(handler: VideoHandler) {
+  const source = handler.translationHandler.subtitleTranslationSource;
+  if (
+    !source ||
+    source.id !== handler.videoData?.videoId ||
+    source.originalUrl !== handler.videoData?.url
+  )
+    return;
+  const watch = watchFor(handler);
+  if (!watch) return;
+  const key = JSON.stringify([source.videoData.url, source.requestLang]);
+  if (watch.translationKey === key) return;
+  watch.translationKey = key;
+  if (watch.running) {
+    watch.preparationPending = true;
+    return;
+  }
+  void refreshWatchedSubtitles(handler, watch, true);
+}
+export function subtitlesAudioReady(handler: VideoHandler, audioUrl: string) {
+  const watch = watches.get(handler);
+  if (
+    !watch ||
+    (!watch.enabled && !watch.translationKey) ||
+    !currentWatch(handler, watch) ||
+    watch.lastAudio === audioUrl
+  )
+    return;
+  watch.lastAudio = audioUrl;
+  if (
+    handler.subtitles.some(
+      (s) =>
+        s.source === "yandex" &&
+        langMatches(s.language, getPreferredSubtitlesLanguage(handler)),
+    )
+  )
+    return;
+  if (watch.running) {
+    watch.audioPending = true;
+    return;
+  }
+  void refreshWatchedSubtitles(handler, watch, !watch.enabled);
+}
 
 type SubtitleConsoleEntry = {
   index: number;
@@ -473,11 +636,13 @@ function clearSubtitleContent(
   if (handler.hasSubtitlesWidget()) handler.subtitlesWidget?.setContent(null);
   overlayView.downloadSubtitlesButton.hidden = true;
   handler.yandexSubtitles = null;
+  overlayView.syncSubtitlesButtonUi();
 }
 
 export async function changeSubtitlesLang(
   this: VideoHandler,
   subs: string,
+  automatic = false,
 ): Promise<VideoHandler> {
   debug.log("[onchange] subtitles", subs);
   const requestVersion = nextSubtitlesSelectionRequestVersion(this);
@@ -487,11 +652,25 @@ export async function changeSubtitlesLang(
   }
   overlayView.subtitlesSelect.setSelectedValue(subs);
   if (subs === DISABLED_SUBTITLES_VALUE) {
+    const watch = watchFor(this);
+    if (watch) {
+      watch.enabled = false;
+      clearTimeout(watch.timer);
+      watch.timer = undefined;
+    }
     clearSubtitleContent(this, overlayView);
     setSubtitleConsoleGlobals({ selected: null });
     return this;
   }
 
+  if (!automatic) {
+    const watch = watches.get(this);
+    if (watch) {
+      watch.enabled = false;
+      clearTimeout(watch.timer);
+      watch.timer = undefined;
+    }
+  }
   const subtitlesIndex = parseSubtitlesOptionIndex(subs);
   if (subtitlesIndex == null) {
     clearSubtitleContent(this, overlayView);
@@ -535,10 +714,13 @@ export async function changeSubtitlesLang(
 
   let fetchedSubtitles: ProcessedSubtitles;
 
+  overlayView.syncSubtitlesButtonUi(true);
   try {
     fetchedSubtitles = await SubtitlesProcessor.fetchSubtitles(subtitlesObj);
   } catch (error) {
     console.error("[FORK][subtitles][fetch failed]", subtitlesObj, error);
+    if (isCurrentSubtitlesSelectionRequest(this, requestVersion))
+      overlayView.syncSubtitlesButtonUi();
     return this;
   }
   if (!isCurrentSubtitlesSelectionRequest(this, requestVersion)) {
@@ -557,6 +739,7 @@ export async function changeSubtitlesLang(
     overlayView.subtitlesSelect.setSelectedValue(DISABLED_SUBTITLES_VALUE);
     overlayView.downloadSubtitlesButton.hidden = true;
     this.yandexSubtitles = null;
+    overlayView.syncSubtitlesButtonUi();
     return this;
   }
 
@@ -566,6 +749,7 @@ export async function changeSubtitlesLang(
     subtitlesObj.language,
   );
   overlayView.downloadSubtitlesButton.hidden = false;
+  overlayView.syncSubtitlesButtonUi();
   return this;
 }
 
@@ -619,7 +803,14 @@ export async function ensureSubtitlesForCurrentLangPair(this: VideoHandler) {
     return this;
   }
 
-  if (this.subtitlesCacheKey === cacheKey && this.subtitles.length > 0) {
+  if (
+    this.subtitlesCacheKey === cacheKey &&
+    this.subtitles.some(
+      (s) =>
+        s.source === "yandex" &&
+        langMatches(s.language, getPreferredSubtitlesLanguage(this)),
+    )
+  ) {
     return this;
   }
 
@@ -628,7 +819,13 @@ export async function ensureSubtitlesForCurrentLangPair(this: VideoHandler) {
     : [];
 
   const cachedSubs = this.cacheManager.getSubtitles(cacheKey);
-  if (cachedSubs !== undefined && cachedSubs.length > 0) {
+  if (
+    cachedSubs?.some(
+      (s) =>
+        s.source === "yandex" &&
+        langMatches(s.language, getPreferredSubtitlesLanguage(this)),
+    )
+  ) {
     this.subtitles = mergeUniqueSubtitleDescriptors(
       siteSubtitles,
       Array.isArray(cachedSubs) ? cachedSubs : [],
@@ -653,40 +850,18 @@ export async function enableSubtitlesForCurrentLangPair(this: VideoHandler) {
   const overlayView = this.uiManager.votOverlayView;
   if (!overlayView?.subtitlesSelect) return this;
 
-  try {
-    await ensureSubtitlesForCurrentLangPair.call(this);
-  } catch (err) {
-    if (isVkPage()) {
-      console.warn("[FORK][VK probe] auto subtitles failed", err);
-    }
-    // If loading fails, we can't enable anything.
-    return this;
-  }
-
-  const fromLang = getCacheDetectedLanguage(this) ?? this.translateFromLang;
-  const toLang = getPreferredSubtitlesLanguage(this);
-  if (!toLang) {
-    return this;
-  }
-
-  const bestIdx = pickBestSubtitlesIndex(
-    getIndexedSubtitleDescriptors(this.subtitles),
-    fromLang,
-    toLang,
-  );
-  if (bestIdx == null) {
-    if (isVkPage()) {
-      console.warn("[FORK][VK probe] no suitable subtitles after load", {
-        count: this.subtitles?.length || 0,
-        fromLang,
-        toLang,
-        subtitles: this.subtitles,
-      });
-    }
-    return this;
-  }
-
-  await this.changeSubtitlesLang(String(bestIdx));
+  const watch = watchFor(this);
+  if (!watch) return this;
+  if (watch.enabled && (watch.running || watch.timer)) return this;
+  watch.enabled = true;
+  const site = this.videoData?.subtitles ?? [];
+  const cached = this.cacheManager.getSubtitles(watch.key) ?? [];
+  this.subtitles = mergeUniqueSubtitleDescriptors(site, cached);
+  this.subtitlesCacheKey = watch.key;
+  await this.updateSubtitlesLangSelect();
+  await selectBest(this, watch);
+  if (watch.enabled && currentWatch(this, watch))
+    void refreshWatchedSubtitles(this, watch);
   return this;
 }
 
@@ -710,7 +885,10 @@ export async function toggleSubtitlesForCurrentLangPair(this: VideoHandler) {
   const hasActiveSelection =
     Boolean(currentValue) && currentValue !== DISABLED_SUBTITLES_VALUE;
 
-  if (hasActiveSelection && hasRenderedSubtitles) {
+  if (
+    watches.get(this)?.enabled ||
+    (hasActiveSelection && hasRenderedSubtitles)
+  ) {
     await this.changeSubtitlesLang(DISABLED_SUBTITLES_VALUE);
     return this;
   }
@@ -724,7 +902,7 @@ export async function toggleSubtitlesForCurrentLangPair(this: VideoHandler) {
   return this;
 }
 
-export async function loadSubtitles(this: VideoHandler) {
+export async function loadSubtitles(this: VideoHandler, prepare = false) {
   if (!this.videoData?.videoId) {
     console.error(
       `[FORK] ${localizationProvider.getDefault("VOTNoVideoIDFound")}`,
@@ -760,24 +938,80 @@ export async function loadSubtitles(this: VideoHandler) {
     ? this.videoData.subtitles
     : [];
 
+  const originalVideo = this.videoData;
+  const requestWatch = watches.get(this);
+  const originalId = originalVideo.videoId;
+  const originalUrl = originalVideo.url;
+  const isCurrent = () =>
+    (!requestWatch || watches.get(this) === requestWatch) &&
+    this.videoData?.videoId === originalId &&
+    this.videoData?.url === originalUrl &&
+    getCurrentSubtitlesCacheKey(this) === cacheKey;
+  let preparedUrl: Promise<string> | undefined;
+  const getRequestData = async () => {
+    const source = this.translationHandler?.subtitleTranslationSource;
+    const matched =
+      source?.id === originalId &&
+      source.originalUrl === originalUrl &&
+      source.videoData.url
+        ? source
+        : undefined;
+    let url = matched?.videoData.url;
+
+    if (url == null) {
+      preparedUrl ??=
+        this.translationHandler.prepareSubtitlesSource(originalVideo);
+      url = await preparedUrl;
+    }
+    if (!url) throw new Error("Missing prepared subtitles URL");
+    return {
+      ...originalVideo,
+      url,
+      detectedLanguage:
+        matched?.requestLang ??
+        this.getRequestLangForTranslation(
+          detectedLanguage as RequestLang,
+          subtitleLanguage as ResponseLang,
+        ),
+      responseLanguage: subtitleLanguage,
+      exactTranslationSource: true,
+    };
+  };
+
   try {
     let cachedSubs = this.cacheManager.getSubtitles(cacheKey);
 
-    if (cachedSubs === undefined || cachedSubs.length === 0) {
+    if (
+      prepare ||
+      !cachedSubs?.some(
+        (s) =>
+          s.source === "yandex" && langMatches(s.language, subtitleLanguage),
+      )
+    ) {
       let inflight = this.subtitlesLoadPromises.get(cacheKey);
       if (inflight === undefined) {
-        inflight = SubtitlesProcessor.getSubtitles(this.votClient, {
-          ...this.videoData,
-          detectedLanguage,
-          responseLanguage: subtitleLanguage,
-        });
+        inflight = SubtitlesProcessor.getSubtitles(
+          this.votClient,
+          {
+            ...this.videoData,
+            detectedLanguage,
+            responseLanguage: subtitleLanguage,
+          },
+          { getRequestData, isCurrent },
+        );
         this.subtitlesLoadPromises.set(cacheKey, inflight);
+        if (!prepare || requestWatch?.enabled)
+          this.uiManager.votOverlayView?.syncSubtitlesButtonUi(true);
       }
 
       try {
         cachedSubs = await inflight;
-        cachedSubs = Array.isArray(cachedSubs) ? cachedSubs : [];
-        if (cachedSubs.length > 0) {
+        if (!isCurrent()) return;
+        cachedSubs = mergeUniqueSubtitleDescriptors(
+          this.cacheManager.getSubtitles(cacheKey) ?? [],
+          Array.isArray(cachedSubs) ? cachedSubs : [],
+        ).filter((s) => s.source === "yandex");
+        if (cachedSubs.some((s) => s.source === "yandex")) {
           this.cacheManager.setSubtitles(cacheKey, cachedSubs);
         } else {
           this.cacheManager.deleteSubtitles?.(cacheKey);
@@ -789,6 +1023,7 @@ export async function loadSubtitles(this: VideoHandler) {
       }
     }
 
+    if (!isCurrent()) return;
     const apiSubtitles = Array.isArray(cachedSubs) ? cachedSubs : [];
     this.subtitles = mergeUniqueSubtitleDescriptors(
       siteSubtitles,
@@ -796,9 +1031,13 @@ export async function loadSubtitles(this: VideoHandler) {
     );
     this.subtitlesCacheKey = cacheKey;
   } catch (error) {
+    if (!isCurrent()) return;
     console.error("[FORK] Failed to load subtitles:", error);
-    this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles);
-    this.subtitlesCacheKey = cacheKey;
+    this.subtitles = mergeUniqueSubtitleDescriptors(
+      siteSubtitles,
+      this.cacheManager.getSubtitles(cacheKey) ?? [],
+    );
+    this.subtitlesCacheKey = null;
   }
 
   await this.updateSubtitlesLangSelect();

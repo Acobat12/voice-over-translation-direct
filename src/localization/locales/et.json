@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Subtiitrite olulisemad lõigud ({0}/{1}):",
   "VOTSummaryDisclaimer": "See on oluliste lausete automaatne valik, mitte närvivõrgu koostatud kokkuvõte.",
   "VOTSummaryLoaded": "Subtiitrid saadud: {0}.",
-  "VOTSummaryDone": "Valmis. Kohalikult töödeldi {0} subtiitririda."
+  "VOTSummaryDone": "Valmis. Kohalikult töödeldi {0} subtiitririda.",
+  "forkAudioCache": {
+    "title": "Helitõlgete vahemälu",
+    "enabled": "Kasuta salvestatud tõlkeid",
+    "saveNew": "Salvesta uued tõlked vahemällu",
+    "background": "Heli täielik allalaadimine taustal",
+    "limit": "Piirang MiB (0 = piiramatu)",
+    "retention": "Säilitamispäevad (0 = piiramatu)",
+    "evict": "Eemalda vanad kirjed",
+    "error": "Vahemälu viga: ",
+    "stored": "Salvestatud: ",
+    "quota": "Vaba kvoot: ",
+    "downloading": "Allalaadimine: ",
+    "delete": "Kustuta",
+    "save": "Salvesta",
+    "clear": "Tühjenda vahemälu",
+    "confirm": "Kustutada kõik passiivsed tõlked?",
+    "refresh": "Värskenda"
+  }
 }

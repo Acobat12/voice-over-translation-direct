@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "A feliratok fontos részletei ({0} / {1}):",
   "VOTSummaryDisclaimer": "Ez fontos mondatok automatikus kiválasztása, nem neurális hálózat által készített összefoglaló.",
   "VOTSummaryLoaded": "Feliratok betöltve: {0}.",
-  "VOTSummaryDone": "Kész. Helyben feldolgozva: {0} feliratsor."
+  "VOTSummaryDone": "Kész. Helyben feldolgozva: {0} feliratsor.",
+  "forkAudioCache": {
+    "title": "Hangfordítások gyorsítótára",
+    "enabled": "Mentett fordítások használata",
+    "saveNew": "Új fordítások mentése a gyorsítótárba",
+    "background": "Teljes hangletöltés a háttérben",
+    "limit": "Korlát MiB (0 = korlátlan)",
+    "retention": "Megőrzési napok (0 = korlátlan)",
+    "evict": "Régi bejegyzések eltávolítása",
+    "error": "Gyorsítótárhiba: ",
+    "stored": "Tárolva: ",
+    "quota": "Szabad kvóta: ",
+    "downloading": "Letöltés: ",
+    "delete": "Törlés",
+    "save": "Mentés",
+    "clear": "Gyorsítótár ürítése",
+    "confirm": "Törli az összes inaktív fordítást?",
+    "refresh": "Frissítés"
+  }
 }

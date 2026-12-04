@@ -58,12 +58,11 @@
   max-width: calc(100vw - 24px) !important;
   max-height: none !important;
   padding: var(--vot-space-2);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(var(--vot-surface-rgb, 32, 33, 36), 0.96),
-      rgba(var(--vot-surface-rgb, 32, 33, 36), 0.92)
-    );
+  background: linear-gradient(
+    180deg,
+    rgba(var(--vot-surface-rgb, 32, 33, 36), 0.96),
+    rgba(var(--vot-surface-rgb, 32, 33, 36), 0.92)
+  );
   border: 1px solid var(--vot-border-color) !important;
   border-radius: 22px !important;
   box-shadow: var(--vot-shadow-1) !important;
@@ -318,7 +317,9 @@
     background: rgba(var(--vot-rail-primary-rgb), 0.16);
   }
 
-  &[data-status="success"] .vot-translate-button .vot-rail-button-icon--translate {
+  &[data-status="success"]
+    .vot-translate-button
+    .vot-rail-button-icon--translate {
     display: none;
   }
 
@@ -400,4 +401,21 @@
 .vot-rail.vot-has-update-notice > button:last-child {
   margin: 4px !important;
   align-self: stretch !important;
+}
+
+.vot-rail .vot-subtitles-button[data-subtitles-state="on"] {
+  background: #f5f5f5;
+  color: #252525;
+  fill: currentColor;
+}
+.vot-rail .vot-subtitles-button[data-subtitles-state="off"] {
+  color: #bdbdbd;
+}
+.vot-rail .vot-subtitles-spinner {
+  animation: vot-rail-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vot-rail .vot-subtitles-spinner {
+    animation: none;
+  }
 }

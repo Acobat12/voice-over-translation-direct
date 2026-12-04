@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Subtitrlarning muhim qismlari ({1} tadan {0} tasi):",
   "VOTSummaryDisclaimer": "Bu muhim jumlalarning avtomatik tanlovi, neyron tarmoq yaratgan qisqacha mazmun emas.",
   "VOTSummaryLoaded": "Subtitrlar olindi: {0}.",
-  "VOTSummaryDone": "Tayyor. Subtitrlarning {0} qatori mahalliy qayta ishlandi."
+  "VOTSummaryDone": "Tayyor. Subtitrlarning {0} qatori mahalliy qayta ishlandi.",
+  "forkAudioCache": {
+    "title": "Audio tarjimalar keshi",
+    "enabled": "Saqlangan tarjimalardan foydalanish",
+    "saveNew": "Yangi tarjimalarni keshga saqlash",
+    "background": "Audioni fonda to‘liq yuklab olish",
+    "limit": "Chegara MiB (0 = cheksiz)",
+    "retention": "Saqlash kunlari (0 = cheksiz)",
+    "evict": "Eski yozuvlarni olib tashlash",
+    "error": "Kesh xatosi: ",
+    "stored": "Saqlangan: ",
+    "quota": "Bo‘sh kvota: ",
+    "downloading": "Yuklanmoqda: ",
+    "delete": "O‘chirish",
+    "save": "Saqlash",
+    "clear": "Keshni tozalash",
+    "confirm": "Barcha faol bo‘lmagan tarjimalar o‘chirilsinmi?",
+    "refresh": "Yangilash"
+  }
 }

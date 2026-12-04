@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Altyazıların önemli bölümleri ({0}/{1}):",
   "VOTSummaryDisclaimer": "Bu, önemli cümlelerin otomatik seçimidir; yapay zekâ tarafından oluşturulan bir özet değildir.",
   "VOTSummaryLoaded": "Altyazılar alındı: {0}.",
-  "VOTSummaryDone": "Tamamlandı. {0} altyazı satırı yerel olarak işlendi."
+  "VOTSummaryDone": "Tamamlandı. {0} altyazı satırı yerel olarak işlendi.",
+  "forkAudioCache": {
+    "title": "Sesli çeviri önbelleği",
+    "enabled": "Kaydedilen çevirileri kullan",
+    "saveNew": "Yeni çevirileri önbelleğe kaydet",
+    "background": "Arka planda sesin tamamını indir",
+    "limit": "Sınır MiB (0 = sınırsız)",
+    "retention": "Saklama günü (0 = sınırsız)",
+    "evict": "Eski kayıtları kaldır",
+    "error": "Önbellek hatası: ",
+    "stored": "Kaydedilen: ",
+    "quota": "Boş kota: ",
+    "downloading": "İndiriliyor: ",
+    "delete": "Sil",
+    "save": "Kaydet",
+    "clear": "Önbelleği temizle",
+    "confirm": "Etkin olmayan tüm çeviriler silinsin mi?",
+    "refresh": "Yenile"
+  }
 }

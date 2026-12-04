@@ -8,6 +8,7 @@ export type VideoData = Omit<
   "duration" | "detectedLanguage" | "translationHelp" | "isStream" | "subtitles"
 > & {
   downloadTitle: string;
+  helperVideoUrl?: string;
   duration: number;
   detectedLanguage: RequestLang;
   responseLanguage: ResponseLang;

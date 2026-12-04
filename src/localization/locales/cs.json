@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Klíčové úryvky titulků ({0} z {1}):",
   "VOTSummaryDisclaimer": "Jde o automatický výběr důležitých vět, nikoli o shrnutí neuronovou sítí.",
   "VOTSummaryLoaded": "Získané titulky: {0}.",
-  "VOTSummaryDone": "Hotovo. Místně zpracováno {0} řádků titulků."
+  "VOTSummaryDone": "Hotovo. Místně zpracováno {0} řádků titulků.",
+  "forkAudioCache": {
+    "title": "Mezipaměť zvukových překladů",
+    "enabled": "Používat uložené překlady",
+    "saveNew": "Ukládat nové překlady do mezipaměti",
+    "background": "Úplné stahování zvuku na pozadí",
+    "limit": "Limit MiB (0 = bez omezení)",
+    "retention": "Doba uchování ve dnech (0 = bez omezení)",
+    "evict": "Odstraňovat staré položky",
+    "error": "Chyba mezipaměti: ",
+    "stored": "Uloženo: ",
+    "quota": "Volná kvóta: ",
+    "downloading": "Stahování: ",
+    "delete": "Smazat",
+    "save": "Uložit",
+    "clear": "Vymazat mezipaměť",
+    "confirm": "Smazat všechny neaktivní překlady?",
+    "refresh": "Obnovit"
+  }
 }

@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Belangrike onderskrifgedeeltes ({0} van {1}):",
   "VOTSummaryDisclaimer": "Dit is 'n outomatiese keuse van belangrike sinne, nie 'n KI-opsomming nie.",
   "VOTSummaryLoaded": "Onderskrifte ontvang: {0}.",
-  "VOTSummaryDone": "Klaar. {0} onderskrifreëls plaaslik verwerk."
+  "VOTSummaryDone": "Klaar. {0} onderskrifreëls plaaslik verwerk.",
+  "forkAudioCache": {
+    "title": "Oudiovertaalkas",
+    "enabled": "Gebruik gestoorde vertalings",
+    "saveNew": "Stoor nuwe vertalings in die kas",
+    "background": "Volledige oudio-aflaai in die agtergrond",
+    "limit": "Limiet MiB (0 = onbeperk)",
+    "retention": "Bewaring in dae (0 = onbeperk)",
+    "evict": "Verwyder ou inskrywings",
+    "error": "Kasfout: ",
+    "stored": "Gestoor: ",
+    "quota": "Vrye kwota: ",
+    "downloading": "Laai af: ",
+    "delete": "Verwyder",
+    "save": "Stoor",
+    "clear": "Maak kas skoon",
+    "confirm": "Verwyder alle onaktiewe vertalings?",
+    "refresh": "Verfris"
+  }
 }

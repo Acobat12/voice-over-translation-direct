@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Altyazıların əsas hissələri ({1} hissədən {0}):",
   "VOTSummaryDisclaimer": "Bu, vacib cümlələrin avtomatik seçimidir, neyron şəbəkəsinin hazırladığı xülasə deyil.",
   "VOTSummaryLoaded": "Altyazılar alındı: {0}.",
-  "VOTSummaryDone": "Hazırdır. {0} altyazı sətri yerli olaraq emal edildi."
+  "VOTSummaryDone": "Hazırdır. {0} altyazı sətri yerli olaraq emal edildi.",
+  "forkAudioCache": {
+    "title": "Audio tərcümə keşi",
+    "enabled": "Saxlanmış tərcümələrdən istifadə et",
+    "saveNew": "Yeni tərcümələri keşdə saxla",
+    "background": "Audionu fonda tam endir",
+    "limit": "Limit MiB (0 = limitsiz)",
+    "retention": "Saxlama günləri (0 = limitsiz)",
+    "evict": "Köhnə qeydləri sil",
+    "error": "Keş xətası: ",
+    "stored": "Saxlanılıb: ",
+    "quota": "Boş kvota: ",
+    "downloading": "Endirilir: ",
+    "delete": "Sil",
+    "save": "Saxla",
+    "clear": "Keşi təmizlə",
+    "confirm": "Bütün qeyri-aktiv tərcümələr silinsin?",
+    "refresh": "Yenilə"
+  }
 }

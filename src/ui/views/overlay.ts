@@ -771,7 +771,7 @@ export class OverlayView {
     }
   }
 
-  syncSubtitlesButtonUi(): this {
+  syncSubtitlesButtonUi(loading = false): this {
     if (
       !this.useRailLayout ||
       !(this.votButton instanceof VOTRail) ||
@@ -781,6 +781,13 @@ export class OverlayView {
     }
 
     this.votButton.showSubtitlesButton(true);
+    const active = Boolean(
+      this.videoHandler?.hasSubtitlesWidget() &&
+        this.videoHandler.yandexSubtitles?.subtitles.length,
+    );
+    this.votButton.setSubtitlesState(
+      loading ? "loading" : active ? "on" : "off",
+    );
     return this;
   }
 
@@ -1403,10 +1410,6 @@ export class OverlayView {
         this.videoHandler.videoData.detectedLanguage,
         this.videoHandler.videoData.responseLanguage,
       );
-      if (this.videoHandler.subtitlesCacheKey === cacheKey) {
-        return;
-      }
-
       if (this.videoHandler.cacheManager.getSubtitles(cacheKey) !== undefined) {
         await this.videoHandler.ensureSubtitlesForCurrentLangPair();
         return;

@@ -71,7 +71,8 @@
     padding: 0 var(--vot-space-2) !important;
     background-color: transparent;
     color: inherit;
-    transition: background-color var(--vot-duration-fast) var(--vot-easing-standard);
+    transition: background-color var(--vot-duration-fast)
+      var(--vot-easing-standard);
     border: none !important;
 
     // Prevent default UA focus outline (it gets clipped by overflow and shows as stripes).

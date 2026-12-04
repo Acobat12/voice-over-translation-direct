@@ -183,7 +183,9 @@
 
   @supports not selector(:focus-visible) {
     html.vot-keyboard-nav .vot-checkbox > input:focus {
-      box-shadow: var(--vot-focus-ring), var(--vot-focus-ring-offset) !important;
+      box-shadow:
+        var(--vot-focus-ring),
+        var(--vot-focus-ring-offset) !important;
     }
   }
 }

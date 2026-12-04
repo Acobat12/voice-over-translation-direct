@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Fragments clau dels subtítols ({0} de {1}):",
   "VOTSummaryDisclaimer": "Aquesta és una selecció automàtica de frases importants, no un resum generat per IA.",
   "VOTSummaryLoaded": "Subtítols obtinguts: {0}.",
-  "VOTSummaryDone": "Fet. S'han processat localment {0} línies de subtítols."
+  "VOTSummaryDone": "Fet. S'han processat localment {0} línies de subtítols.",
+  "forkAudioCache": {
+    "title": "Memòria cau de traduccions d’àudio",
+    "enabled": "Utilitza les traduccions desades",
+    "saveNew": "Desa les traduccions noves a la memòria cau",
+    "background": "Baixada completa de l’àudio en segon pla",
+    "limit": "Límit MiB (0 = il·limitat)",
+    "retention": "Dies de conservació (0 = il·limitat)",
+    "evict": "Elimina les entrades antigues",
+    "error": "Error de memòria cau: ",
+    "stored": "Desat: ",
+    "quota": "Quota lliure: ",
+    "downloading": "S’està baixant: ",
+    "delete": "Suprimeix",
+    "save": "Desa",
+    "clear": "Buida la memòria cau",
+    "confirm": "Voleu suprimir totes les traduccions inactives?",
+    "refresh": "Actualitza"
+  }
 }

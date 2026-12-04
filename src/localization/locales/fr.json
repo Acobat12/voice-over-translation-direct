@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Passages clés des sous-titres ({0} sur {1}) :",
   "VOTSummaryDisclaimer": "Il s’agit d’une sélection automatique de phrases importantes, et non d’un résumé généré par un réseau neuronal.",
   "VOTSummaryLoaded": "Sous-titres récupérés : {0}.",
-  "VOTSummaryDone": "Terminé. {0} lignes de sous-titres traitées localement."
+  "VOTSummaryDone": "Terminé. {0} lignes de sous-titres traitées localement.",
+  "forkAudioCache": {
+    "title": "Cache des traductions audio",
+    "enabled": "Utiliser les traductions enregistrées",
+    "saveNew": "Mettre les nouvelles traductions en cache",
+    "background": "Téléchargement audio complet en arrière-plan",
+    "limit": "Limite Mio (0 = illimité)",
+    "retention": "Durée de conservation en jours (0 = illimitée)",
+    "evict": "Supprimer les anciennes entrées",
+    "error": "Erreur du cache: ",
+    "stored": "Enregistré: ",
+    "quota": "Quota disponible: ",
+    "downloading": "Téléchargement: ",
+    "delete": "Supprimer",
+    "save": "Enregistrer",
+    "clear": "Vider le cache",
+    "confirm": "Supprimer toutes les traductions inactives ?",
+    "refresh": "Actualiser"
+  }
 }

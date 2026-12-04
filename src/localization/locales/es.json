@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Fragmentos clave de los subtítulos ({0} de {1}):",
   "VOTSummaryDisclaimer": "Esta es una selección automática de frases importantes, no un resumen generado por una red neuronal.",
   "VOTSummaryLoaded": "Subtítulos obtenidos: {0}.",
-  "VOTSummaryDone": "Listo. Se procesaron localmente {0} líneas de subtítulos."
+  "VOTSummaryDone": "Listo. Se procesaron localmente {0} líneas de subtítulos.",
+  "forkAudioCache": {
+    "title": "Caché de traducciones de audio",
+    "enabled": "Usar traducciones guardadas",
+    "saveNew": "Guardar nuevas traducciones en caché",
+    "background": "Descarga completa de audio en segundo plano",
+    "limit": "Límite MiB (0 = ilimitado)",
+    "retention": "Días de conservación (0 = ilimitado)",
+    "evict": "Eliminar entradas antiguas",
+    "error": "Error de caché: ",
+    "stored": "Guardado: ",
+    "quota": "Cuota disponible: ",
+    "downloading": "Descargando: ",
+    "delete": "Eliminar",
+    "save": "Guardar",
+    "clear": "Vaciar caché",
+    "confirm": "¿Eliminar todas las traducciones inactivas?",
+    "refresh": "Actualizar"
+  }
 }

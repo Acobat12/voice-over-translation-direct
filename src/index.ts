@@ -3,7 +3,6 @@ import { getService } from "@vot.js/ext/utils/videoData";
 import { availableTTS } from "@vot.js/shared/consts";
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
 import type { ClientSession, SessionModule } from "@vot.js/shared/types/secure";
-import { initAudioContext } from "chaimu/player";
 import { getOrCreateBootState } from "./bootstrap/bootState";
 import { startLightweightVideoProbe } from "./bootstrap/lightweightVideoProbe";
 import { ensureRuntimeActivated } from "./bootstrap/runtimeActivation";
@@ -16,14 +15,11 @@ import { resolveProxyRouting } from "./config/proxyRouting";
 import { resolveVideoObserverPolicy } from "./config/videoObserverPolicy";
 import { resolveBootstrapMode } from "./core/bootstrapPolicy";
 import { CacheManager, VOTSessionStorageCache } from "./core/cacheManager";
-import Chaimu from "./core/chaimuClient";
 import { findConnectedContainerBySelector } from "./core/containerResolution";
+import ForkAudioEngine from "./core/forkAudioEngine";
 import { isMobileYouTubeLikeSite } from "./core/hostPolicies";
 import { resolveOverlayMountTargets } from "./core/overlayMountTargets";
-import {
-  isCustomPlaybackTarget,
-  shouldUsePlainAudioPlayback,
-} from "./core/playbackPolicy";
+import { isCustomPlaybackTarget } from "./core/playbackPolicy";
 import {
   getSourceAudioAvailability,
   type SourceAudioAvailabilityState,
@@ -95,6 +91,8 @@ import {
   enableSubtitlesForCurrentLangPair as enableSubtitlesForCurrentLangPairImpl,
   ensureSubtitlesForCurrentLangPair as ensureSubtitlesForCurrentLangPairImpl,
   loadSubtitles as loadSubtitlesImpl,
+  stopSubtitlesWatch,
+  subtitlesAudioReady,
   toggleSubtitlesForCurrentLangPair as toggleSubtitlesForCurrentLangPairImpl,
   updateSubtitlesLangSelect as updateSubtitlesLangSelectImpl,
 } from "./videoHandler/modules/subtitles";
@@ -166,7 +164,7 @@ export class VideoHandler {
   audioContext?: AudioContext;
 
   votClient!: VOTClient | VOTWorkerClient<string>;
-  audioPlayer!: Chaimu;
+  audioPlayer!: ForkAudioEngine;
 
   abortController!: AbortController;
   actionsAbortController!: AbortController;
@@ -778,10 +776,13 @@ export class VideoHandler {
   }
 
   resetSubtitlesWidget() {
+    stopSubtitlesWatch(this);
+    this.yandexSubtitles = null;
     if (this.hasSubtitlesWidget()) {
       this.subtitlesWidget?.release();
       this.subtitlesWidget = undefined;
     }
+    this.uiManager.votOverlayView?.syncSubtitlesButtonUi();
   }
 
   /**
@@ -895,7 +896,9 @@ export class VideoHandler {
     if (this.audioContext) return this.audioContext;
     if (!this.isAudioContextSupported) return undefined;
     try {
-      this.audioContext = initAudioContext();
+      this.audioContext = new (
+        globalThis.AudioContext ?? (globalThis as any).webkitAudioContext
+      )();
       return this.audioContext;
     } catch (err) {
       // Some environments expose AudioContext but still fail to initialize.
@@ -916,61 +919,18 @@ export class VideoHandler {
    * @returns {boolean} True if audio is preferred.
    */
   getPreferAudio() {
-    const siteHost = this.site.host;
-    const videoHost = this.videoData?.host;
-    const isStream = this.videoData?.isStream ?? false;
-
-    if (isCustomPlaybackTarget(siteHost, videoHost) || isStream) {
-      return true;
-    }
-
-    const hasAudioContext = Boolean(this.getAudioContext());
-    const data = this.data;
-    return shouldUsePlainAudioPlayback({
-      siteHost,
-      videoHost,
-      isStream,
-      hasAudioContext,
-      newAudioPlayer: data?.newAudioPlayer,
-      onlyBypassMediaCSP: data?.onlyBypassMediaCSP,
-      needBypassCSP: this.site.needBypassCSP,
-    });
+    return true;
   }
   /**
    * Creates the audio player.
    * @returns {VideoHandler} The VideoHandler instance.
    */
   createPlayer() {
-    const preferAudio = this.getPreferAudio();
-    debug.log("preferAudio:", preferAudio);
-    this.audioPlayer = new Chaimu({
+    if (this.audioPlayer?.player) void this.audioPlayer.player.clear();
+    this.audioPlayer = new ForkAudioEngine({
       video: this.video,
-      // DEBUG_MODE is injected at build-time.
       debug: Boolean(DEBUG_MODE),
-      fetchFn: GM_fetch,
-      fetchOpts: {
-        timeout: 0,
-      },
-      preferAudio,
     });
-    if (preferAudio) {
-      const playerAudioContext = this.audioPlayer.audioContext;
-      this.audioPlayer.audioContext = undefined;
-
-      if (playerAudioContext && playerAudioContext.state !== "closed") {
-        void playerAudioContext.close().catch(() => {
-          // ignore
-        });
-      }
-
-      if (this.audioContext && this.audioContext.state !== "closed") {
-        const handlerAudioContext = this.audioContext;
-        this.audioContext = undefined;
-        void handlerAudioContext.close().catch(() => {
-          // ignore
-        });
-      }
-    }
     return this;
   }
 
@@ -1797,33 +1757,7 @@ export class VideoHandler {
       this.downloadTranslationUrl,
     );
     this.syncTranslationPlaybackVolume();
-
-    if (isSuccess && this.site.host === "vk" && this.videoData?.videoId) {
-      const vkSubtitlesCacheKey = this.getSubtitlesCacheKey(
-        this.videoData.videoId,
-        this.videoData.detectedLanguage,
-        this.videoData.responseLanguage,
-      );
-      this.cacheManager.deleteSubtitles(vkSubtitlesCacheKey);
-      this.subtitles = [];
-      this.subtitlesCacheKey = null;
-      void (async () => {
-        try {
-          await this.loadSubtitles();
-          if (this.data?.autoSubtitles) {
-            await this.enableSubtitlesForCurrentLangPair();
-          }
-        } catch (error) {
-          debug.log(
-            "[FORK][VK subtitles] failed to refresh after translation",
-            {
-              error,
-              videoId: this.videoData?.videoId,
-            },
-          );
-        }
-      })();
-    }
+    if (audioUrl) subtitlesAudioReady(this, audioUrl);
 
     if (this.data?.sendNotifyOnComplete && this.hadAsyncWait && isSuccess) {
       this.notifier.translationCompleted(globalThis.location.hostname);
@@ -2015,6 +1949,7 @@ export class VideoHandler {
         page: `${globalThis.location.origin}${globalThis.location.pathname}${globalThis.location.search}`,
       });
     }
+    stopSubtitlesWatch(this);
     this.initialized = false;
     this.overlayVerificationGeneration += 1;
     try {

@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Belangrijke ondertitelfragmenten ({0} van {1}):",
   "VOTSummaryDisclaimer": "Dit is een automatische selectie van belangrijke zinnen, geen samenvatting door een neuraal netwerk.",
   "VOTSummaryLoaded": "Ondertitels opgehaald: {0}.",
-  "VOTSummaryDone": "Klaar. {0} ondertitelregels lokaal verwerkt."
+  "VOTSummaryDone": "Klaar. {0} ondertitelregels lokaal verwerkt.",
+  "forkAudioCache": {
+    "title": "Cache voor audiovertalingen",
+    "enabled": "Opgeslagen vertalingen gebruiken",
+    "saveNew": "Nieuwe vertalingen opslaan in cache",
+    "background": "Volledige audio op de achtergrond downloaden",
+    "limit": "Limiet MiB (0 = onbeperkt)",
+    "retention": "Bewaartermijn in dagen (0 = onbeperkt)",
+    "evict": "Oude items verwijderen",
+    "error": "Cachefout: ",
+    "stored": "Opgeslagen: ",
+    "quota": "Vrij quotum: ",
+    "downloading": "Downloaden: ",
+    "delete": "Verwijderen",
+    "save": "Opslaan",
+    "clear": "Cache wissen",
+    "confirm": "Alle inactieve vertalingen verwijderen?",
+    "refresh": "Vernieuwen"
+  }
 }

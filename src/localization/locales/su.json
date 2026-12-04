@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Bagian penting subjudul ({0} tina {1}):",
   "VOTSummaryDisclaimer": "Ieu pilihan otomatis kalimah penting, lain ringkesan anu dijieun ku jaringan saraf.",
   "VOTSummaryLoaded": "Subjudul geus dicokot: {0}.",
-  "VOTSummaryDone": "Réngsé. {0} jajar subjudul geus diolah dina alat anjeun."
+  "VOTSummaryDone": "Réngsé. {0} jajar subjudul geus diolah dina alat anjeun.",
+  "forkAudioCache": {
+    "title": "Cache tarjamahan audio",
+    "enabled": "Paké tarjamahan anu disimpen",
+    "saveNew": "Simpen tarjamahan anyar dina cache",
+    "background": "Unduh audio lengkep di latar tukang",
+    "limit": "Wates MiB (0 = tanpa wates)",
+    "retention": "Poé neundeun (0 = tanpa wates)",
+    "evict": "Pupus éntri heubeul",
+    "error": "Kasalahan cache: ",
+    "stored": "Disimpen: ",
+    "quota": "Kuota kosong: ",
+    "downloading": "Ngunduh: ",
+    "delete": "Pupus",
+    "save": "Simpen",
+    "clear": "Bersihan cache",
+    "confirm": "Pupus sakabéh tarjamahan anu teu aktif?",
+    "refresh": "Segerkeun"
+  }
 }

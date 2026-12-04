@@ -166,6 +166,7 @@ export type SubtitleDescriptor = {
 };
 
 export type VideoDataForSubtitles = {
+  exactTranslationSource?: boolean;
   host: string;
   url: string;
   detectedLanguage: string;

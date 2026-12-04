@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Fragmente-cheie din subtitrări ({0} din {1}):",
   "VOTSummaryDisclaimer": "Aceasta este o selecție automată a propozițiilor importante, nu un rezumat generat de o rețea neuronală.",
   "VOTSummaryLoaded": "Subtitrări preluate: {0}.",
-  "VOTSummaryDone": "Gata. Au fost procesate local {0} rânduri de subtitrări."
+  "VOTSummaryDone": "Gata. Au fost procesate local {0} rânduri de subtitrări.",
+  "forkAudioCache": {
+    "title": "Cache pentru traduceri audio",
+    "enabled": "Folosește traducerile salvate",
+    "saveNew": "Salvează traducerile noi în cache",
+    "background": "Descărcare completă a sunetului în fundal",
+    "limit": "Limită MiB (0 = nelimitat)",
+    "retention": "Zile de păstrare (0 = nelimitat)",
+    "evict": "Elimină intrările vechi",
+    "error": "Eroare de cache: ",
+    "stored": "Stocat: ",
+    "quota": "Cotă liberă: ",
+    "downloading": "Se descarcă: ",
+    "delete": "Șterge",
+    "save": "Salvează",
+    "clear": "Golește cache-ul",
+    "confirm": "Ștergi toate traducerile inactive?",
+    "refresh": "Reîmprospătează"
+  }
 }

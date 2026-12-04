@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "字幕关键片段（{0}/{1}）：",
   "VOTSummaryDisclaimer": "这是自动提取的重要句子，并非神经网络生成的摘要。",
   "VOTSummaryLoaded": "已获取字幕：{0}。",
-  "VOTSummaryDone": "完成。已在本地处理 {0} 行字幕。"
+  "VOTSummaryDone": "完成。已在本地处理 {0} 行字幕。",
+  "forkAudioCache": {
+    "title": "音频翻译缓存",
+    "enabled": "使用已保存的翻译",
+    "saveNew": "将新翻译保存到缓存",
+    "background": "在后台完整下载音频",
+    "limit": "容量限制 MiB（0 为不限）",
+    "retention": "保留天数（0 为永久）",
+    "evict": "清除旧记录",
+    "error": "缓存错误: ",
+    "stored": "已保存: ",
+    "quota": "剩余配额: ",
+    "downloading": "正在下载: ",
+    "delete": "删除",
+    "save": "保存",
+    "clear": "清除缓存",
+    "confirm": "删除所有未使用的翻译？",
+    "refresh": "刷新"
+  }
 }

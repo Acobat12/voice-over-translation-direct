@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Ključni odlomki podnapisov ({0} od {1}):",
   "VOTSummaryDisclaimer": "To je samodejni izbor pomembnih stavkov, ne povzetek nevronske mreže.",
   "VOTSummaryLoaded": "Pridobljeni podnapisi: {0}.",
-  "VOTSummaryDone": "Končano. Lokalno obdelanih {0} vrstic podnapisov."
+  "VOTSummaryDone": "Končano. Lokalno obdelanih {0} vrstic podnapisov.",
+  "forkAudioCache": {
+    "title": "Predpomnilnik zvočnih prevodov",
+    "enabled": "Uporabi shranjene prevode",
+    "saveNew": "Shrani nove prevode v predpomnilnik",
+    "background": "Celoten prenos zvoka v ozadju",
+    "limit": "Omejitev MiB (0 = neomejeno)",
+    "retention": "Dnevi hrambe (0 = neomejeno)",
+    "evict": "Odstrani stare vnose",
+    "error": "Napaka predpomnilnika: ",
+    "stored": "Shranjeno: ",
+    "quota": "Prosta kvota: ",
+    "downloading": "Prenašanje: ",
+    "delete": "Izbriši",
+    "save": "Shrani",
+    "clear": "Počisti predpomnilnik",
+    "confirm": "Izbrisati vse neaktivne prevode?",
+    "refresh": "Osveži"
+  }
 }

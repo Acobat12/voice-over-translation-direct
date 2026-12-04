@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Viktiga avsnitt i undertexterna ({0} av {1}):",
   "VOTSummaryDisclaimer": "Detta är ett automatiskt urval av viktiga meningar, inte en sammanfattning skapad av ett neuralt nätverk.",
   "VOTSummaryLoaded": "Undertexter hämtade: {0}.",
-  "VOTSummaryDone": "Klart. {0} undertextrader har bearbetats lokalt."
+  "VOTSummaryDone": "Klart. {0} undertextrader har bearbetats lokalt.",
+  "forkAudioCache": {
+    "title": "Cache för ljudöversättningar",
+    "enabled": "Använd sparade översättningar",
+    "saveNew": "Spara nya översättningar i cachen",
+    "background": "Fullständig ljudhämtning i bakgrunden",
+    "limit": "Gräns MiB (0 = obegränsat)",
+    "retention": "Lagringsdagar (0 = obegränsat)",
+    "evict": "Ta bort gamla poster",
+    "error": "Cachefel: ",
+    "stored": "Lagrat: ",
+    "quota": "Ledig kvot: ",
+    "downloading": "Hämtar: ",
+    "delete": "Ta bort",
+    "save": "Spara",
+    "clear": "Rensa cache",
+    "confirm": "Ta bort alla inaktiva översättningar?",
+    "refresh": "Uppdatera"
+  }
 }

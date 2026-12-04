@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Tekstitysten tärkeimmät kohdat ({0}/{1}):",
   "VOTSummaryDisclaimer": "Tämä on tärkeiden lauseiden automaattinen poiminta, ei neuroverkon laatima tiivistelmä.",
   "VOTSummaryLoaded": "Tekstitykset saatu: {0}.",
-  "VOTSummaryDone": "Valmis. Käsiteltiin paikallisesti {0} tekstitysriviä."
+  "VOTSummaryDone": "Valmis. Käsiteltiin paikallisesti {0} tekstitysriviä.",
+  "forkAudioCache": {
+    "title": "Äänikäännösten välimuisti",
+    "enabled": "Käytä tallennettuja käännöksiä",
+    "saveNew": "Tallenna uudet käännökset välimuistiin",
+    "background": "Äänen täydellinen lataus taustalla",
+    "limit": "Raja MiB (0 = rajaton)",
+    "retention": "Säilytyspäivät (0 = rajaton)",
+    "evict": "Poista vanhat merkinnät",
+    "error": "Välimuistivirhe: ",
+    "stored": "Tallennettu: ",
+    "quota": "Vapaa kiintiö: ",
+    "downloading": "Ladataan: ",
+    "delete": "Poista",
+    "save": "Tallenna",
+    "clear": "Tyhjennä välimuisti",
+    "confirm": "Poistetaanko kaikki ei-aktiiviset käännökset?",
+    "refresh": "Päivitä"
+  }
 }

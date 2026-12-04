@@ -297,5 +297,23 @@
   "VOTRailTranslatingEta": "Übersetzung läuft, noch {0}",
   "VOTRailCompactMinute": "~1 Min.",
   "VOTRailCompactMinutes": "~{0} Min.",
-  "VOTRailCompactMoreThanHour": ">1 Std."
+  "VOTRailCompactMoreThanHour": ">1 Std.",
+  "forkAudioCache": {
+    "title": "Cache für Audioübersetzungen",
+    "enabled": "Gespeicherte Übersetzungen verwenden",
+    "saveNew": "Neue Übersetzungen im Cache speichern",
+    "background": "Vollständiger Audio-Download im Hintergrund",
+    "limit": "Limit MiB (0 = unbegrenzt)",
+    "retention": "Aufbewahrungstage (0 = unbegrenzt)",
+    "evict": "Alte Einträge entfernen",
+    "error": "Cachefehler: ",
+    "stored": "Gespeichert: ",
+    "quota": "Freies Kontingent: ",
+    "downloading": "Download läuft: ",
+    "delete": "Löschen",
+    "save": "Speichern",
+    "clear": "Cache leeren",
+    "confirm": "Alle inaktiven Übersetzungen löschen?",
+    "refresh": "Aktualisieren"
+  }
 }

@@ -30,6 +30,7 @@ import {
   formatTranslationEta,
 } from "../utils/timeFormatting";
 import VOTLocalizedError from "../utils/VOTLocalizedError";
+import { subtitlesTranslationRequested } from "../videoHandler/modules/subtitles";
 import {
   getTranslationRequestVideoData,
   notifyTranslationFailureIfNeeded,
@@ -206,6 +207,12 @@ export class VOTTranslationHandler {
   };
 
   private activeTranslationUrl?: string;
+  subtitleTranslationSource?: {
+    id: string;
+    originalUrl: string;
+    videoData: ReturnType<typeof getTranslationRequestVideoData>;
+    requestLang: RequestLang;
+  };
   private activeAudioUploadUrl?: string;
   private translationRequestStateUrl?: string;
   private translationRequestStateLangKey?: string;
@@ -595,10 +602,9 @@ export class VOTTranslationHandler {
   private getYouTubeServerPollDelayMs(
     remainingTimeSeconds: number | null | undefined,
   ): number {
-    // Poll YouTube translation tasks at a fixed interval. The server ETA is
-    // still used for the UI text, but it no longer delays readiness checks.
+    // Bounded immediate polls, then a short interval; errors retain backoff.
     void remainingTimeSeconds;
-    return YOUTUBE_SERVER_POLL_RETRY_INTERVAL_MS;
+    return this.youtubeServerPollRetryAttempt < 3 ? 0 : 5000;
   }
 
   // Keep TikTok's VOT identity tied to the original page, not to UMP's MP4 URL.
@@ -2427,18 +2433,11 @@ export class VOTTranslationHandler {
     });
   }
 
-  async translateVideoYDImpl(
+  private async prepareUploadTranslationSource(
     videoData: VideoData,
-    requestLang: RequestLang,
-    responseLang: ResponseLang,
-    translationHelp: TranslationHelp[] | null = null,
-    signal = NEVER_ABORTED_SIGNAL,
-    disableLivelyVoice = false,
-  ): Promise<
-    (TranslatedVideoTranslationResponse & { usedLivelyVoice: boolean }) | null
-  > {
+    useTranslationCache = false,
+  ) {
     let normalizedVideoData: VideoData;
-    this.updateAudioDownloaderStrategy(videoData);
 
     // ok.ru / m.ok.ru: Yandex can't access okcdn.ru videos from its servers
     // (IP-signed URLs). Force the upload workflow by treating it as a custom
@@ -2468,6 +2467,7 @@ export class VOTTranslationHandler {
       normalizedVideoData = this.buildCustomLinkWorkflowVideoData(videoData);
     } else {
       const cachedVideoData =
+        useTranslationCache &&
         this.activeYandexDiskResolvedVideoData &&
         this.isDirectResolvedUploadVideoData(
           this.activeYandexDiskResolvedVideoData,
@@ -2511,6 +2511,71 @@ export class VOTTranslationHandler {
             };
     }
 
+    return { normalizedVideoData, canUseLocalFileWorkflow };
+  }
+
+  private prepareRegularTranslationSource(videoData: VideoData): VideoData {
+    let requestVideoData = this.normalizeTikTokVideoId(videoData);
+    if (
+      this.videoHandler.site.host === "odysee" &&
+      typeof videoData.url === "string"
+    ) {
+      const normalizedUrl = this.normalizeUrlForRequest(videoData.url);
+      const rewrittenUrl = this.normalizeOdyseeDirectUrl(normalizedUrl);
+
+      requestVideoData =
+        rewrittenUrl !== normalizedUrl
+          ? {
+              ...videoData,
+              url: rewrittenUrl,
+              host: "custom" as VideoData["host"],
+            }
+          : {
+              ...videoData,
+              url: normalizedUrl,
+            };
+    }
+
+    // Keep the custom-link rewrite scoped to actual custom-host workflows.
+    // Some normal sites (for example bilibili) expose direct media URLs, and
+    // forcing them through the custom-link path breaks otherwise valid requests.
+    if (this.shouldUseCustomLinkWorkflow(requestVideoData)) {
+      requestVideoData =
+        this.buildCustomLinkWorkflowVideoData(requestVideoData);
+    }
+
+    return requestVideoData;
+  }
+
+  async prepareSubtitlesSource(videoData: VideoData): Promise<string> {
+    if (
+      this.videoHandler.site.host === "yandexdisk" ||
+      this.videoHandler.site.host === "custom" ||
+      videoData.host === "custom" ||
+      this.shouldUseLocalFileWorkflow(videoData)
+    ) {
+      return (await this.prepareUploadTranslationSource(videoData))
+        .normalizedVideoData.url;
+    }
+    return this.prepareRegularTranslationSource(videoData).url;
+  }
+
+  async translateVideoYDImpl(
+    videoData: VideoData,
+    requestLang: RequestLang,
+    responseLang: ResponseLang,
+    translationHelp: TranslationHelp[] | null = null,
+    signal = NEVER_ABORTED_SIGNAL,
+    disableLivelyVoice = false,
+  ): Promise<
+    (TranslatedVideoTranslationResponse & { usedLivelyVoice: boolean }) | null
+  > {
+    const subtitleSourceId = this.videoHandler.videoData?.videoId;
+    const subtitleSourceUrl = this.videoHandler.videoData?.url;
+    this.updateAudioDownloaderStrategy(videoData);
+    const { normalizedVideoData, canUseLocalFileWorkflow } =
+      await this.prepareUploadTranslationSource(videoData, true);
+
     if (
       normalizedVideoData &&
       typeof normalizedVideoData.url === "string" &&
@@ -2531,13 +2596,26 @@ export class VOTTranslationHandler {
 
     try {
       throwIfAborted(signal);
+      if (
+        subtitleSourceId &&
+        subtitleSourceUrl &&
+        this.videoHandler.videoData?.videoId === subtitleSourceId &&
+        this.videoHandler.videoData?.url === subtitleSourceUrl
+      ) {
+        this.subtitleTranslationSource = {
+          id: subtitleSourceId,
+          originalUrl: subtitleSourceUrl,
+          videoData: getTranslationRequestVideoData(normalizedVideoData),
+          requestLang,
+        };
+      }
 
       const useLivelyVoice =
         !disableLivelyVoice &&
         this.videoHandler.isLivelyVoiceAllowed(requestLang, responseLang) &&
         Boolean(this.videoHandler.data?.useLivelyVoice);
 
-      const res = await this.videoHandler.votClient.translateVideo({
+      const translationPromise = this.videoHandler.votClient.translateVideo({
         videoData: getTranslationRequestVideoData(normalizedVideoData),
         requestLang,
         responseLang,
@@ -2549,6 +2627,15 @@ export class VOTTranslationHandler {
         shouldSendFailedAudio: true,
       });
 
+      if (
+        !signal.aborted &&
+        this.videoHandler.videoData?.videoId === subtitleSourceId &&
+        this.videoHandler.videoData?.url === subtitleSourceUrl
+      ) {
+        subtitlesTranslationRequested(this.videoHandler);
+      }
+
+      const res = await translationPromise;
       if (!res) {
         throw new Error("Failed to get translation response");
       }
@@ -2687,6 +2774,8 @@ export class VOTTranslationHandler {
   ): Promise<
     (TranslatedVideoTranslationResponse & { usedLivelyVoice: boolean }) | null
   > {
+    const subtitleSourceId = this.videoHandler.videoData?.videoId;
+    const subtitleSourceUrl = this.videoHandler.videoData?.url;
     clearTimeout(this.videoHandler.autoRetry);
     this.finishDownloadSuccess();
 
@@ -2778,34 +2867,7 @@ export class VOTTranslationHandler {
       );
     }
 
-    let requestVideoData = this.normalizeTikTokVideoId(videoData);
-    if (
-      this.videoHandler.site.host === "odysee" &&
-      typeof videoData.url === "string"
-    ) {
-      const normalizedUrl = this.normalizeUrlForRequest(videoData.url);
-      const rewrittenUrl = this.normalizeOdyseeDirectUrl(normalizedUrl);
-
-      requestVideoData =
-        rewrittenUrl !== normalizedUrl
-          ? {
-              ...videoData,
-              url: rewrittenUrl,
-              host: "custom" as VideoData["host"],
-            }
-          : {
-              ...videoData,
-              url: normalizedUrl,
-            };
-    }
-
-    // Keep the custom-link rewrite scoped to actual custom-host workflows.
-    // Some normal sites (for example bilibili) expose direct media URLs, and
-    // forcing them through the custom-link path breaks otherwise valid requests.
-    if (this.shouldUseCustomLinkWorkflow(requestVideoData)) {
-      requestVideoData =
-        this.buildCustomLinkWorkflowVideoData(requestVideoData);
-    }
+    let requestVideoData = this.prepareRegularTranslationSource(videoData);
 
     const reprocessCurrentYouTube =
       this.isYouTubeTranslationRequest(requestVideoData) &&
@@ -2945,14 +3007,37 @@ export class VOTTranslationHandler {
               "",
           });
 
-          res = await this.videoHandler.votClient.translateVideo({
-            videoData: getTranslationRequestVideoData(requestVideoData),
-            requestLang: requestLangForApi,
-            responseLang,
-            translationHelp,
-            extraOpts,
-            shouldSendFailedAudio: allowFailedAudioSignal,
-          });
+          if (
+            subtitleSourceId &&
+            subtitleSourceUrl &&
+            this.videoHandler.videoData?.videoId === subtitleSourceId &&
+            this.videoHandler.videoData?.url === subtitleSourceUrl
+          ) {
+            this.subtitleTranslationSource = {
+              id: subtitleSourceId,
+              originalUrl: subtitleSourceUrl,
+              videoData: getTranslationRequestVideoData(requestVideoData),
+              requestLang: requestLangForApi,
+            };
+          }
+          const translationPromise = this.videoHandler.votClient.translateVideo(
+            {
+              videoData: getTranslationRequestVideoData(requestVideoData),
+              requestLang: requestLangForApi,
+              responseLang,
+              translationHelp,
+              extraOpts,
+              shouldSendFailedAudio: allowFailedAudioSignal,
+            },
+          );
+          if (
+            !signal.aborted &&
+            this.videoHandler.videoData?.videoId === subtitleSourceId &&
+            this.videoHandler.videoData?.url === subtitleSourceUrl
+          ) {
+            subtitlesTranslationRequested(this.videoHandler);
+          }
+          res = await translationPromise;
           this.translationRequestStarted = true;
           this.postAudioTranslateRetryCount = 0;
 

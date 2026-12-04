@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Siltiet ewlenin tas-sottotitoli ({0} minn {1}):",
   "VOTSummaryDisclaimer": "Din hija għażla awtomatika ta’ sentenzi importanti, mhux sommarju minn netwerk newrali.",
   "VOTSummaryLoaded": "Sottotitoli miksuba: {0}.",
-  "VOTSummaryDone": "Lest. Ġew ipproċessati lokalment {0} linji ta’ sottotitoli."
+  "VOTSummaryDone": "Lest. Ġew ipproċessati lokalment {0} linji ta’ sottotitoli.",
+  "forkAudioCache": {
+    "title": "Cache tat-traduzzjonijiet awdjo",
+    "enabled": "Uża t-traduzzjonijiet salvati",
+    "saveNew": "Issejvja traduzzjonijiet ġodda fil-cache",
+    "background": "Niżżel l-awdjo kollu fl-isfond",
+    "limit": "Limitu MiB (0 = bla limitu)",
+    "retention": "Jiem taż-żamma (0 = bla limitu)",
+    "evict": "Neħħi entrati qodma",
+    "error": "Żball fil-cache: ",
+    "stored": "Salvat: ",
+    "quota": "Kwota disponibbli: ",
+    "downloading": "Qed jitniżżel: ",
+    "delete": "Ħassar",
+    "save": "Issejvja",
+    "clear": "Battal il-cache",
+    "confirm": "Tħassar it-traduzzjonijiet inattivi kollha?",
+    "refresh": "Aġġorna"
+  }
 }

@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Vigtige passager i underteksterne ({0} af {1}):",
   "VOTSummaryDisclaimer": "Dette er et automatisk udvalg af vigtige sætninger, ikke et resumé lavet af et neuralt netværk.",
   "VOTSummaryLoaded": "Undertekster hentet: {0}.",
-  "VOTSummaryDone": "Færdig. {0} undertekstlinjer behandlet lokalt."
+  "VOTSummaryDone": "Færdig. {0} undertekstlinjer behandlet lokalt.",
+  "forkAudioCache": {
+    "title": "Cache til lydoversættelser",
+    "enabled": "Brug gemte oversættelser",
+    "saveNew": "Gem nye oversættelser i cachen",
+    "background": "Fuld lyddownload i baggrunden",
+    "limit": "Grænse MiB (0 = ubegrænset)",
+    "retention": "Opbevaringsdage (0 = ubegrænset)",
+    "evict": "Fjern gamle poster",
+    "error": "Cachefejl: ",
+    "stored": "Gemt: ",
+    "quota": "Ledig kvote: ",
+    "downloading": "Downloader: ",
+    "delete": "Slet",
+    "save": "Gem",
+    "clear": "Ryd cache",
+    "confirm": "Slet alle inaktive oversættelser?",
+    "refresh": "Opdater"
+  }
 }

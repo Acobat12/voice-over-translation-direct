@@ -1,4 +1,4 @@
-import { render } from "lit-html";
+import { render, svg } from "lit-html";
 
 import type {
   Direction,
@@ -15,6 +15,9 @@ import {
   VOICE_WAVE_ICON,
 } from "../icons";
 import { getHiddenState, setHiddenState } from "./componentShared";
+
+const SUBTITLES_OFF_ICON = svg`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 10h4m3 0h5M6 14h7m3 0h2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+const SUBTITLES_LOADING_ICON = svg`<svg viewBox="0 0 24 24" aria-hidden="true" class="vot-subtitles-spinner"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2.5"/><path d="M12 4a8 8 0 0 1 8 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>`;
 
 type VOTRailProps = {
   position?: Position;
@@ -125,7 +128,9 @@ export default class VOTRail {
     UI.makeButtonLike(subtitlesButton, {
       ariaLabel: "Subtitles",
     });
-    render(SUBTITLES_ICON, subtitlesButton);
+    subtitlesButton.dataset.subtitlesState = "off";
+    subtitlesButton.setAttribute("aria-pressed", "false");
+    render(SUBTITLES_OFF_ICON, subtitlesButton);
     subtitlesButton.setAttribute("title", "Subtitles");
 
     const pipButton = UI.createEl("vot-block", [
@@ -204,6 +209,22 @@ export default class VOTRail {
 
   showPiPButton(visible: boolean) {
     this.pipButton.hidden = !visible;
+    return this;
+  }
+
+  setSubtitlesState(state: "off" | "loading" | "on") {
+    const button = this.subtitlesButton;
+    button.dataset.subtitlesState = state;
+    button.setAttribute("aria-pressed", String(state === "on"));
+    button.setAttribute("aria-busy", String(state === "loading"));
+    render(
+      state === "on"
+        ? SUBTITLES_ICON
+        : state === "loading"
+          ? SUBTITLES_LOADING_ICON
+          : SUBTITLES_OFF_ICON,
+      button,
+    );
     return this;
   }
 

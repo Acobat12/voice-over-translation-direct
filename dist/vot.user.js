@@ -7,7 +7,7 @@
 // @name:ru         [FORK] - Закадровый перевод видео
 // @name:zh         [FORK] - 画外音视频翻译
 // @namespace       vot-direct
-// @version         1.11.8.9
+// @version         1.11.8.29
 // @author          Toil, SashaXser, MrSoczekXD, mynovelhost, sodapng, Acobat12
 // @description     A small extension that adds a Yandex Browser video translation to other browsers
 // @description:de  Eine kleine Erweiterung, die eine Voice-over-Übersetzung von Videos aus dem Yandex-Browser zu anderen Browsern hinzufügt
@@ -1187,7 +1187,7 @@
 			rawResult: true
 		}
 	];
-	var config_default$2 = {
+	var config_default$1 = {
 		"host": "api.browser.yandex.ru",
 		"hostVOT": "vot.toil.cc/v1",
 		"hostWorker": "vot-worker.toil.cc",
@@ -1208,9 +1208,9 @@
 		LoggerLevel[LoggerLevel["ERROR"] = 3] = "ERROR";
 		LoggerLevel[LoggerLevel["SILENCE"] = 4] = "SILENCE";
 	})(LoggerLevel$1 || (LoggerLevel$1 = {}));
-	var prefix$1 = `[vot.js v${config_default$2.version}]`;
+	var prefix$1 = `[vot.js v${config_default$1.version}]`;
 	function canLog$1(level) {
-		return config_default$2.loggerLevel <= level;
+		return config_default$1.loggerLevel <= level;
 	}
 	function log$2(...messages) {
 		if (!canLog$1(LoggerLevel$1.DEBUG)) return;
@@ -1353,7 +1353,7 @@
 		yor: "yo",
 		zul: "zu"
 	};
-	async function fetchWithTimeout$1(url, options = { headers: { "User-Agent": config_default$2.userAgent } }) {
+	async function fetchWithTimeout$1(url, options = { headers: { "User-Agent": config_default$1.userAgent } }) {
 		const { timeout = 3e3, signal, ...fetchOptions } = options;
 		if (!signal && (!timeout || timeout <= 0)) return await fetch(url, fetchOptions);
 		const controller = new AbortController();
@@ -1378,7 +1378,7 @@
 		return lang.toLowerCase().split(/[_;-]/)[0].trim();
 	}
 	function proxyMedia(url, format = "mp4") {
-		const generalUrl = `https://${config_default$2.mediaProxy}/v1/proxy/video.${format}?format=base64&force=true`;
+		const generalUrl = `https://${config_default$1.mediaProxy}/v1/proxy/video.${format}?format=base64&force=true`;
 		if (!(url instanceof URL)) return `${generalUrl}&url=${btoa(url)}`;
 		return `${generalUrl}&url=${btoa(url.href)}&origin=${url.origin}&referer=${url.origin}`;
 	}
@@ -3173,9 +3173,9 @@
 	function normalizeUserAgent(rawUserAgent, browserVersion) {
 		return String(rawUserAgent || "").replace(/Chrome\/[\d.]+/i, `Chrome/${chromiumUserAgentVersion}`).replace(/YaBrowser\/[\d.]+/i, `YaBrowser/${browserVersion}`);
 	}
-	var normalizedBrowserUserAgent = normalizeUserAgent(String(config_default$2.userAgent || ""), yandexBrowserComponentVersion);
+	var normalizedBrowserUserAgent = normalizeUserAgent(String(config_default$1.userAgent || ""), yandexBrowserComponentVersion);
 	var config = {
-		...config_default$2,
+		...config_default$1,
 		componentVersion: yandexBrowserComponentVersion,
 		userAgent: normalizedBrowserUserAgent
 	};
@@ -3959,7 +3959,7 @@
 				if (!clientVer) throw new VideoHelperError("Failed to get client version");
 				const res = await this.fetch("https://www.loom.com/graphql", {
 					headers: {
-						"User-Agent": config_default$2.userAgent,
+						"User-Agent": config_default$1.userAgent,
 						"content-type": "application/json",
 						"x-loom-request-source": `loom_web_${clientVer}`,
 						"apollographql-client-name": "web",
@@ -6353,400 +6353,6 @@
 			host: service.host
 		};
 	}
-	var config_default$1 = {
-		version: "1.0.6",
-		debug: false,
-		fetchFn: fetch.bind(window)
-	};
-	var debug_default = { log: (...text) => {
-		if (!config_default$1.debug) return;
-		return console.log(`%c✦ chaimu.js v${config_default$1.version} ✦`, "background: #000; color: #fff; padding: 0 8px", ...text);
-	} };
-	var videoLipSyncEvents = [
-		"playing",
-		"ratechange",
-		"play",
-		"waiting",
-		"pause",
-		"seeked"
-	];
-	function initAudioContext() {
-		const audioContext = window.AudioContext || window.webkitAudioContext;
-		return audioContext ? new audioContext() : void 0;
-	}
-	var BasePlayer = class {
-		static name = "BasePlayer";
-		chaimu;
-		fetch;
-		_src;
-		fetchOpts;
-		constructor(chaimu, src) {
-			this.chaimu = chaimu;
-			this._src = src;
-			this.fetch = this.chaimu.fetchFn;
-			this.fetchOpts = this.chaimu.fetchOpts;
-		}
-		async init() {
-			return this;
-		}
-		async clear() {
-			return this;
-		}
-		lipSync(_mode = false) {
-			return this;
-		}
-		handleVideoEvent = (event) => {
-			debug_default.log(`handle video ${event.type}`);
-			this.lipSync(event.type);
-			return this;
-		};
-		removeVideoEvents() {
-			for (const e of videoLipSyncEvents) this.chaimu.video?.removeEventListener(e, this.handleVideoEvent);
-			return this;
-		}
-		addVideoEvents() {
-			for (const e of videoLipSyncEvents) this.chaimu.video?.addEventListener(e, this.handleVideoEvent);
-			return this;
-		}
-		async play() {
-			return this;
-		}
-		async pause() {
-			return this;
-		}
-		get name() {
-			return this.constructor.name;
-		}
-		set src(url) {
-			this._src = url;
-		}
-		get src() {
-			return this._src;
-		}
-		get currentSrc() {
-			return this._src;
-		}
-		set volume(_value) {}
-		get volume() {
-			return 0;
-		}
-		get playbackRate() {
-			return 0;
-		}
-		set playbackRate(_value) {}
-		get currentTime() {
-			return 0;
-		}
-	};
-	var AudioPlayer = class extends BasePlayer {
-		static name = "AudioPlayer";
-		audio;
-		gainNode;
-		audioSource;
-		constructor(chaimu, src) {
-			super(chaimu, src);
-			this.updateAudio();
-		}
-		initAudioBooster() {
-			if (!this.chaimu.audioContext) return this;
-			this.disconnectAudioNodes();
-			this.gainNode = this.chaimu.audioContext.createGain();
-			this.gainNode.connect(this.chaimu.audioContext.destination);
-			this.audioSource = this.chaimu.audioContext.createMediaElementSource(this.audio);
-			this.audioSource.connect(this.gainNode);
-			return this;
-		}
-		disconnectAudioNodes() {
-			if (this.audioSource) {
-				this.audioSource.disconnect();
-				this.audioSource = void 0;
-			}
-			if (this.gainNode) {
-				this.gainNode.disconnect();
-				this.gainNode = void 0;
-			}
-		}
-		updateAudio() {
-			this.audio = new Audio(this.src);
-			this.audio.crossOrigin = "anonymous";
-			return this;
-		}
-		async init() {
-			this.updateAudio();
-			this.initAudioBooster();
-			return this;
-		}
-		audioErrorHandle = (e) => {
-			console.error("[AudioPlayer]", e);
-		};
-		lipSync(mode = false) {
-			debug_default.log("[AudioPlayer] lipsync video", this.chaimu.video);
-			if (!this.chaimu.video) return this;
-			this.audio.currentTime = this.chaimu.video.currentTime;
-			this.audio.playbackRate = this.chaimu.video.playbackRate;
-			if (!mode) {
-				debug_default.log("[AudioPlayer] lipsync mode isn't set");
-				return this;
-			}
-			debug_default.log(`[AudioPlayer] lipsync mode is ${mode}`);
-			switch (mode) {
-				case "play":
-				case "playing":
-				case "seeked":
-					if (!this.chaimu.video.paused) this.syncPlay();
-					return this;
-				case "pause":
-				case "waiting":
-					this.pause();
-					return this;
-				default: return this;
-			}
-		}
-		async clear() {
-			this.audio.pause();
-			this.audio.src = "";
-			this.audio.removeAttribute("src");
-			this.disconnectAudioNodes();
-			return this;
-		}
-		syncPlay() {
-			debug_default.log("[AudioPlayer] sync play called");
-			if (this.audio) this.audio.play().catch(this.audioErrorHandle);
-			return this;
-		}
-		async play() {
-			debug_default.log("[AudioPlayer] play called");
-			if (this.audio) await this.audio.play().catch(this.audioErrorHandle);
-			return this;
-		}
-		async pause() {
-			debug_default.log("[AudioPlayer] pause called");
-			if (this.audio) this.audio.pause();
-			return this;
-		}
-		set src(url) {
-			this._src = url;
-			if (!url) {
-				this.clear();
-				return;
-			}
-			this.audio.src = url;
-		}
-		get src() {
-			return this._src;
-		}
-		get currentSrc() {
-			return this.audio.currentSrc;
-		}
-		set volume(value) {
-			if (this.gainNode) {
-				this.gainNode.gain.value = value;
-				return;
-			}
-			this.audio.volume = value;
-		}
-		get volume() {
-			return this.gainNode ? this.gainNode.gain.value : this.audio.volume;
-		}
-		get playbackRate() {
-			return this.audio.playbackRate;
-		}
-		set playbackRate(value) {
-			this.audio.playbackRate = value;
-		}
-		get currentTime() {
-			return this.audio.currentTime;
-		}
-	};
-	var ChaimuPlayer = class extends BasePlayer {
-		static name = "ChaimuPlayer";
-		audioBuffer;
-		audioElement;
-		mediaElementSource;
-		gainNode;
-		blobUrl;
-		isClearing = false;
-		isInitializing = false;
-		clearingPromise;
-		async fetchAudio() {
-			if (!this._src) throw new Error("No audio source provided");
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			debug_default.log(`[ChaimuPlayer] Fetching audio from ${this._src}...`);
-			let tempBlobUrl;
-			try {
-				const res = await this.fetch(this._src, this.fetchOpts);
-				debug_default.log(`[ChaimuPlayer] Decoding fetched audio...`);
-				const data = await res.arrayBuffer();
-				const blob = new Blob([data]);
-				tempBlobUrl = URL.createObjectURL(blob);
-				this.audioBuffer = await this.chaimu.audioContext.decodeAudioData(data);
-				if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
-				this.blobUrl = tempBlobUrl;
-				tempBlobUrl = void 0;
-			} catch (err) {
-				if (tempBlobUrl) URL.revokeObjectURL(tempBlobUrl);
-				throw new Error(`Failed to fetch audio file, because ${err.message}`);
-			}
-			return this;
-		}
-		initAudioBooster() {
-			if (!this.chaimu.audioContext) return this;
-			this.disconnectAudioNodes();
-			this.gainNode = this.chaimu.audioContext.createGain();
-			return this;
-		}
-		disconnectAudioNodes() {
-			if (this.mediaElementSource) {
-				this.mediaElementSource.disconnect();
-				this.mediaElementSource = void 0;
-			}
-			if (this.gainNode) {
-				this.gainNode.disconnect();
-				this.gainNode = void 0;
-			}
-		}
-		async init() {
-			if (this.isInitializing) throw new Error("Initialization already in progress");
-			this.isInitializing = true;
-			try {
-				await this.fetchAudio();
-				this.initAudioBooster();
-				this.createAudioElement();
-				return this;
-			} finally {
-				this.isInitializing = false;
-			}
-		}
-		createAudioElement() {
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			if (!this.blobUrl) throw new Error("No blob URL available.");
-			const audio = new Audio(this.blobUrl);
-			audio.crossOrigin = "anonymous";
-			if ("preservesPitch" in audio) {
-				audio.preservesPitch = true;
-				if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = true;
-				if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = true;
-			}
-			this.audioElement = audio;
-			this.mediaElementSource = this.chaimu.audioContext.createMediaElementSource(audio);
-			this.mediaElementSource.connect(this.gainNode);
-			this.gainNode.connect(this.chaimu.audioContext.destination);
-		}
-		lipSync(mode = false) {
-			debug_default.log("[ChaimuPlayer] lipsync video", this.chaimu.video, this);
-			if (!this.chaimu.video) return this;
-			if (!mode) {
-				debug_default.log("[ChaimuPlayer] lipsync mode isn't set");
-				return this;
-			}
-			debug_default.log(`[ChaimuPlayer] lipsync mode is ${mode}`);
-			switch (mode) {
-				case "play":
-				case "playing":
-				case "ratechange":
-				case "seeked":
-					if (!this.chaimu.video.paused) this.start();
-					return this;
-				case "pause":
-				case "waiting":
-					this.pause();
-					return this;
-				default: return this;
-			}
-		}
-		async reopenCtx() {
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			try {
-				if (this.chaimu.audioContext.state !== "closed") await this.chaimu.audioContext.close();
-			} catch (err) {
-				debug_default.log("[ChaimuPlayer] Failed to close audio context:", err);
-			}
-			this.chaimu.audioContext = initAudioContext();
-			return this;
-		}
-		async clear() {
-			if (this.isClearing && this.clearingPromise) return this.clearingPromise;
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			debug_default.log("clear audio context");
-			this.isClearing = true;
-			this.clearingPromise = (async () => {
-				try {
-					await this.pause();
-					if (this.audioElement) {
-						this.audioElement.pause();
-						this.audioElement = void 0;
-					}
-					if (this.blobUrl) {
-						URL.revokeObjectURL(this.blobUrl);
-						this.blobUrl = void 0;
-					}
-					this.disconnectAudioNodes();
-					const oldVolume = this.gainNode ? this.gainNode.gain.value : 1;
-					await this.reopenCtx();
-					if (this.chaimu.audioContext) {
-						this.initAudioBooster();
-						this.volume = oldVolume;
-					}
-					return this;
-				} finally {
-					this.isClearing = false;
-					this.clearingPromise = void 0;
-				}
-			})();
-			return this.clearingPromise;
-		}
-		async start() {
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			if (!this.audioElement) throw new Error("Audio element is missing");
-			if (this.isClearing && this.clearingPromise) {
-				debug_default.log("The other cleaner is still running, waiting...");
-				await this.clearingPromise;
-			}
-			debug_default.log("starting audio via HTMLAudioElement");
-			await this.play();
-			if (this.chaimu.video) {
-				this.audioElement.currentTime = this.chaimu.video.currentTime;
-				this.audioElement.playbackRate = this.chaimu.video.playbackRate;
-			}
-			this.audioElement.play().catch((err) => debug_default.log("[ChaimuPlayer] Play audioElement failed:", err));
-			return this;
-		}
-		async pause() {
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			if (this.audioElement) this.audioElement.pause();
-			if (this.chaimu.audioContext.state === "running") await this.chaimu.audioContext.suspend();
-			return this;
-		}
-		async play() {
-			if (!this.chaimu.audioContext) throw new Error("No audio context available");
-			await this.chaimu.audioContext.resume();
-			return this;
-		}
-		set src(url) {
-			this._src = url;
-		}
-		get src() {
-			return this._src;
-		}
-		get currentSrc() {
-			return this._src;
-		}
-		set volume(value) {
-			if (this.gainNode) this.gainNode.gain.value = value;
-		}
-		get volume() {
-			return this.gainNode ? this.gainNode.gain.value : 0;
-		}
-		set playbackRate(value) {
-			if (this.audioElement) this.audioElement.playbackRate = value;
-		}
-		get playbackRate() {
-			return this.audioElement ? this.audioElement.playbackRate : this.chaimu.video?.playbackRate ?? 1;
-		}
-		get currentTime() {
-			return this.chaimu.video?.currentTime ?? 0;
-		}
-	};
 	var MAIN_BOOT_KEY = "__VOT_MAIN_BOOT_STATE__";
 	function isBootstrapStatus(value) {
 		return value === "idle" || value === "booting" || value === "booted" || value === "failed";
@@ -11229,7 +10835,25 @@
 		VOTSummaryHeading: "Belangrike onderskrifgedeeltes ({0} van {1}):",
 		VOTSummaryDisclaimer: "Dit is 'n outomatiese keuse van belangrike sinne, nie 'n KI-opsomming nie.",
 		VOTSummaryLoaded: "Onderskrifte ontvang: {0}.",
-		VOTSummaryDone: "Klaar. {0} onderskrifreëls plaaslik verwerk."
+		VOTSummaryDone: "Klaar. {0} onderskrifreëls plaaslik verwerk.",
+		forkAudioCache: {
+			"title": "Oudiovertaalkas",
+			"enabled": "Gebruik gestoorde vertalings",
+			"saveNew": "Stoor nuwe vertalings in die kas",
+			"background": "Volledige oudio-aflaai in die agtergrond",
+			"limit": "Limiet MiB (0 = onbeperk)",
+			"retention": "Bewaring in dae (0 = onbeperk)",
+			"evict": "Verwyder ou inskrywings",
+			"error": "Kasfout: ",
+			"stored": "Gestoor: ",
+			"quota": "Vrye kwota: ",
+			"downloading": "Laai af: ",
+			"delete": "Verwyder",
+			"save": "Stoor",
+			"clear": "Maak kas skoon",
+			"confirm": "Verwyder alle onaktiewe vertalings?",
+			"refresh": "Verfris"
+		}
 	};
 	var am_default = {
 		recommended: "የሚመከር",
@@ -11530,7 +11154,25 @@
 		VOTSummaryHeading: "ዋና ዋና የንዑስ ርዕስ ክፍሎች (ከ{1} ውስጥ {0}):",
 		VOTSummaryDisclaimer: "ይህ ጠቃሚ ዓረፍተ ነገሮችን በራስ-ሰር መምረጥ እንጂ በነርቭ አውታረ መረብ የተዘጋጀ ማጠቃለያ አይደለም።",
 		VOTSummaryLoaded: "የተገኙ ንዑስ ርዕሶች፦ {0}።",
-		VOTSummaryDone: "ተጠናቋል። {0} የንዑስ ርዕስ መስመሮች በመሣሪያው ላይ ተካሂደዋል።"
+		VOTSummaryDone: "ተጠናቋል። {0} የንዑስ ርዕስ መስመሮች በመሣሪያው ላይ ተካሂደዋል።",
+		forkAudioCache: {
+			"title": "የድምፅ ትርጉም መሸጎጫ",
+			"enabled": "የተቀመጡ ትርጉሞችን ተጠቀም",
+			"saveNew": "አዲስ ትርጉሞችን በመሸጎጫ አስቀምጥ",
+			"background": "ሙሉ ድምፅን በጀርባ አውርድ",
+			"limit": "ገደብ MiB (0 = ያልተገደበ)",
+			"retention": "የማቆያ ቀናት (0 = ያልተገደበ)",
+			"evict": "የቆዩ ግቤቶችን አስወግድ",
+			"error": "የመሸጎጫ ስህተት: ",
+			"stored": "የተቀመጠ: ",
+			"quota": "ነፃ ኮታ: ",
+			"downloading": "በማውረድ ላይ: ",
+			"delete": "ሰርዝ",
+			"save": "አስቀምጥ",
+			"clear": "መሸጎጫ አጽዳ",
+			"confirm": "ሁሉንም ንቁ ያልሆኑ ትርጉሞች ይሰረዙ?",
+			"refresh": "አድስ"
+		}
 	};
 	var ar_default = {
 		recommended: "موصى به",
@@ -11831,7 +11473,25 @@
 		VOTSummaryHeading: "المقاطع الرئيسية من الترجمة النصية ({0} من {1}):",
 		VOTSummaryDisclaimer: "هذا اختيار تلقائي للجمل المهمة وليس ملخصًا من شبكة عصبية.",
 		VOTSummaryLoaded: "تم الحصول على الترجمة النصية: {0}.",
-		VOTSummaryDone: "تم. عولج {0} سطرًا من الترجمة النصية محليًا."
+		VOTSummaryDone: "تم. عولج {0} سطرًا من الترجمة النصية محليًا.",
+		forkAudioCache: {
+			"title": "ذاكرة التخزين المؤقت للترجمات الصوتية",
+			"enabled": "استخدام الترجمات المحفوظة",
+			"saveNew": "حفظ الترجمات الجديدة في الذاكرة المؤقتة",
+			"background": "تنزيل الصوت بالكامل في الخلفية",
+			"limit": "الحد بالميبيبايت (0 = بلا حد)",
+			"retention": "أيام الاحتفاظ (0 = بلا حد)",
+			"evict": "إزالة السجلات القديمة",
+			"error": "خطأ في الذاكرة المؤقتة: ",
+			"stored": "تم الحفظ: ",
+			"quota": "الحصة المتاحة: ",
+			"downloading": "جارٍ التنزيل: ",
+			"delete": "حذف",
+			"save": "حفظ",
+			"clear": "مسح الذاكرة المؤقتة",
+			"confirm": "حذف جميع الترجمات غير النشطة؟",
+			"refresh": "تحديث"
+		}
 	};
 	var az_default = {
 		recommended: "tövsiyə",
@@ -12132,7 +11792,25 @@
 		VOTSummaryHeading: "Altyazıların əsas hissələri ({1} hissədən {0}):",
 		VOTSummaryDisclaimer: "Bu, vacib cümlələrin avtomatik seçimidir, neyron şəbəkəsinin hazırladığı xülasə deyil.",
 		VOTSummaryLoaded: "Altyazılar alındı: {0}.",
-		VOTSummaryDone: "Hazırdır. {0} altyazı sətri yerli olaraq emal edildi."
+		VOTSummaryDone: "Hazırdır. {0} altyazı sətri yerli olaraq emal edildi.",
+		forkAudioCache: {
+			"title": "Audio tərcümə keşi",
+			"enabled": "Saxlanmış tərcümələrdən istifadə et",
+			"saveNew": "Yeni tərcümələri keşdə saxla",
+			"background": "Audionu fonda tam endir",
+			"limit": "Limit MiB (0 = limitsiz)",
+			"retention": "Saxlama günləri (0 = limitsiz)",
+			"evict": "Köhnə qeydləri sil",
+			"error": "Keş xətası: ",
+			"stored": "Saxlanılıb: ",
+			"quota": "Boş kvota: ",
+			"downloading": "Endirilir: ",
+			"delete": "Sil",
+			"save": "Saxla",
+			"clear": "Keşi təmizlə",
+			"confirm": "Bütün qeyri-aktiv tərcümələr silinsin?",
+			"refresh": "Yenilə"
+		}
 	};
 	var bg_default = {
 		recommended: "препоръчано",
@@ -12433,7 +12111,25 @@
 		VOTSummaryHeading: "Ключови откъси от субтитрите ({0} от {1}):",
 		VOTSummaryDisclaimer: "Това е автоматичен подбор на важни изречения, а не резюме от невронна мрежа.",
 		VOTSummaryLoaded: "Получени субтитри: {0}.",
-		VOTSummaryDone: "Готово. Локално обработени {0} реда субтитри."
+		VOTSummaryDone: "Готово. Локално обработени {0} реда субтитри.",
+		forkAudioCache: {
+			"title": "Кеш на аудиопреводите",
+			"enabled": "Използвай запазените преводи",
+			"saveNew": "Запазвай новите преводи в кеша",
+			"background": "Пълно изтегляне на аудиото във фонов режим",
+			"limit": "Лимит MiB (0 = неограничен)",
+			"retention": "Дни на съхранение (0 = неограничено)",
+			"evict": "Премахвай старите записи",
+			"error": "Грешка в кеша: ",
+			"stored": "Съхранено: ",
+			"quota": "Свободна квота: ",
+			"downloading": "Изтегляне: ",
+			"delete": "Изтрий",
+			"save": "Запази",
+			"clear": "Изчисти кеша",
+			"confirm": "Да се изтрият ли всички неактивни преводи?",
+			"refresh": "Обнови"
+		}
 	};
 	var bn_default = {
 		recommended: "সুপারিশ করা হয়",
@@ -12734,7 +12430,25 @@
 		VOTSummaryHeading: "সাবটাইটেলের গুরুত্বপূর্ণ অংশ ({1}টির মধ্যে {0}টি):",
 		VOTSummaryDisclaimer: "এটি গুরুত্বপূর্ণ বাক্যের স্বয়ংক্রিয় নির্বাচন, নিউরাল নেটওয়ার্কের তৈরি সারাংশ নয়।",
 		VOTSummaryLoaded: "সাবটাইটেল পাওয়া গেছে: {0}।",
-		VOTSummaryDone: "সম্পন্ন। {0}টি সাবটাইটেল লাইন স্থানীয়ভাবে প্রক্রিয়া করা হয়েছে।"
+		VOTSummaryDone: "সম্পন্ন। {0}টি সাবটাইটেল লাইন স্থানীয়ভাবে প্রক্রিয়া করা হয়েছে।",
+		forkAudioCache: {
+			"title": "অডিও অনুবাদ ক্যাশ",
+			"enabled": "সংরক্ষিত অনুবাদ ব্যবহার করুন",
+			"saveNew": "নতুন অনুবাদ ক্যাশে সংরক্ষণ করুন",
+			"background": "পটভূমিতে সম্পূর্ণ অডিও ডাউনলোড",
+			"limit": "সীমা MiB (0 = সীমাহীন)",
+			"retention": "সংরক্ষণের দিন (0 = সীমাহীন)",
+			"evict": "পুরোনো এন্ট্রি সরান",
+			"error": "ক্যাশ ত্রুটি: ",
+			"stored": "সংরক্ষিত: ",
+			"quota": "খালি কোটা: ",
+			"downloading": "ডাউনলোড হচ্ছে: ",
+			"delete": "মুছুন",
+			"save": "সংরক্ষণ করুন",
+			"clear": "ক্যাশ পরিষ্কার করুন",
+			"confirm": "সব নিষ্ক্রিয় অনুবাদ মুছবেন?",
+			"refresh": "রিফ্রেশ করুন"
+		}
 	};
 	var bs_default = {
 		recommended: "preporučeno",
@@ -13035,7 +12749,25 @@
 		VOTSummaryHeading: "Ključni odlomci titlova ({0} od {1}):",
 		VOTSummaryDisclaimer: "Ovo je automatski odabir važnih rečenica, a ne sažetak neuronske mreže.",
 		VOTSummaryLoaded: "Primljeni titlovi: {0}.",
-		VOTSummaryDone: "Gotovo. Lokalno obrađeno {0} redova titlova."
+		VOTSummaryDone: "Gotovo. Lokalno obrađeno {0} redova titlova.",
+		forkAudioCache: {
+			"title": "Predmemorija audio prevoda",
+			"enabled": "Koristi sačuvane prevode",
+			"saveNew": "Sačuvaj nove prevode u predmemoriju",
+			"background": "Potpuno preuzimanje zvuka u pozadini",
+			"limit": "Ograničenje MiB (0 = neograničeno)",
+			"retention": "Dani čuvanja (0 = neograničeno)",
+			"evict": "Ukloni stare zapise",
+			"error": "Greška predmemorije: ",
+			"stored": "Sačuvano: ",
+			"quota": "Slobodna kvota: ",
+			"downloading": "Preuzimanje: ",
+			"delete": "Izbriši",
+			"save": "Sačuvaj",
+			"clear": "Očisti predmemoriju",
+			"confirm": "Izbrisati sve neaktivne prevode?",
+			"refresh": "Osvježi"
+		}
 	};
 	var ca_default = {
 		recommended: "recomanat",
@@ -13336,7 +13068,25 @@
 		VOTSummaryHeading: "Fragments clau dels subtítols ({0} de {1}):",
 		VOTSummaryDisclaimer: "Aquesta és una selecció automàtica de frases importants, no un resum generat per IA.",
 		VOTSummaryLoaded: "Subtítols obtinguts: {0}.",
-		VOTSummaryDone: "Fet. S'han processat localment {0} línies de subtítols."
+		VOTSummaryDone: "Fet. S'han processat localment {0} línies de subtítols.",
+		forkAudioCache: {
+			"title": "Memòria cau de traduccions d’àudio",
+			"enabled": "Utilitza les traduccions desades",
+			"saveNew": "Desa les traduccions noves a la memòria cau",
+			"background": "Baixada completa de l’àudio en segon pla",
+			"limit": "Límit MiB (0 = il·limitat)",
+			"retention": "Dies de conservació (0 = il·limitat)",
+			"evict": "Elimina les entrades antigues",
+			"error": "Error de memòria cau: ",
+			"stored": "Desat: ",
+			"quota": "Quota lliure: ",
+			"downloading": "S’està baixant: ",
+			"delete": "Suprimeix",
+			"save": "Desa",
+			"clear": "Buida la memòria cau",
+			"confirm": "Voleu suprimir totes les traduccions inactives?",
+			"refresh": "Actualitza"
+		}
 	};
 	var cs_default = {
 		recommended: "doporučeno",
@@ -13637,7 +13387,25 @@
 		VOTSummaryHeading: "Klíčové úryvky titulků ({0} z {1}):",
 		VOTSummaryDisclaimer: "Jde o automatický výběr důležitých vět, nikoli o shrnutí neuronovou sítí.",
 		VOTSummaryLoaded: "Získané titulky: {0}.",
-		VOTSummaryDone: "Hotovo. Místně zpracováno {0} řádků titulků."
+		VOTSummaryDone: "Hotovo. Místně zpracováno {0} řádků titulků.",
+		forkAudioCache: {
+			"title": "Mezipaměť zvukových překladů",
+			"enabled": "Používat uložené překlady",
+			"saveNew": "Ukládat nové překlady do mezipaměti",
+			"background": "Úplné stahování zvuku na pozadí",
+			"limit": "Limit MiB (0 = bez omezení)",
+			"retention": "Doba uchování ve dnech (0 = bez omezení)",
+			"evict": "Odstraňovat staré položky",
+			"error": "Chyba mezipaměti: ",
+			"stored": "Uloženo: ",
+			"quota": "Volná kvóta: ",
+			"downloading": "Stahování: ",
+			"delete": "Smazat",
+			"save": "Uložit",
+			"clear": "Vymazat mezipaměť",
+			"confirm": "Smazat všechny neaktivní překlady?",
+			"refresh": "Obnovit"
+		}
 	};
 	var cy_default = {
 		recommended: "argymhellir",
@@ -13938,7 +13706,25 @@
 		VOTSummaryHeading: "Darnau allweddol o'r isdeitlau ({0} o {1}):",
 		VOTSummaryDisclaimer: "Detholiad awtomatig o frawddegau pwysig yw hwn, nid crynodeb gan rwydwaith niwral.",
 		VOTSummaryLoaded: "Cafwyd isdeitlau: {0}.",
-		VOTSummaryDone: "Wedi gorffen. Proseswyd {0} llinell o isdeitlau'n lleol."
+		VOTSummaryDone: "Wedi gorffen. Proseswyd {0} llinell o isdeitlau'n lleol.",
+		forkAudioCache: {
+			"title": "Celc cyfieithiadau sain",
+			"enabled": "Defnyddio cyfieithiadau sydd wedi'u cadw",
+			"saveNew": "Cadw cyfieithiadau newydd yn y celc",
+			"background": "Lawrlwytho'r sain gyfan yn y cefndir",
+			"limit": "Terfyn MiB (0 = diderfyn)",
+			"retention": "Dyddiau cadw (0 = diderfyn)",
+			"evict": "Dileu hen gofnodion",
+			"error": "Gwall celc: ",
+			"stored": "Wedi'i gadw: ",
+			"quota": "Cwota rhydd: ",
+			"downloading": "Wrthi'n lawrlwytho: ",
+			"delete": "Dileu",
+			"save": "Cadw",
+			"clear": "Clirio'r celc",
+			"confirm": "Dileu pob cyfieithiad anweithredol?",
+			"refresh": "Adnewyddu"
+		}
 	};
 	var da_default = {
 		recommended: "anbefalet",
@@ -14239,7 +14025,25 @@
 		VOTSummaryHeading: "Vigtige passager i underteksterne ({0} af {1}):",
 		VOTSummaryDisclaimer: "Dette er et automatisk udvalg af vigtige sætninger, ikke et resumé lavet af et neuralt netværk.",
 		VOTSummaryLoaded: "Undertekster hentet: {0}.",
-		VOTSummaryDone: "Færdig. {0} undertekstlinjer behandlet lokalt."
+		VOTSummaryDone: "Færdig. {0} undertekstlinjer behandlet lokalt.",
+		forkAudioCache: {
+			"title": "Cache til lydoversættelser",
+			"enabled": "Brug gemte oversættelser",
+			"saveNew": "Gem nye oversættelser i cachen",
+			"background": "Fuld lyddownload i baggrunden",
+			"limit": "Grænse MiB (0 = ubegrænset)",
+			"retention": "Opbevaringsdage (0 = ubegrænset)",
+			"evict": "Fjern gamle poster",
+			"error": "Cachefejl: ",
+			"stored": "Gemt: ",
+			"quota": "Ledig kvote: ",
+			"downloading": "Downloader: ",
+			"delete": "Slet",
+			"save": "Gem",
+			"clear": "Ryd cache",
+			"confirm": "Slet alle inaktive oversættelser?",
+			"refresh": "Opdater"
+		}
 	};
 	var de_default = {
 		recommended: "es wird empfohlen",
@@ -14540,7 +14344,25 @@
 		VOTRailTranslatingEta: "Übersetzung läuft, noch {0}",
 		VOTRailCompactMinute: "~1 Min.",
 		VOTRailCompactMinutes: "~{0} Min.",
-		VOTRailCompactMoreThanHour: ">1 Std."
+		VOTRailCompactMoreThanHour: ">1 Std.",
+		forkAudioCache: {
+			"title": "Cache für Audioübersetzungen",
+			"enabled": "Gespeicherte Übersetzungen verwenden",
+			"saveNew": "Neue Übersetzungen im Cache speichern",
+			"background": "Vollständiger Audio-Download im Hintergrund",
+			"limit": "Limit MiB (0 = unbegrenzt)",
+			"retention": "Aufbewahrungstage (0 = unbegrenzt)",
+			"evict": "Alte Einträge entfernen",
+			"error": "Cachefehler: ",
+			"stored": "Gespeichert: ",
+			"quota": "Freies Kontingent: ",
+			"downloading": "Download läuft: ",
+			"delete": "Löschen",
+			"save": "Speichern",
+			"clear": "Cache leeren",
+			"confirm": "Alle inaktiven Übersetzungen löschen?",
+			"refresh": "Aktualisieren"
+		}
 	};
 	var el_default = {
 		recommended: "προτεινόμενη",
@@ -14841,7 +14663,25 @@
 		VOTSummaryHeading: "Βασικά αποσπάσματα υποτίτλων ({0} από {1}):",
 		VOTSummaryDisclaimer: "Πρόκειται για αυτόματη επιλογή σημαντικών προτάσεων, όχι για σύνοψη από νευρωνικό δίκτυο.",
 		VOTSummaryLoaded: "Ελήφθησαν υπότιτλοι: {0}.",
-		VOTSummaryDone: "Ολοκληρώθηκε. Έγινε τοπική επεξεργασία {0} γραμμών υποτίτλων."
+		VOTSummaryDone: "Ολοκληρώθηκε. Έγινε τοπική επεξεργασία {0} γραμμών υποτίτλων.",
+		forkAudioCache: {
+			"title": "Προσωρινή μνήμη ηχητικών μεταφράσεων",
+			"enabled": "Χρήση αποθηκευμένων μεταφράσεων",
+			"saveNew": "Αποθήκευση νέων μεταφράσεων στην προσωρινή μνήμη",
+			"background": "Πλήρης λήψη ήχου στο παρασκήνιο",
+			"limit": "Όριο MiB (0 = απεριόριστο)",
+			"retention": "Ημέρες διατήρησης (0 = απεριόριστες)",
+			"evict": "Αφαίρεση παλιών εγγραφών",
+			"error": "Σφάλμα προσωρινής μνήμης: ",
+			"stored": "Αποθηκευμένα: ",
+			"quota": "Διαθέσιμο όριο: ",
+			"downloading": "Λήψη: ",
+			"delete": "Διαγραφή",
+			"save": "Αποθήκευση",
+			"clear": "Εκκαθάριση προσωρινής μνήμης",
+			"confirm": "Διαγραφή όλων των ανενεργών μεταφράσεων;",
+			"refresh": "Ανανέωση"
+		}
 	};
 	var en_default = {
 		recommended: "recommended",
@@ -15142,7 +14982,25 @@
 		VOTSummaryHeading: "Key subtitle passages ({0} of {1}):",
 		VOTSummaryDisclaimer: "This is an automatic selection of key sentences, not an AI-generated summary.",
 		VOTSummaryLoaded: "Subtitles retrieved: {0}.",
-		VOTSummaryDone: "Done. Processed {0} subtitle lines locally."
+		VOTSummaryDone: "Done. Processed {0} subtitle lines locally.",
+		forkAudioCache: {
+			"title": "Audio translation cache",
+			"enabled": "Use saved translations",
+			"saveNew": "Save new translations to cache",
+			"background": "Full background audio download",
+			"limit": "Limit MiB (0 = unlimited)",
+			"retention": "Retention days (0 = unlimited)",
+			"evict": "Evict old entries",
+			"error": "Cache error: ",
+			"stored": "Stored: ",
+			"quota": "Free quota: ",
+			"downloading": "Downloading: ",
+			"delete": "Delete",
+			"save": "Save",
+			"clear": "Clear cache",
+			"confirm": "Delete all inactive translations?",
+			"refresh": "Refresh"
+		}
 	};
 	var es_default = {
 		recommended: "recomendado",
@@ -15443,7 +15301,25 @@
 		VOTSummaryHeading: "Fragmentos clave de los subtítulos ({0} de {1}):",
 		VOTSummaryDisclaimer: "Esta es una selección automática de frases importantes, no un resumen generado por una red neuronal.",
 		VOTSummaryLoaded: "Subtítulos obtenidos: {0}.",
-		VOTSummaryDone: "Listo. Se procesaron localmente {0} líneas de subtítulos."
+		VOTSummaryDone: "Listo. Se procesaron localmente {0} líneas de subtítulos.",
+		forkAudioCache: {
+			"title": "Caché de traducciones de audio",
+			"enabled": "Usar traducciones guardadas",
+			"saveNew": "Guardar nuevas traducciones en caché",
+			"background": "Descarga completa de audio en segundo plano",
+			"limit": "Límite MiB (0 = ilimitado)",
+			"retention": "Días de conservación (0 = ilimitado)",
+			"evict": "Eliminar entradas antiguas",
+			"error": "Error de caché: ",
+			"stored": "Guardado: ",
+			"quota": "Cuota disponible: ",
+			"downloading": "Descargando: ",
+			"delete": "Eliminar",
+			"save": "Guardar",
+			"clear": "Vaciar caché",
+			"confirm": "¿Eliminar todas las traducciones inactivas?",
+			"refresh": "Actualizar"
+		}
 	};
 	var et_default = {
 		recommended: "soovitatav",
@@ -15744,7 +15620,25 @@
 		VOTSummaryHeading: "Subtiitrite olulisemad lõigud ({0}/{1}):",
 		VOTSummaryDisclaimer: "See on oluliste lausete automaatne valik, mitte närvivõrgu koostatud kokkuvõte.",
 		VOTSummaryLoaded: "Subtiitrid saadud: {0}.",
-		VOTSummaryDone: "Valmis. Kohalikult töödeldi {0} subtiitririda."
+		VOTSummaryDone: "Valmis. Kohalikult töödeldi {0} subtiitririda.",
+		forkAudioCache: {
+			"title": "Helitõlgete vahemälu",
+			"enabled": "Kasuta salvestatud tõlkeid",
+			"saveNew": "Salvesta uued tõlked vahemällu",
+			"background": "Heli täielik allalaadimine taustal",
+			"limit": "Piirang MiB (0 = piiramatu)",
+			"retention": "Säilitamispäevad (0 = piiramatu)",
+			"evict": "Eemalda vanad kirjed",
+			"error": "Vahemälu viga: ",
+			"stored": "Salvestatud: ",
+			"quota": "Vaba kvoot: ",
+			"downloading": "Allalaadimine: ",
+			"delete": "Kustuta",
+			"save": "Salvesta",
+			"clear": "Tühjenda vahemälu",
+			"confirm": "Kustutada kõik passiivsed tõlked?",
+			"refresh": "Värskenda"
+		}
 	};
 	var eu_default = {
 		recommended: "gomendatua",
@@ -16045,7 +15939,25 @@
 		VOTSummaryHeading: "Azpitituluen pasarte nagusiak ({0}/{1}):",
 		VOTSummaryDisclaimer: "Esaldi garrantzitsuen hautaketa automatikoa da hau, ez sare neuronal batek sortutako laburpena.",
 		VOTSummaryLoaded: "Azpitituluak lortu dira: {0}.",
-		VOTSummaryDone: "Eginda. {0} azpititulu-lerro prozesatu dira lokalean."
+		VOTSummaryDone: "Eginda. {0} azpititulu-lerro prozesatu dira lokalean.",
+		forkAudioCache: {
+			"title": "Audio-itzulpenen cachea",
+			"enabled": "Erabili gordetako itzulpenak",
+			"saveNew": "Gorde itzulpen berriak cachean",
+			"background": "Deskargatu audio osoa atzeko planoan",
+			"limit": "Muga MiB (0 = mugagabea)",
+			"retention": "Gordetze-egunak (0 = mugagabea)",
+			"evict": "Kendu sarrera zaharrak",
+			"error": "Cachearen errorea: ",
+			"stored": "Gordeta: ",
+			"quota": "Kuota librea: ",
+			"downloading": "Deskargatzen: ",
+			"delete": "Ezabatu",
+			"save": "Gorde",
+			"clear": "Garbitu cachea",
+			"confirm": "Itzulpen inaktibo guztiak ezabatu?",
+			"refresh": "Freskatu"
+		}
 	};
 	var fa_default = {
 		recommended: "توصیه شده",
@@ -16346,7 +16258,25 @@
 		VOTSummaryHeading: "بخش‌های کلیدی زیرنویس ({0} از {1}):",
 		VOTSummaryDisclaimer: "این گزینش خودکار جمله‌های مهم است، نه خلاصه‌سازی توسط شبکه عصبی.",
 		VOTSummaryLoaded: "زیرنویس دریافت شد: {0}.",
-		VOTSummaryDone: "انجام شد. {0} خط زیرنویس به‌صورت محلی پردازش شد."
+		VOTSummaryDone: "انجام شد. {0} خط زیرنویس به‌صورت محلی پردازش شد.",
+		forkAudioCache: {
+			"title": "حافظهٔ نهان ترجمه‌های صوتی",
+			"enabled": "استفاده از ترجمه‌های ذخیره‌شده",
+			"saveNew": "ذخیرهٔ ترجمه‌های جدید در حافظهٔ نهان",
+			"background": "دانلود کامل صدا در پس‌زمینه",
+			"limit": "محدودیت MiB (0 = نامحدود)",
+			"retention": "روزهای نگهداری (0 = نامحدود)",
+			"evict": "حذف موارد قدیمی",
+			"error": "خطای حافظهٔ نهان: ",
+			"stored": "ذخیره‌شده: ",
+			"quota": "سهمیهٔ آزاد: ",
+			"downloading": "در حال دانلود: ",
+			"delete": "حذف",
+			"save": "ذخیره",
+			"clear": "پاک کردن حافظهٔ نهان",
+			"confirm": "همهٔ ترجمه‌های غیرفعال حذف شوند؟",
+			"refresh": "تازه‌سازی"
+		}
 	};
 	var fi_default = {
 		recommended: "suositella",
@@ -16647,7 +16577,25 @@
 		VOTSummaryHeading: "Tekstitysten tärkeimmät kohdat ({0}/{1}):",
 		VOTSummaryDisclaimer: "Tämä on tärkeiden lauseiden automaattinen poiminta, ei neuroverkon laatima tiivistelmä.",
 		VOTSummaryLoaded: "Tekstitykset saatu: {0}.",
-		VOTSummaryDone: "Valmis. Käsiteltiin paikallisesti {0} tekstitysriviä."
+		VOTSummaryDone: "Valmis. Käsiteltiin paikallisesti {0} tekstitysriviä.",
+		forkAudioCache: {
+			"title": "Äänikäännösten välimuisti",
+			"enabled": "Käytä tallennettuja käännöksiä",
+			"saveNew": "Tallenna uudet käännökset välimuistiin",
+			"background": "Äänen täydellinen lataus taustalla",
+			"limit": "Raja MiB (0 = rajaton)",
+			"retention": "Säilytyspäivät (0 = rajaton)",
+			"evict": "Poista vanhat merkinnät",
+			"error": "Välimuistivirhe: ",
+			"stored": "Tallennettu: ",
+			"quota": "Vapaa kiintiö: ",
+			"downloading": "Ladataan: ",
+			"delete": "Poista",
+			"save": "Tallenna",
+			"clear": "Tyhjennä välimuisti",
+			"confirm": "Poistetaanko kaikki ei-aktiiviset käännökset?",
+			"refresh": "Päivitä"
+		}
 	};
 	var fr_default = {
 		recommended: "recommande",
@@ -16948,7 +16896,25 @@
 		VOTSummaryHeading: "Passages clés des sous-titres ({0} sur {1}) :",
 		VOTSummaryDisclaimer: "Il s’agit d’une sélection automatique de phrases importantes, et non d’un résumé généré par un réseau neuronal.",
 		VOTSummaryLoaded: "Sous-titres récupérés : {0}.",
-		VOTSummaryDone: "Terminé. {0} lignes de sous-titres traitées localement."
+		VOTSummaryDone: "Terminé. {0} lignes de sous-titres traitées localement.",
+		forkAudioCache: {
+			"title": "Cache des traductions audio",
+			"enabled": "Utiliser les traductions enregistrées",
+			"saveNew": "Mettre les nouvelles traductions en cache",
+			"background": "Téléchargement audio complet en arrière-plan",
+			"limit": "Limite Mio (0 = illimité)",
+			"retention": "Durée de conservation en jours (0 = illimitée)",
+			"evict": "Supprimer les anciennes entrées",
+			"error": "Erreur du cache: ",
+			"stored": "Enregistré: ",
+			"quota": "Quota disponible: ",
+			"downloading": "Téléchargement: ",
+			"delete": "Supprimer",
+			"save": "Enregistrer",
+			"clear": "Vider le cache",
+			"confirm": "Supprimer toutes les traductions inactives ?",
+			"refresh": "Actualiser"
+		}
 	};
 	var gl_default = {
 		recommended: "recomendado",
@@ -17249,7 +17215,25 @@
 		VOTSummaryHeading: "Fragmentos clave dos subtítulos ({0} de {1}):",
 		VOTSummaryDisclaimer: "Esta é unha selección automática de frases importantes, non un resumo xerado por unha rede neuronal.",
 		VOTSummaryLoaded: "Subtítulos obtidos: {0}.",
-		VOTSummaryDone: "Feito. Procesáronse localmente {0} liñas de subtítulos."
+		VOTSummaryDone: "Feito. Procesáronse localmente {0} liñas de subtítulos.",
+		forkAudioCache: {
+			"title": "Caché de traducións de audio",
+			"enabled": "Usar traducións gardadas",
+			"saveNew": "Gardar novas traducións na caché",
+			"background": "Descarga completa do audio en segundo plano",
+			"limit": "Límite MiB (0 = ilimitado)",
+			"retention": "Días de conservación (0 = ilimitado)",
+			"evict": "Eliminar entradas antigas",
+			"error": "Erro da caché: ",
+			"stored": "Gardado: ",
+			"quota": "Cota libre: ",
+			"downloading": "Descargando: ",
+			"delete": "Eliminar",
+			"save": "Gardar",
+			"clear": "Limpar caché",
+			"confirm": "Eliminar todas as traducións inactivas?",
+			"refresh": "Actualizar"
+		}
 	};
 	var hi_default = {
 		recommended: "अनुशंसित",
@@ -17550,7 +17534,25 @@
 		VOTSummaryHeading: "सबटाइटल के मुख्य अंश ({1} में से {0}):",
 		VOTSummaryDisclaimer: "यह महत्वपूर्ण वाक्यों का स्वचालित चयन है, न्यूरल नेटवर्क द्वारा बनाया गया सारांश नहीं।",
 		VOTSummaryLoaded: "सबटाइटल प्राप्त हुए: {0}।",
-		VOTSummaryDone: "हो गया। सबटाइटल की {0} पंक्तियाँ स्थानीय रूप से संसाधित की गईं।"
+		VOTSummaryDone: "हो गया। सबटाइटल की {0} पंक्तियाँ स्थानीय रूप से संसाधित की गईं।",
+		forkAudioCache: {
+			"title": "ऑडियो अनुवाद कैश",
+			"enabled": "सहेजे गए अनुवाद इस्तेमाल करें",
+			"saveNew": "नए अनुवाद कैश में सहेजें",
+			"background": "पृष्ठभूमि में पूरा ऑडियो डाउनलोड करें",
+			"limit": "सीमा MiB (0 = असीमित)",
+			"retention": "संग्रह के दिन (0 = असीमित)",
+			"evict": "पुरानी प्रविष्टियाँ हटाएँ",
+			"error": "कैश त्रुटि: ",
+			"stored": "सहेजा गया: ",
+			"quota": "खाली कोटा: ",
+			"downloading": "डाउनलोड हो रहा है: ",
+			"delete": "हटाएँ",
+			"save": "सहेजें",
+			"clear": "कैश साफ़ करें",
+			"confirm": "सभी निष्क्रिय अनुवाद हटाएँ?",
+			"refresh": "रीफ़्रेश करें"
+		}
 	};
 	var hr_default = {
 		recommended: "preporučeno",
@@ -17851,7 +17853,25 @@
 		VOTSummaryHeading: "Ključni ulomci titlova ({0} od {1}):",
 		VOTSummaryDisclaimer: "Ovo je automatski odabir važnih rečenica, a ne sažetak neuronske mreže.",
 		VOTSummaryLoaded: "Titlovi su učitani: {0}.",
-		VOTSummaryDone: "Gotovo. Lokalno je obrađeno {0} redaka titlova."
+		VOTSummaryDone: "Gotovo. Lokalno je obrađeno {0} redaka titlova.",
+		forkAudioCache: {
+			"title": "Predmemorija zvučnih prijevoda",
+			"enabled": "Koristi spremljene prijevode",
+			"saveNew": "Spremi nove prijevode u predmemoriju",
+			"background": "Potpuno preuzimanje zvuka u pozadini",
+			"limit": "Ograničenje MiB (0 = neograničeno)",
+			"retention": "Dani čuvanja (0 = neograničeno)",
+			"evict": "Ukloni stare zapise",
+			"error": "Pogreška predmemorije: ",
+			"stored": "Spremljeno: ",
+			"quota": "Slobodna kvota: ",
+			"downloading": "Preuzimanje: ",
+			"delete": "Izbriši",
+			"save": "Spremi",
+			"clear": "Očisti predmemoriju",
+			"confirm": "Izbrisati sve neaktivne prijevode?",
+			"refresh": "Osvježi"
+		}
 	};
 	var hu_default = {
 		recommended: "ajánlott",
@@ -18152,7 +18172,25 @@
 		VOTSummaryHeading: "A feliratok fontos részletei ({0} / {1}):",
 		VOTSummaryDisclaimer: "Ez fontos mondatok automatikus kiválasztása, nem neurális hálózat által készített összefoglaló.",
 		VOTSummaryLoaded: "Feliratok betöltve: {0}.",
-		VOTSummaryDone: "Kész. Helyben feldolgozva: {0} feliratsor."
+		VOTSummaryDone: "Kész. Helyben feldolgozva: {0} feliratsor.",
+		forkAudioCache: {
+			"title": "Hangfordítások gyorsítótára",
+			"enabled": "Mentett fordítások használata",
+			"saveNew": "Új fordítások mentése a gyorsítótárba",
+			"background": "Teljes hangletöltés a háttérben",
+			"limit": "Korlát MiB (0 = korlátlan)",
+			"retention": "Megőrzési napok (0 = korlátlan)",
+			"evict": "Régi bejegyzések eltávolítása",
+			"error": "Gyorsítótárhiba: ",
+			"stored": "Tárolva: ",
+			"quota": "Szabad kvóta: ",
+			"downloading": "Letöltés: ",
+			"delete": "Törlés",
+			"save": "Mentés",
+			"clear": "Gyorsítótár ürítése",
+			"confirm": "Törli az összes inaktív fordítást?",
+			"refresh": "Frissítés"
+		}
 	};
 	var hy_default = {
 		recommended: "առաջարկվող",
@@ -18453,7 +18491,25 @@
 		VOTSummaryHeading: "Ենթագրերի կարևոր հատվածներ ({0}՝ {1}-ից)։",
 		VOTSummaryDisclaimer: "Սա կարևոր նախադասությունների ավտոմատ ընտրություն է, ոչ թե նեյրոնային ցանցի ամփոփում։",
 		VOTSummaryLoaded: "Ենթագրերը ստացվել են՝ {0}։",
-		VOTSummaryDone: "Պատրաստ է։ Տեղային եղանակով մշակվել է ենթագրերի {0} տող։"
+		VOTSummaryDone: "Պատրաստ է։ Տեղային եղանակով մշակվել է ենթագրերի {0} տող։",
+		forkAudioCache: {
+			"title": "Ձայնային թարգմանությունների քեշ",
+			"enabled": "Օգտագործել պահպանված թարգմանությունները",
+			"saveNew": "Նոր թարգմանությունները պահել քեշում",
+			"background": "Ձայնի ամբողջական ներբեռնում ֆոնային ռեժիմում",
+			"limit": "Սահմանաչափ MiB (0 = անսահմանափակ)",
+			"retention": "Պահպանման օրեր (0 = անսահմանափակ)",
+			"evict": "Հեռացնել հին գրառումները",
+			"error": "Քեշի սխալ: ",
+			"stored": "Պահպանված: ",
+			"quota": "Ազատ քվոտա: ",
+			"downloading": "Ներբեռնվում է: ",
+			"delete": "Ջնջել",
+			"save": "Պահպանել",
+			"clear": "Մաքրել քեշը",
+			"confirm": "Ջնջե՞լ բոլոր ոչ ակտիվ թարգմանությունները։",
+			"refresh": "Թարմացնել"
+		}
 	};
 	var id_default = {
 		recommended: "direkomendasikan",
@@ -18754,7 +18810,25 @@
 		VOTSummaryHeading: "Bagian penting subtitle ({0} dari {1}):",
 		VOTSummaryDisclaimer: "Ini adalah pemilihan otomatis kalimat penting, bukan ringkasan oleh jaringan saraf.",
 		VOTSummaryLoaded: "Subtitle diperoleh: {0}.",
-		VOTSummaryDone: "Selesai. {0} baris subtitle diproses secara lokal."
+		VOTSummaryDone: "Selesai. {0} baris subtitle diproses secara lokal.",
+		forkAudioCache: {
+			"title": "Cache terjemahan audio",
+			"enabled": "Gunakan terjemahan tersimpan",
+			"saveNew": "Simpan terjemahan baru ke cache",
+			"background": "Unduh audio lengkap di latar belakang",
+			"limit": "Batas MiB (0 = tanpa batas)",
+			"retention": "Hari penyimpanan (0 = tanpa batas)",
+			"evict": "Hapus entri lama",
+			"error": "Kesalahan cache: ",
+			"stored": "Tersimpan: ",
+			"quota": "Kuota tersedia: ",
+			"downloading": "Mengunduh: ",
+			"delete": "Hapus",
+			"save": "Simpan",
+			"clear": "Bersihkan cache",
+			"confirm": "Hapus semua terjemahan tidak aktif?",
+			"refresh": "Segarkan"
+		}
 	};
 	var it_default = {
 		recommended: "consigliato",
@@ -19055,7 +19129,25 @@
 		VOTSummaryHeading: "Passaggi chiave dei sottotitoli ({0} di {1}):",
 		VOTSummaryDisclaimer: "È una selezione automatica di frasi importanti, non un riepilogo generato da una rete neurale.",
 		VOTSummaryLoaded: "Sottotitoli ottenuti: {0}.",
-		VOTSummaryDone: "Fatto. Elaborate localmente {0} righe di sottotitoli."
+		VOTSummaryDone: "Fatto. Elaborate localmente {0} righe di sottotitoli.",
+		forkAudioCache: {
+			"title": "Cache delle traduzioni audio",
+			"enabled": "Usa traduzioni salvate",
+			"saveNew": "Salva nuove traduzioni nella cache",
+			"background": "Download completo dell’audio in background",
+			"limit": "Limite MiB (0 = illimitato)",
+			"retention": "Giorni di conservazione (0 = illimitati)",
+			"evict": "Rimuovi le voci vecchie",
+			"error": "Errore della cache: ",
+			"stored": "Salvato: ",
+			"quota": "Quota disponibile: ",
+			"downloading": "Download in corso: ",
+			"delete": "Elimina",
+			"save": "Salva",
+			"clear": "Svuota cache",
+			"confirm": "Eliminare tutte le traduzioni inattive?",
+			"refresh": "Aggiorna"
+		}
 	};
 	var ja_default = {
 		recommended: "おすすめ",
@@ -19356,7 +19448,25 @@
 		VOTSummaryHeading: "字幕の重要な箇所（{1}件中{0}件）：",
 		VOTSummaryDisclaimer: "これは重要な文の自動抽出であり、ニューラルネットワークによる要約ではありません。",
 		VOTSummaryLoaded: "字幕を取得しました：{0}。",
-		VOTSummaryDone: "完了。字幕{0}行をローカルで処理しました。"
+		VOTSummaryDone: "完了。字幕{0}行をローカルで処理しました。",
+		forkAudioCache: {
+			"title": "音声翻訳キャッシュ",
+			"enabled": "保存済みの翻訳を使用",
+			"saveNew": "新しい翻訳をキャッシュに保存",
+			"background": "バックグラウンドで音声を完全にダウンロード",
+			"limit": "上限 MiB（0 は無制限）",
+			"retention": "保存日数（0 は無期限）",
+			"evict": "古い項目を削除",
+			"error": "キャッシュエラー: ",
+			"stored": "保存済み: ",
+			"quota": "空き容量: ",
+			"downloading": "ダウンロード中: ",
+			"delete": "削除",
+			"save": "保存",
+			"clear": "キャッシュを消去",
+			"confirm": "使用中でない翻訳をすべて削除しますか？",
+			"refresh": "更新"
+		}
 	};
 	var jv_default = {
 		recommended: "disaranake",
@@ -19657,7 +19767,25 @@
 		VOTSummaryHeading: "Bagean penting subtitle ({0} saka {1}):",
 		VOTSummaryDisclaimer: "Iki pilihan otomatis ukara penting, dudu ringkesan saka jaringan saraf.",
 		VOTSummaryLoaded: "Subtitle dijupuk: {0}.",
-		VOTSummaryDone: "Rampung. {0} baris subtitle diproses kanthi lokal."
+		VOTSummaryDone: "Rampung. {0} baris subtitle diproses kanthi lokal.",
+		forkAudioCache: {
+			"title": "Cache terjemahan audio",
+			"enabled": "Gunakake terjemahan sing disimpen",
+			"saveNew": "Simpen terjemahan anyar ing cache",
+			"background": "Undhuh audio lengkap ing latar mburi",
+			"limit": "Wates MiB (0 = tanpa wates)",
+			"retention": "Dina panyimpenan (0 = tanpa wates)",
+			"evict": "Busak entri lawas",
+			"error": "Kesalahan cache: ",
+			"stored": "Disimpen: ",
+			"quota": "Kuota kosong: ",
+			"downloading": "Ngundhuh: ",
+			"delete": "Busak",
+			"save": "Simpen",
+			"clear": "Resiki cache",
+			"confirm": "Busak kabeh terjemahan sing ora aktif?",
+			"refresh": "Anyari"
+		}
 	};
 	var kk_default = {
 		recommended: "ұсынылады",
@@ -19958,7 +20086,25 @@
 		VOTSummaryHeading: "Субтитрлердің негізгі үзінділері ({1} ішінен {0}):",
 		VOTSummaryDisclaimer: "Бұл нейрожелі жасаған мазмұндама емес, маңызды сөйлемдердің автоматты іріктемесі.",
 		VOTSummaryLoaded: "Субтитрлер алынды: {0}.",
-		VOTSummaryDone: "Дайын. Субтитрлердің {0} жолы жергілікті түрде өңделді."
+		VOTSummaryDone: "Дайын. Субтитрлердің {0} жолы жергілікті түрде өңделді.",
+		forkAudioCache: {
+			"title": "Аудиоаудармалар кэші",
+			"enabled": "Сақталған аудармаларды пайдалану",
+			"saveNew": "Жаңа аудармаларды кэшке сақтау",
+			"background": "Аудионы фондық режимде толық жүктеу",
+			"limit": "МиБ шегі (0 — шектеусіз)",
+			"retention": "Сақтау күндері (0 — мерзімсіз)",
+			"evict": "Ескі жазбаларды жою",
+			"error": "Кэш қатесі: ",
+			"stored": "Сақталды: ",
+			"quota": "Бос квота: ",
+			"downloading": "Жүктелуде: ",
+			"delete": "Жою",
+			"save": "Сақтау",
+			"clear": "Кэшті тазалау",
+			"confirm": "Барлық белсенді емес аудармаларды жою керек пе?",
+			"refresh": "Жаңарту"
+		}
 	};
 	var km_default = {
 		recommended: "បានផ្ដល់ជាអនុសាសន៍",
@@ -20259,7 +20405,25 @@
 		VOTSummaryHeading: "ផ្នែកសំខាន់ៗនៃចំណងជើងរង ({0} ក្នុងចំណោម {1}):",
 		VOTSummaryDisclaimer: "នេះជាការជ្រើសរើសប្រយោគសំខាន់ៗដោយស្វ័យប្រវត្តិ មិនមែនជាសេចក្តីសង្ខេបដោយបណ្តាញសរសៃប្រសាទទេ។",
 		VOTSummaryLoaded: "បានទទួលចំណងជើងរង៖ {0}។",
-		VOTSummaryDone: "រួចរាល់។ បានដំណើរការចំណងជើងរង {0} បន្ទាត់នៅលើឧបករណ៍។"
+		VOTSummaryDone: "រួចរាល់។ បានដំណើរការចំណងជើងរង {0} បន្ទាត់នៅលើឧបករណ៍។",
+		forkAudioCache: {
+			"title": "ឃ្លាំងសម្ងាត់ការបកប្រែសំឡេង",
+			"enabled": "ប្រើការបកប្រែដែលបានរក្សាទុក",
+			"saveNew": "រក្សាទុកការបកប្រែថ្មីក្នុងឃ្លាំងសម្ងាត់",
+			"background": "ទាញយកសំឡេងទាំងមូលនៅផ្ទៃខាងក្រោយ",
+			"limit": "ដែនកំណត់ MiB (0 = មិនកំណត់)",
+			"retention": "ថ្ងៃរក្សាទុក (0 = មិនកំណត់)",
+			"evict": "លុបធាតុចាស់",
+			"error": "កំហុសឃ្លាំងសម្ងាត់: ",
+			"stored": "បានរក្សាទុក: ",
+			"quota": "កូតាទំនេរ: ",
+			"downloading": "កំពុងទាញយក: ",
+			"delete": "លុប",
+			"save": "រក្សាទុក",
+			"clear": "សម្អាតឃ្លាំងសម្ងាត់",
+			"confirm": "លុបការបកប្រែអសកម្មទាំងអស់?",
+			"refresh": "ធ្វើឱ្យស្រស់"
+		}
 	};
 	var kn_default = {
 		recommended: "ಶಿಫಾರಸು ಮಾಡಲಾಗಿದೆ",
@@ -20560,7 +20724,25 @@
 		VOTSummaryHeading: "ಉಪಶೀರ್ಷಿಕೆಗಳ ಪ್ರಮುಖ ಭಾಗಗಳು ({1} ರಲ್ಲಿ {0}):",
 		VOTSummaryDisclaimer: "ಇದು ಪ್ರಮುಖ ವಾಕ್ಯಗಳ ಸ್ವಯಂಚಾಲಿತ ಆಯ್ಕೆಯಾಗಿದೆ, ನರಜಾಲ ರಚಿಸಿದ ಸಾರಾಂಶವಲ್ಲ.",
 		VOTSummaryLoaded: "ಉಪಶೀರ್ಷಿಕೆಗಳನ್ನು ಪಡೆಯಲಾಗಿದೆ: {0}.",
-		VOTSummaryDone: "ಮುಗಿದಿದೆ. {0} ಉಪಶೀರ್ಷಿಕೆ ಸಾಲುಗಳನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಸಂಸ್ಕರಿಸಲಾಗಿದೆ."
+		VOTSummaryDone: "ಮುಗಿದಿದೆ. {0} ಉಪಶೀರ್ಷಿಕೆ ಸಾಲುಗಳನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಸಂಸ್ಕರಿಸಲಾಗಿದೆ.",
+		forkAudioCache: {
+			"title": "ಆಡಿಯೊ ಅನುವಾದ ಸಂಗ್ರಹ",
+			"enabled": "ಉಳಿಸಿದ ಅನುವಾದಗಳನ್ನು ಬಳಸಿ",
+			"saveNew": "ಹೊಸ ಅನುವಾದಗಳನ್ನು ಕ್ಯಾಶ್‌ನಲ್ಲಿ ಉಳಿಸಿ",
+			"background": "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಸಂಪೂರ್ಣ ಆಡಿಯೊ ಡೌನ್‌ಲೋಡ್",
+			"limit": "ಮಿತಿ MiB (0 = ಅನಿಯಮಿತ)",
+			"retention": "ಉಳಿಸುವ ದಿನಗಳು (0 = ಅನಿಯಮಿತ)",
+			"evict": "ಹಳೆಯ ನಮೂದುಗಳನ್ನು ತೆಗೆದುಹಾಕಿ",
+			"error": "ಕ್ಯಾಶ್ ದೋಷ: ",
+			"stored": "ಉಳಿಸಲಾಗಿದೆ: ",
+			"quota": "ಖಾಲಿ ಕೋಟಾ: ",
+			"downloading": "ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ: ",
+			"delete": "ಅಳಿಸಿ",
+			"save": "ಉಳಿಸಿ",
+			"clear": "ಕ್ಯಾಶ್ ತೆರವುಗೊಳಿಸಿ",
+			"confirm": "ಎಲ್ಲಾ ನಿಷ್ಕ್ರಿಯ ಅನುವಾದಗಳನ್ನು ಅಳಿಸಬೇಕೇ?",
+			"refresh": "ನವೀಕರಿಸಿ"
+		}
 	};
 	var ko_default = {
 		recommended: "추천",
@@ -20861,7 +21043,25 @@
 		VOTSummaryHeading: "주요 자막 구간 ({1}개 중 {0}개):",
 		VOTSummaryDisclaimer: "AI 요약이 아니라 주요 문장을 자동으로 추출한 결과입니다.",
 		VOTSummaryLoaded: "자막을 가져왔습니다: {0}.",
-		VOTSummaryDone: "완료. 자막 {0}줄을 로컬에서 처리했습니다."
+		VOTSummaryDone: "완료. 자막 {0}줄을 로컬에서 처리했습니다.",
+		forkAudioCache: {
+			"title": "음성 번역 캐시",
+			"enabled": "저장된 번역 사용",
+			"saveNew": "새 번역을 캐시에 저장",
+			"background": "백그라운드에서 오디오 전체 다운로드",
+			"limit": "제한 MiB (0 = 무제한)",
+			"retention": "보관 일수 (0 = 무제한)",
+			"evict": "오래된 항목 삭제",
+			"error": "캐시 오류: ",
+			"stored": "저장됨: ",
+			"quota": "남은 할당량: ",
+			"downloading": "다운로드 중: ",
+			"delete": "삭제",
+			"save": "저장",
+			"clear": "캐시 지우기",
+			"confirm": "사용하지 않는 번역을 모두 삭제하시겠습니까?",
+			"refresh": "새로 고침"
+		}
 	};
 	var lo_default = {
 		recommended: "ແນະນໍາ",
@@ -21162,7 +21362,25 @@
 		VOTSummaryHeading: "ສ່ວນສຳຄັນຂອງຄຳບັນຍາຍ ({0} ຈາກ {1}):",
 		VOTSummaryDisclaimer: "ນີ້ແມ່ນການເລືອກປະໂຫຍກສຳຄັນອັດຕະໂນມັດ ບໍ່ແມ່ນບົດສະຫຼຸບຈາກເຄືອຂ່າຍປະສາດ.",
 		VOTSummaryLoaded: "ໄດ້ຮັບຄຳບັນຍາຍ: {0}.",
-		VOTSummaryDone: "ສຳເລັດ. ປະມວນຜົນຄຳບັນຍາຍ {0} ແຖວໃນອຸປະກອນແລ້ວ."
+		VOTSummaryDone: "ສຳເລັດ. ປະມວນຜົນຄຳບັນຍາຍ {0} ແຖວໃນອຸປະກອນແລ້ວ.",
+		forkAudioCache: {
+			"title": "ແຄດການແປສຽງ",
+			"enabled": "ໃຊ້ການແປທີ່ບັນທຶກໄວ້",
+			"saveNew": "ບັນທຶກການແປໃໝ່ໃນແຄດ",
+			"background": "ດາວໂຫຼດສຽງທັງໝົດໃນພື້ນຫຼັງ",
+			"limit": "ຂີດຈຳກັດ MiB (0 = ບໍ່ຈຳກັດ)",
+			"retention": "ຈຳນວນມື້ເກັບຮັກສາ (0 = ບໍ່ຈຳກັດ)",
+			"evict": "ລຶບລາຍການເກົ່າ",
+			"error": "ຂໍ້ຜິດພາດແຄດ: ",
+			"stored": "ບັນທຶກແລ້ວ: ",
+			"quota": "ໂຄຕາວ່າງ: ",
+			"downloading": "ກຳລັງດາວໂຫຼດ: ",
+			"delete": "ລຶບ",
+			"save": "ບັນທຶກ",
+			"clear": "ລ້າງແຄດ",
+			"confirm": "ລຶບການແປທີ່ບໍ່ໃຊ້ງານທັງໝົດບໍ?",
+			"refresh": "ໂຫຼດໃໝ່"
+		}
 	};
 	var mk_default = {
 		recommended: "препорачано",
@@ -21463,7 +21681,25 @@
 		VOTSummaryHeading: "Клучни делови од титловите ({0} од {1}):",
 		VOTSummaryDisclaimer: "Ова е автоматски избор на важни реченици, а не резиме од невронска мрежа.",
 		VOTSummaryLoaded: "Добиени титлови: {0}.",
-		VOTSummaryDone: "Готово. Локално се обработени {0} редови титлови."
+		VOTSummaryDone: "Готово. Локално се обработени {0} редови титлови.",
+		forkAudioCache: {
+			"title": "Кеш за аудиопреводи",
+			"enabled": "Користи зачувани преводи",
+			"saveNew": "Зачувај нови преводи во кешот",
+			"background": "Целосно преземање аудио во заднина",
+			"limit": "Ограничување MiB (0 = неограничено)",
+			"retention": "Денови на чување (0 = неограничено)",
+			"evict": "Отстрани стари записи",
+			"error": "Грешка во кешот: ",
+			"stored": "Зачувано: ",
+			"quota": "Слободна квота: ",
+			"downloading": "Преземање: ",
+			"delete": "Избриши",
+			"save": "Зачувај",
+			"clear": "Исчисти кеш",
+			"confirm": "Да се избришат сите неактивни преводи?",
+			"refresh": "Освежи"
+		}
 	};
 	var ml_default = {
 		recommended: "ശുപാർശ",
@@ -21764,7 +22000,25 @@
 		VOTSummaryHeading: "സബ്ടൈറ്റിലുകളിലെ പ്രധാന ഭാഗങ്ങൾ ({1} ൽ {0}):",
 		VOTSummaryDisclaimer: "ഇത് പ്രധാന വാക്യങ്ങളുടെ സ്വയമേവയുള്ള തിരഞ്ഞെടുപ്പാണ്, ന്യൂറൽ നെറ്റ്‌വർക്ക് തയ്യാറാക്കിയ സംഗ്രഹമല്ല.",
 		VOTSummaryLoaded: "സബ്ടൈറ്റിലുകൾ ലഭിച്ചു: {0}.",
-		VOTSummaryDone: "പൂർത്തിയായി. {0} സബ്ടൈറ്റിൽ വരികൾ ഉപകരണത്തിൽ പ്രോസസ്സ് ചെയ്തു."
+		VOTSummaryDone: "പൂർത്തിയായി. {0} സബ്ടൈറ്റിൽ വരികൾ ഉപകരണത്തിൽ പ്രോസസ്സ് ചെയ്തു.",
+		forkAudioCache: {
+			"title": "ഓഡിയോ വിവർത്തന കാഷെ",
+			"enabled": "സംരക്ഷിച്ച വിവർത്തനങ്ങൾ ഉപയോഗിക്കുക",
+			"saveNew": "പുതിയ വിവർത്തനങ്ങൾ കാഷെയിൽ സംരക്ഷിക്കുക",
+			"background": "പശ്ചാത്തലത്തിൽ പൂർണ്ണ ഓഡിയോ ഡൗൺലോഡ്",
+			"limit": "പരിധി MiB (0 = പരിധിയില്ല)",
+			"retention": "സൂക്ഷിക്കുന്ന ദിവസങ്ങൾ (0 = പരിധിയില്ല)",
+			"evict": "പഴയ എൻട്രികൾ നീക്കുക",
+			"error": "കാഷെ പിശക്: ",
+			"stored": "സംരക്ഷിച്ചത്: ",
+			"quota": "ലഭ്യമായ ക്വാട്ട: ",
+			"downloading": "ഡൗൺലോഡ് ചെയ്യുന്നു: ",
+			"delete": "ഇല്ലാതാക്കുക",
+			"save": "സംരക്ഷിക്കുക",
+			"clear": "കാഷെ മായ്ക്കുക",
+			"confirm": "നിഷ്‌ക്രിയ വിവർത്തനങ്ങൾ എല്ലാം ഇല്ലാതാക്കണോ?",
+			"refresh": "പുതുക്കുക"
+		}
 	};
 	var mn_default = {
 		recommended: "Зөвлөмж болгож байна",
@@ -22065,7 +22319,25 @@
 		VOTSummaryHeading: "Хадмалын гол хэсгүүд ({1}-ээс {0}):",
 		VOTSummaryDisclaimer: "Энэ нь чухал өгүүлбэрүүдийн автомат сонголт бөгөөд нейрон сүлжээний хураангуй биш.",
 		VOTSummaryLoaded: "Хадмал авлаа: {0}.",
-		VOTSummaryDone: "Бэлэн. Хадмалын {0} мөрийг төхөөрөмж дээр боловсрууллаа."
+		VOTSummaryDone: "Бэлэн. Хадмалын {0} мөрийг төхөөрөмж дээр боловсрууллаа.",
+		forkAudioCache: {
+			"title": "Аудио орчуулгын кэш",
+			"enabled": "Хадгалсан орчуулгыг ашиглах",
+			"saveNew": "Шинэ орчуулгыг кэшэд хадгалах",
+			"background": "Аудиог арын горимд бүрэн татах",
+			"limit": "Хязгаар MiB (0 = хязгааргүй)",
+			"retention": "Хадгалах хоног (0 = хязгааргүй)",
+			"evict": "Хуучин бичлэгийг устгах",
+			"error": "Кэшийн алдаа: ",
+			"stored": "Хадгалсан: ",
+			"quota": "Сул квот: ",
+			"downloading": "Татаж байна: ",
+			"delete": "Устгах",
+			"save": "Хадгалах",
+			"clear": "Кэш цэвэрлэх",
+			"confirm": "Идэвхгүй бүх орчуулгыг устгах уу?",
+			"refresh": "Шинэчлэх"
+		}
 	};
 	var ms_default = {
 		recommended: "disyorkan",
@@ -22366,7 +22638,25 @@
 		VOTSummaryHeading: "Petikan utama sari kata ({0} daripada {1}):",
 		VOTSummaryDisclaimer: "Ini ialah pemilihan automatik ayat penting, bukan ringkasan oleh rangkaian neural.",
 		VOTSummaryLoaded: "Sari kata diperoleh: {0}.",
-		VOTSummaryDone: "Selesai. {0} baris sari kata diproses secara setempat."
+		VOTSummaryDone: "Selesai. {0} baris sari kata diproses secara setempat.",
+		forkAudioCache: {
+			"title": "Cache terjemahan audio",
+			"enabled": "Gunakan terjemahan yang disimpan",
+			"saveNew": "Simpan terjemahan baharu dalam cache",
+			"background": "Muat turun audio penuh di latar belakang",
+			"limit": "Had MiB (0 = tanpa had)",
+			"retention": "Hari penyimpanan (0 = tanpa had)",
+			"evict": "Buang entri lama",
+			"error": "Ralat cache: ",
+			"stored": "Disimpan: ",
+			"quota": "Kuota tersedia: ",
+			"downloading": "Memuat turun: ",
+			"delete": "Padam",
+			"save": "Simpan",
+			"clear": "Kosongkan cache",
+			"confirm": "Padam semua terjemahan tidak aktif?",
+			"refresh": "Muat semula"
+		}
 	};
 	var mt_default = {
 		recommended: "rakkomandat",
@@ -22667,7 +22957,25 @@
 		VOTSummaryHeading: "Siltiet ewlenin tas-sottotitoli ({0} minn {1}):",
 		VOTSummaryDisclaimer: "Din hija għażla awtomatika ta’ sentenzi importanti, mhux sommarju minn netwerk newrali.",
 		VOTSummaryLoaded: "Sottotitoli miksuba: {0}.",
-		VOTSummaryDone: "Lest. Ġew ipproċessati lokalment {0} linji ta’ sottotitoli."
+		VOTSummaryDone: "Lest. Ġew ipproċessati lokalment {0} linji ta’ sottotitoli.",
+		forkAudioCache: {
+			"title": "Cache tat-traduzzjonijiet awdjo",
+			"enabled": "Uża t-traduzzjonijiet salvati",
+			"saveNew": "Issejvja traduzzjonijiet ġodda fil-cache",
+			"background": "Niżżel l-awdjo kollu fl-isfond",
+			"limit": "Limitu MiB (0 = bla limitu)",
+			"retention": "Jiem taż-żamma (0 = bla limitu)",
+			"evict": "Neħħi entrati qodma",
+			"error": "Żball fil-cache: ",
+			"stored": "Salvat: ",
+			"quota": "Kwota disponibbli: ",
+			"downloading": "Qed jitniżżel: ",
+			"delete": "Ħassar",
+			"save": "Issejvja",
+			"clear": "Battal il-cache",
+			"confirm": "Tħassar it-traduzzjonijiet inattivi kollha?",
+			"refresh": "Aġġorna"
+		}
 	};
 	var my_default = {
 		recommended: "အကြံပြုထားသည်",
@@ -22968,7 +23276,25 @@
 		VOTSummaryHeading: "စာတန်းထိုး၏ အဓိကအပိုင်းများ ({1} ခုအနက် {0} ခု):",
 		VOTSummaryDisclaimer: "၎င်းသည် အရေးကြီးသော ဝါကျများကို အလိုအလျောက် ရွေးချယ်ခြင်းသာဖြစ်ပြီး အာရုံကြောကွန်ရက်ဖြင့် အနှစ်ချုပ်ခြင်း မဟုတ်ပါ။",
 		VOTSummaryLoaded: "စာတန်းထိုး ရရှိခဲ့သည်: {0}။",
-		VOTSummaryDone: "ပြီးပါပြီ။ စာတန်းထိုး {0} ကြောင်းကို စက်တွင်း၌ စီမံပြီးပါပြီ။"
+		VOTSummaryDone: "ပြီးပါပြီ။ စာတန်းထိုး {0} ကြောင်းကို စက်တွင်း၌ စီမံပြီးပါပြီ။",
+		forkAudioCache: {
+			"title": "အသံဘာသာပြန် ကက်ရှ်",
+			"enabled": "သိမ်းထားသော ဘာသာပြန်များကို သုံးပါ",
+			"saveNew": "ဘာသာပြန်အသစ်များကို ကက်ရှ်တွင် သိမ်းပါ",
+			"background": "နောက်ခံတွင် အသံအပြည့်အစုံ ဒေါင်းလုဒ်လုပ်ပါ",
+			"limit": "ကန့်သတ်ချက် MiB (0 = အကန့်အသတ်မရှိ)",
+			"retention": "သိမ်းထားမည့်ရက် (0 = အကန့်အသတ်မရှိ)",
+			"evict": "မှတ်တမ်းဟောင်းများ ဖယ်ရှားပါ",
+			"error": "ကက်ရှ် အမှား: ",
+			"stored": "သိမ်းထားသည်: ",
+			"quota": "လွတ်နေသော ပမာဏ: ",
+			"downloading": "ဒေါင်းလုဒ်လုပ်နေသည်: ",
+			"delete": "ဖျက်ပါ",
+			"save": "သိမ်းပါ",
+			"clear": "ကက်ရှ် ရှင်းပါ",
+			"confirm": "အသုံးမပြုနေသော ဘာသာပြန်အားလုံး ဖျက်မလား?",
+			"refresh": "ပြန်လည်စတင်ဖော်ပြပါ"
+		}
 	};
 	var ne_default = {
 		recommended: "सिफारिस गरिएको",
@@ -23269,7 +23595,25 @@
 		VOTSummaryHeading: "उपशीर्षकका मुख्य अंशहरू ({1} मध्ये {0}):",
 		VOTSummaryDisclaimer: "यो महत्त्वपूर्ण वाक्यहरूको स्वचालित छनोट हो, न्युरल नेटवर्कले बनाएको सारांश होइन।",
 		VOTSummaryLoaded: "उपशीर्षक प्राप्त भयो: {0}।",
-		VOTSummaryDone: "पूरा भयो। उपशीर्षकका {0} पङ्क्ति स्थानीय रूपमा प्रशोधन गरियो।"
+		VOTSummaryDone: "पूरा भयो। उपशीर्षकका {0} पङ्क्ति स्थानीय रूपमा प्रशोधन गरियो।",
+		forkAudioCache: {
+			"title": "अडियो अनुवाद क्यास",
+			"enabled": "सुरक्षित अनुवादहरू प्रयोग गर्नुहोस्",
+			"saveNew": "नयाँ अनुवादहरू क्यासमा राख्नुहोस्",
+			"background": "पृष्ठभूमिमा पूरा अडियो डाउनलोड",
+			"limit": "सीमा MiB (0 = असीमित)",
+			"retention": "भण्डारण दिन (0 = असीमित)",
+			"evict": "पुराना प्रविष्टिहरू हटाउनुहोस्",
+			"error": "क्यास त्रुटि: ",
+			"stored": "सुरक्षित: ",
+			"quota": "खाली कोटा: ",
+			"downloading": "डाउनलोड हुँदैछ: ",
+			"delete": "मेटाउनुहोस्",
+			"save": "सुरक्षित गर्नुहोस्",
+			"clear": "क्यास खाली गर्नुहोस्",
+			"confirm": "सबै निष्क्रिय अनुवादहरू मेटाउने?",
+			"refresh": "रिफ्रेस गर्नुहोस्"
+		}
 	};
 	var nl_default = {
 		recommended: "aanbevolen",
@@ -23570,7 +23914,25 @@
 		VOTSummaryHeading: "Belangrijke ondertitelfragmenten ({0} van {1}):",
 		VOTSummaryDisclaimer: "Dit is een automatische selectie van belangrijke zinnen, geen samenvatting door een neuraal netwerk.",
 		VOTSummaryLoaded: "Ondertitels opgehaald: {0}.",
-		VOTSummaryDone: "Klaar. {0} ondertitelregels lokaal verwerkt."
+		VOTSummaryDone: "Klaar. {0} ondertitelregels lokaal verwerkt.",
+		forkAudioCache: {
+			"title": "Cache voor audiovertalingen",
+			"enabled": "Opgeslagen vertalingen gebruiken",
+			"saveNew": "Nieuwe vertalingen opslaan in cache",
+			"background": "Volledige audio op de achtergrond downloaden",
+			"limit": "Limiet MiB (0 = onbeperkt)",
+			"retention": "Bewaartermijn in dagen (0 = onbeperkt)",
+			"evict": "Oude items verwijderen",
+			"error": "Cachefout: ",
+			"stored": "Opgeslagen: ",
+			"quota": "Vrij quotum: ",
+			"downloading": "Downloaden: ",
+			"delete": "Verwijderen",
+			"save": "Opslaan",
+			"clear": "Cache wissen",
+			"confirm": "Alle inactieve vertalingen verwijderen?",
+			"refresh": "Vernieuwen"
+		}
 	};
 	var pa_default = {
 		recommended: "ਸਿਫਾਰਸ਼ੀ",
@@ -23871,7 +24233,25 @@
 		VOTSummaryHeading: "ਉਪਸਿਰਲੇਖਾਂ ਦੇ ਮੁੱਖ ਹਿੱਸੇ ({1} ਵਿੱਚੋਂ {0}):",
 		VOTSummaryDisclaimer: "ਇਹ ਮਹੱਤਵਪੂਰਨ ਵਾਕਾਂ ਦੀ ਸਵੈਚਾਲਿਤ ਚੋਣ ਹੈ, ਨਿਊਰਲ ਨੈੱਟਵਰਕ ਦੁਆਰਾ ਬਣਾਇਆ ਸਾਰ ਨਹੀਂ।",
 		VOTSummaryLoaded: "ਉਪਸਿਰਲੇਖ ਮਿਲੇ: {0}।",
-		VOTSummaryDone: "ਮੁਕੰਮਲ। ਉਪਸਿਰਲੇਖਾਂ ਦੀਆਂ {0} ਲਾਈਨਾਂ ਸਥਾਨਕ ਤੌਰ ਤੇ ਪ੍ਰੋਸੈਸ ਕੀਤੀਆਂ ਗਈਆਂ।"
+		VOTSummaryDone: "ਮੁਕੰਮਲ। ਉਪਸਿਰਲੇਖਾਂ ਦੀਆਂ {0} ਲਾਈਨਾਂ ਸਥਾਨਕ ਤੌਰ ਤੇ ਪ੍ਰੋਸੈਸ ਕੀਤੀਆਂ ਗਈਆਂ।",
+		forkAudioCache: {
+			"title": "ਆਡੀਓ ਅਨੁਵਾਦ ਕੈਸ਼",
+			"enabled": "ਸੰਭਾਲੇ ਅਨੁਵਾਦ ਵਰਤੋ",
+			"saveNew": "ਨਵੇਂ ਅਨੁਵਾਦ ਕੈਸ਼ ਵਿੱਚ ਸੰਭਾਲੋ",
+			"background": "ਪਿਛੋਕੜ ਵਿੱਚ ਪੂਰਾ ਆਡੀਓ ਡਾਊਨਲੋਡ",
+			"limit": "ਸੀਮਾ MiB (0 = ਅਸੀਮਤ)",
+			"retention": "ਸੰਭਾਲਣ ਦੇ ਦਿਨ (0 = ਅਸੀਮਤ)",
+			"evict": "ਪੁਰਾਣੀਆਂ ਐਂਟਰੀਆਂ ਹਟਾਓ",
+			"error": "ਕੈਸ਼ ਗਲਤੀ: ",
+			"stored": "ਸੰਭਾਲਿਆ: ",
+			"quota": "ਖਾਲੀ ਕੋਟਾ: ",
+			"downloading": "ਡਾਊਨਲੋਡ ਹੋ ਰਿਹਾ ਹੈ: ",
+			"delete": "ਮਿਟਾਓ",
+			"save": "ਸੰਭਾਲੋ",
+			"clear": "ਕੈਸ਼ ਸਾਫ਼ ਕਰੋ",
+			"confirm": "ਸਾਰੇ ਅਕਿਰਿਆਸ਼ੀਲ ਅਨੁਵਾਦ ਮਿਟਾਉਣੇ ਹਨ?",
+			"refresh": "ਤਾਜ਼ਾ ਕਰੋ"
+		}
 	};
 	var pl_default = {
 		recommended: "zalecane",
@@ -24172,7 +24552,25 @@
 		VOTSummaryHeading: "Kluczowe fragmenty napisów ({0} z {1}):",
 		VOTSummaryDisclaimer: "To automatyczny wybór ważnych zdań, a nie streszczenie tworzone przez sieć neuronową.",
 		VOTSummaryLoaded: "Pobrano napisy: {0}.",
-		VOTSummaryDone: "Gotowe. Przetworzono lokalnie {0} wierszy napisów."
+		VOTSummaryDone: "Gotowe. Przetworzono lokalnie {0} wierszy napisów.",
+		forkAudioCache: {
+			"title": "Pamięć podręczna tłumaczeń audio",
+			"enabled": "Używaj zapisanych tłumaczeń",
+			"saveNew": "Zapisuj nowe tłumaczenia w pamięci podręcznej",
+			"background": "Pobieraj całe audio w tle",
+			"limit": "Limit MiB (0 = bez limitu)",
+			"retention": "Dni przechowywania (0 = bez limitu)",
+			"evict": "Usuwaj stare wpisy",
+			"error": "Błąd pamięci podręcznej: ",
+			"stored": "Zapisano: ",
+			"quota": "Wolny limit: ",
+			"downloading": "Pobieranie: ",
+			"delete": "Usuń",
+			"save": "Zapisz",
+			"clear": "Wyczyść pamięć podręczną",
+			"confirm": "Usunąć wszystkie nieaktywne tłumaczenia?",
+			"refresh": "Odśwież"
+		}
 	};
 	var pt_default = {
 		recommended: "recomendado",
@@ -24473,7 +24871,25 @@
 		VOTSummaryHeading: "Trechos principais das legendas ({0} de {1}):",
 		VOTSummaryDisclaimer: "Esta é uma seleção automática de frases importantes, não um resumo gerado por uma rede neural.",
 		VOTSummaryLoaded: "Legendas obtidas: {0}.",
-		VOTSummaryDone: "Concluído. {0} linhas de legendas processadas localmente."
+		VOTSummaryDone: "Concluído. {0} linhas de legendas processadas localmente.",
+		forkAudioCache: {
+			"title": "Cache de traduções de áudio",
+			"enabled": "Usar traduções guardadas",
+			"saveNew": "Guardar novas traduções no cache",
+			"background": "Transferência completa de áudio em segundo plano",
+			"limit": "Limite MiB (0 = ilimitado)",
+			"retention": "Dias de retenção (0 = ilimitado)",
+			"evict": "Remover entradas antigas",
+			"error": "Erro de cache: ",
+			"stored": "Guardado: ",
+			"quota": "Quota disponível: ",
+			"downloading": "A transferir: ",
+			"delete": "Eliminar",
+			"save": "Guardar",
+			"clear": "Limpar cache",
+			"confirm": "Eliminar todas as traduções inativas?",
+			"refresh": "Atualizar"
+		}
 	};
 	var ro_default = {
 		recommended: "recomandat",
@@ -24774,7 +25190,25 @@
 		VOTSummaryHeading: "Fragmente-cheie din subtitrări ({0} din {1}):",
 		VOTSummaryDisclaimer: "Aceasta este o selecție automată a propozițiilor importante, nu un rezumat generat de o rețea neuronală.",
 		VOTSummaryLoaded: "Subtitrări preluate: {0}.",
-		VOTSummaryDone: "Gata. Au fost procesate local {0} rânduri de subtitrări."
+		VOTSummaryDone: "Gata. Au fost procesate local {0} rânduri de subtitrări.",
+		forkAudioCache: {
+			"title": "Cache pentru traduceri audio",
+			"enabled": "Folosește traducerile salvate",
+			"saveNew": "Salvează traducerile noi în cache",
+			"background": "Descărcare completă a sunetului în fundal",
+			"limit": "Limită MiB (0 = nelimitat)",
+			"retention": "Zile de păstrare (0 = nelimitat)",
+			"evict": "Elimină intrările vechi",
+			"error": "Eroare de cache: ",
+			"stored": "Stocat: ",
+			"quota": "Cotă liberă: ",
+			"downloading": "Se descarcă: ",
+			"delete": "Șterge",
+			"save": "Salvează",
+			"clear": "Golește cache-ul",
+			"confirm": "Ștergi toate traducerile inactive?",
+			"refresh": "Reîmprospătează"
+		}
 	};
 	var ru_default = {
 		recommended: "рекомендуется",
@@ -25075,7 +25509,25 @@
 		VOTSummaryHeading: "Ключевые фрагменты субтитров ({0} из {1}):",
 		VOTSummaryDisclaimer: "Это автоматическая выборка важных предложений, а не пересказ нейросетью.",
 		VOTSummaryLoaded: "Субтитры получены: {0}.",
-		VOTSummaryDone: "Готово. Обработано {0} строк субтитров локально."
+		VOTSummaryDone: "Готово. Обработано {0} строк субтитров локально.",
+		forkAudioCache: {
+			"title": "Кеш аудиопереводов",
+			"enabled": "Использовать сохранённые переводы",
+			"saveNew": "Сохранять новые переводы в кеш",
+			"background": "Полная фоновая загрузка аудио",
+			"limit": "Лимит МБ (0 — без лимита)",
+			"retention": "Дни хранения (0 — бессрочно)",
+			"evict": "Вытеснять старые записи",
+			"error": "Ошибка кеша: ",
+			"stored": "Сохранено: ",
+			"quota": "Свободная квота: ",
+			"downloading": "Загрузка: ",
+			"delete": "Удалить",
+			"save": "Сохранить",
+			"clear": "Очистить кеш",
+			"confirm": "Удалить все неактивные переводы?",
+			"refresh": "Обновить"
+		}
 	};
 	var si_default = {
 		recommended: "නිර්දේශිත",
@@ -25376,7 +25828,25 @@
 		VOTSummaryHeading: "උපසිරැසිවල ප්‍රධාන කොටස් ({1} න් {0}):",
 		VOTSummaryDisclaimer: "මෙය වැදගත් වාක්‍ය ස්වයංක්‍රීයව තෝරා ගැනීමකි, ස්නායු ජාලයකින් සාදන සාරාංශයක් නොවේ.",
 		VOTSummaryLoaded: "ලබාගත් උපසිරැසි: {0}.",
-		VOTSummaryDone: "සම්පූර්ණයි. උපසිරැසි පේළි {0} ක් දේශීයව සැකසුණි."
+		VOTSummaryDone: "සම්පූර්ණයි. උපසිරැසි පේළි {0} ක් දේශීයව සැකසුණි.",
+		forkAudioCache: {
+			"title": "ශ්‍රව්‍ය පරිවර්තන හැඹිලිය",
+			"enabled": "සුරැකි පරිවර්තන භාවිත කරන්න",
+			"saveNew": "නව පරිවර්තන හැඹිලියේ සුරකින්න",
+			"background": "පසුබිමේ සම්පූර්ණ ශ්‍රව්‍ය බාගැනීම",
+			"limit": "සීමාව MiB (0 = අසීමිත)",
+			"retention": "රඳවා ගැනීමේ දින (0 = අසීමිත)",
+			"evict": "පැරණි ඇතුළත් කිරීම් ඉවත් කරන්න",
+			"error": "හැඹිලි දෝෂය: ",
+			"stored": "සුරැකි: ",
+			"quota": "නිදහස් කෝටාව: ",
+			"downloading": "බාගනිමින්: ",
+			"delete": "මකන්න",
+			"save": "සුරකින්න",
+			"clear": "හැඹිලිය හිස් කරන්න",
+			"confirm": "සියලු අක්‍රිය පරිවර්තන මකන්නද?",
+			"refresh": "නැවුම් කරන්න"
+		}
 	};
 	var sk_default = {
 		recommended: "Odporúčaný",
@@ -25677,7 +26147,25 @@
 		VOTSummaryHeading: "Kľúčové úryvky titulkov ({0} z {1}):",
 		VOTSummaryDisclaimer: "Ide o automatický výber dôležitých viet, nie o zhrnutie neurónovou sieťou.",
 		VOTSummaryLoaded: "Získané titulky: {0}.",
-		VOTSummaryDone: "Hotovo. Lokálne spracovaných {0} riadkov titulkov."
+		VOTSummaryDone: "Hotovo. Lokálne spracovaných {0} riadkov titulkov.",
+		forkAudioCache: {
+			"title": "Vyrovnávacia pamäť zvukových prekladov",
+			"enabled": "Používať uložené preklady",
+			"saveNew": "Ukladať nové preklady do vyrovnávacej pamäte",
+			"background": "Úplné sťahovanie zvuku na pozadí",
+			"limit": "Limit MiB (0 = neobmedzený)",
+			"retention": "Dni uchovávania (0 = neobmedzené)",
+			"evict": "Odstraňovať staré položky",
+			"error": "Chyba vyrovnávacej pamäte: ",
+			"stored": "Uložené: ",
+			"quota": "Voľná kvóta: ",
+			"downloading": "Sťahovanie: ",
+			"delete": "Odstrániť",
+			"save": "Uložiť",
+			"clear": "Vymazať vyrovnávaciu pamäť",
+			"confirm": "Odstrániť všetky neaktívne preklady?",
+			"refresh": "Obnoviť"
+		}
 	};
 	var sl_default = {
 		recommended: "priporočeno",
@@ -25978,7 +26466,25 @@
 		VOTSummaryHeading: "Ključni odlomki podnapisov ({0} od {1}):",
 		VOTSummaryDisclaimer: "To je samodejni izbor pomembnih stavkov, ne povzetek nevronske mreže.",
 		VOTSummaryLoaded: "Pridobljeni podnapisi: {0}.",
-		VOTSummaryDone: "Končano. Lokalno obdelanih {0} vrstic podnapisov."
+		VOTSummaryDone: "Končano. Lokalno obdelanih {0} vrstic podnapisov.",
+		forkAudioCache: {
+			"title": "Predpomnilnik zvočnih prevodov",
+			"enabled": "Uporabi shranjene prevode",
+			"saveNew": "Shrani nove prevode v predpomnilnik",
+			"background": "Celoten prenos zvoka v ozadju",
+			"limit": "Omejitev MiB (0 = neomejeno)",
+			"retention": "Dnevi hrambe (0 = neomejeno)",
+			"evict": "Odstrani stare vnose",
+			"error": "Napaka predpomnilnika: ",
+			"stored": "Shranjeno: ",
+			"quota": "Prosta kvota: ",
+			"downloading": "Prenašanje: ",
+			"delete": "Izbriši",
+			"save": "Shrani",
+			"clear": "Počisti predpomnilnik",
+			"confirm": "Izbrisati vse neaktivne prevode?",
+			"refresh": "Osveži"
+		}
 	};
 	var sq_default = {
 		recommended: "rekomandohet",
@@ -26279,7 +26785,25 @@
 		VOTSummaryHeading: "Fragmentet kryesore të titrave ({0} nga {1}):",
 		VOTSummaryDisclaimer: "Kjo është një përzgjedhje automatike e fjalive të rëndësishme, jo një përmbledhje nga rrjeti nervor.",
 		VOTSummaryLoaded: "Titrat e marrë: {0}.",
-		VOTSummaryDone: "Gati. U përpunuan lokalisht {0} rreshta titrash."
+		VOTSummaryDone: "Gati. U përpunuan lokalisht {0} rreshta titrash.",
+		forkAudioCache: {
+			"title": "Memoria e përkohshme e përkthimeve audio",
+			"enabled": "Përdor përkthimet e ruajtura",
+			"saveNew": "Ruaj përkthimet e reja në memorie",
+			"background": "Shkarkim i plotë i audios në sfond",
+			"limit": "Kufiri MiB (0 = pa kufi)",
+			"retention": "Ditët e ruajtjes (0 = pa kufi)",
+			"evict": "Hiq hyrjet e vjetra",
+			"error": "Gabim i memories së përkohshme: ",
+			"stored": "Ruajtur: ",
+			"quota": "Kuotë e lirë: ",
+			"downloading": "Duke shkarkuar: ",
+			"delete": "Fshi",
+			"save": "Ruaj",
+			"clear": "Pastro memorien e përkohshme",
+			"confirm": "Të fshihen të gjitha përkthimet joaktive?",
+			"refresh": "Rifresko"
+		}
 	};
 	var sr_default = {
 		recommended: "препоручено",
@@ -26580,7 +27104,25 @@
 		VOTSummaryHeading: "Кључни делови титлова ({0} од {1}):",
 		VOTSummaryDisclaimer: "Ово је аутоматски избор важних реченица, а не сажетак неуронске мреже.",
 		VOTSummaryLoaded: "Титлови су преузети: {0}.",
-		VOTSummaryDone: "Готово. Локално је обрађено {0} редова титлова."
+		VOTSummaryDone: "Готово. Локално је обрађено {0} редова титлова.",
+		forkAudioCache: {
+			"title": "Кеш аудио превода",
+			"enabled": "Користи сачуване преводе",
+			"saveNew": "Сачувај нове преводе у кешу",
+			"background": "Потпуно преузимање звука у позадини",
+			"limit": "Ограничење MiB (0 = неограничено)",
+			"retention": "Дани чувања (0 = неограничено)",
+			"evict": "Уклони старе ставке",
+			"error": "Грешка кеша: ",
+			"stored": "Сачувано: ",
+			"quota": "Слободна квота: ",
+			"downloading": "Преузимање: ",
+			"delete": "Избриши",
+			"save": "Сачувај",
+			"clear": "Очисти кеш",
+			"confirm": "Избрисати све неактивне преводе?",
+			"refresh": "Освежи"
+		}
 	};
 	var su_default = {
 		recommended: "disarankeun",
@@ -26881,7 +27423,25 @@
 		VOTSummaryHeading: "Bagian penting subjudul ({0} tina {1}):",
 		VOTSummaryDisclaimer: "Ieu pilihan otomatis kalimah penting, lain ringkesan anu dijieun ku jaringan saraf.",
 		VOTSummaryLoaded: "Subjudul geus dicokot: {0}.",
-		VOTSummaryDone: "Réngsé. {0} jajar subjudul geus diolah dina alat anjeun."
+		VOTSummaryDone: "Réngsé. {0} jajar subjudul geus diolah dina alat anjeun.",
+		forkAudioCache: {
+			"title": "Cache tarjamahan audio",
+			"enabled": "Paké tarjamahan anu disimpen",
+			"saveNew": "Simpen tarjamahan anyar dina cache",
+			"background": "Unduh audio lengkep di latar tukang",
+			"limit": "Wates MiB (0 = tanpa wates)",
+			"retention": "Poé neundeun (0 = tanpa wates)",
+			"evict": "Pupus éntri heubeul",
+			"error": "Kasalahan cache: ",
+			"stored": "Disimpen: ",
+			"quota": "Kuota kosong: ",
+			"downloading": "Ngunduh: ",
+			"delete": "Pupus",
+			"save": "Simpen",
+			"clear": "Bersihan cache",
+			"confirm": "Pupus sakabéh tarjamahan anu teu aktif?",
+			"refresh": "Segerkeun"
+		}
 	};
 	var sv_default = {
 		recommended: "Rekommenderad",
@@ -27182,7 +27742,25 @@
 		VOTSummaryHeading: "Viktiga avsnitt i undertexterna ({0} av {1}):",
 		VOTSummaryDisclaimer: "Detta är ett automatiskt urval av viktiga meningar, inte en sammanfattning skapad av ett neuralt nätverk.",
 		VOTSummaryLoaded: "Undertexter hämtade: {0}.",
-		VOTSummaryDone: "Klart. {0} undertextrader har bearbetats lokalt."
+		VOTSummaryDone: "Klart. {0} undertextrader har bearbetats lokalt.",
+		forkAudioCache: {
+			"title": "Cache för ljudöversättningar",
+			"enabled": "Använd sparade översättningar",
+			"saveNew": "Spara nya översättningar i cachen",
+			"background": "Fullständig ljudhämtning i bakgrunden",
+			"limit": "Gräns MiB (0 = obegränsat)",
+			"retention": "Lagringsdagar (0 = obegränsat)",
+			"evict": "Ta bort gamla poster",
+			"error": "Cachefel: ",
+			"stored": "Lagrat: ",
+			"quota": "Ledig kvot: ",
+			"downloading": "Hämtar: ",
+			"delete": "Ta bort",
+			"save": "Spara",
+			"clear": "Rensa cache",
+			"confirm": "Ta bort alla inaktiva översättningar?",
+			"refresh": "Uppdatera"
+		}
 	};
 	var sw_default = {
 		recommended: "imependekezwa",
@@ -27483,7 +28061,25 @@
 		VOTSummaryHeading: "Sehemu muhimu za manukuu ({0} kati ya {1}):",
 		VOTSummaryDisclaimer: "Huu ni uteuzi wa kiotomatiki wa sentensi muhimu, si muhtasari uliotengenezwa na mtandao wa neva.",
 		VOTSummaryLoaded: "Manukuu yamepatikana: {0}.",
-		VOTSummaryDone: "Imekamilika. Mistari {0} ya manukuu imechakatwa kwenye kifaa chako."
+		VOTSummaryDone: "Imekamilika. Mistari {0} ya manukuu imechakatwa kwenye kifaa chako.",
+		forkAudioCache: {
+			"title": "Akiba ya tafsiri za sauti",
+			"enabled": "Tumia tafsiri zilizohifadhiwa",
+			"saveNew": "Hifadhi tafsiri mpya kwenye akiba",
+			"background": "Pakua sauti yote chinichini",
+			"limit": "Kikomo MiB (0 = bila kikomo)",
+			"retention": "Siku za kuhifadhi (0 = bila kikomo)",
+			"evict": "Ondoa rekodi za zamani",
+			"error": "Hitilafu ya akiba: ",
+			"stored": "Imehifadhiwa: ",
+			"quota": "Kiwango kilichobaki: ",
+			"downloading": "Inapakua: ",
+			"delete": "Futa",
+			"save": "Hifadhi",
+			"clear": "Futa akiba",
+			"confirm": "Futa tafsiri zote zisizotumika?",
+			"refresh": "Onyesha upya"
+		}
 	};
 	var tr_default = {
 		recommended: "önerilen",
@@ -27784,7 +28380,25 @@
 		VOTSummaryHeading: "Altyazıların önemli bölümleri ({0}/{1}):",
 		VOTSummaryDisclaimer: "Bu, önemli cümlelerin otomatik seçimidir; yapay zekâ tarafından oluşturulan bir özet değildir.",
 		VOTSummaryLoaded: "Altyazılar alındı: {0}.",
-		VOTSummaryDone: "Tamamlandı. {0} altyazı satırı yerel olarak işlendi."
+		VOTSummaryDone: "Tamamlandı. {0} altyazı satırı yerel olarak işlendi.",
+		forkAudioCache: {
+			"title": "Sesli çeviri önbelleği",
+			"enabled": "Kaydedilen çevirileri kullan",
+			"saveNew": "Yeni çevirileri önbelleğe kaydet",
+			"background": "Arka planda sesin tamamını indir",
+			"limit": "Sınır MiB (0 = sınırsız)",
+			"retention": "Saklama günü (0 = sınırsız)",
+			"evict": "Eski kayıtları kaldır",
+			"error": "Önbellek hatası: ",
+			"stored": "Kaydedilen: ",
+			"quota": "Boş kota: ",
+			"downloading": "İndiriliyor: ",
+			"delete": "Sil",
+			"save": "Kaydet",
+			"clear": "Önbelleği temizle",
+			"confirm": "Etkin olmayan tüm çeviriler silinsin mi?",
+			"refresh": "Yenile"
+		}
 	};
 	var uk_default = {
 		recommended: "рекомендований",
@@ -28085,7 +28699,25 @@
 		VOTSummaryHeading: "Ключові фрагменти субтитрів ({0} із {1}):",
 		VOTSummaryDisclaimer: "Це автоматична вибірка важливих речень, а не переказ нейромережею.",
 		VOTSummaryLoaded: "Субтитри отримано: {0}.",
-		VOTSummaryDone: "Готово. Локально оброблено {0} рядків субтитрів."
+		VOTSummaryDone: "Готово. Локально оброблено {0} рядків субтитрів.",
+		forkAudioCache: {
+			"title": "Кеш аудіоперекладів",
+			"enabled": "Використовувати збережені переклади",
+			"saveNew": "Зберігати нові переклади в кеші",
+			"background": "Повне фонове завантаження аудіо",
+			"limit": "Ліміт МіБ (0 — без обмежень)",
+			"retention": "Дні зберігання (0 — безстроково)",
+			"evict": "Видаляти старі записи",
+			"error": "Помилка кешу: ",
+			"stored": "Збережено: ",
+			"quota": "Вільна квота: ",
+			"downloading": "Завантаження: ",
+			"delete": "Видалити",
+			"save": "Зберегти",
+			"clear": "Очистити кеш",
+			"confirm": "Видалити всі неактивні переклади?",
+			"refresh": "Оновити"
+		}
 	};
 	var ur_default = {
 		recommended: "تجویز کیا",
@@ -28386,7 +29018,25 @@
 		VOTSummaryHeading: "سب ٹائٹلز کے اہم حصے ({1} میں سے {0}):",
 		VOTSummaryDisclaimer: "یہ اہم جملوں کا خودکار انتخاب ہے، نیورل نیٹ ورک کا تیار کردہ خلاصہ نہیں۔",
 		VOTSummaryLoaded: "سب ٹائٹلز حاصل ہوئے: {0}۔",
-		VOTSummaryDone: "مکمل۔ سب ٹائٹلز کی {0} سطروں پر مقامی طور پر کارروائی کی گئی۔"
+		VOTSummaryDone: "مکمل۔ سب ٹائٹلز کی {0} سطروں پر مقامی طور پر کارروائی کی گئی۔",
+		forkAudioCache: {
+			"title": "آڈیو ترجموں کا کیش",
+			"enabled": "محفوظ ترجمے استعمال کریں",
+			"saveNew": "نئے ترجمے کیش میں محفوظ کریں",
+			"background": "پس منظر میں مکمل آڈیو ڈاؤن لوڈ",
+			"limit": "حد MiB (0 = لامحدود)",
+			"retention": "محفوظ رکھنے کے دن (0 = لامحدود)",
+			"evict": "پرانی اندراجات ہٹائیں",
+			"error": "کیش کی خرابی: ",
+			"stored": "محفوظ شدہ: ",
+			"quota": "خالی کوٹا: ",
+			"downloading": "ڈاؤن لوڈ ہو رہا ہے: ",
+			"delete": "حذف کریں",
+			"save": "محفوظ کریں",
+			"clear": "کیش صاف کریں",
+			"confirm": "تمام غیر فعال ترجمے حذف کریں؟",
+			"refresh": "تازہ کریں"
+		}
 	};
 	var uz_default = {
 		recommended: "tavsiya",
@@ -28687,7 +29337,25 @@
 		VOTSummaryHeading: "Subtitrlarning muhim qismlari ({1} tadan {0} tasi):",
 		VOTSummaryDisclaimer: "Bu muhim jumlalarning avtomatik tanlovi, neyron tarmoq yaratgan qisqacha mazmun emas.",
 		VOTSummaryLoaded: "Subtitrlar olindi: {0}.",
-		VOTSummaryDone: "Tayyor. Subtitrlarning {0} qatori mahalliy qayta ishlandi."
+		VOTSummaryDone: "Tayyor. Subtitrlarning {0} qatori mahalliy qayta ishlandi.",
+		forkAudioCache: {
+			"title": "Audio tarjimalar keshi",
+			"enabled": "Saqlangan tarjimalardan foydalanish",
+			"saveNew": "Yangi tarjimalarni keshga saqlash",
+			"background": "Audioni fonda to‘liq yuklab olish",
+			"limit": "Chegara MiB (0 = cheksiz)",
+			"retention": "Saqlash kunlari (0 = cheksiz)",
+			"evict": "Eski yozuvlarni olib tashlash",
+			"error": "Kesh xatosi: ",
+			"stored": "Saqlangan: ",
+			"quota": "Bo‘sh kvota: ",
+			"downloading": "Yuklanmoqda: ",
+			"delete": "O‘chirish",
+			"save": "Saqlash",
+			"clear": "Keshni tozalash",
+			"confirm": "Barcha faol bo‘lmagan tarjimalar o‘chirilsinmi?",
+			"refresh": "Yangilash"
+		}
 	};
 	var vi_default = {
 		recommended: "Được đề xuất",
@@ -28988,7 +29656,25 @@
 		VOTSummaryHeading: "Các đoạn phụ đề quan trọng ({0} trên {1}):",
 		VOTSummaryDisclaimer: "Đây là trích xuất tự động các câu quan trọng, không phải bản tóm tắt do mạng nơ-ron tạo.",
 		VOTSummaryLoaded: "Đã nhận phụ đề: {0}.",
-		VOTSummaryDone: "Hoàn tất. Đã xử lý {0} dòng phụ đề trên thiết bị."
+		VOTSummaryDone: "Hoàn tất. Đã xử lý {0} dòng phụ đề trên thiết bị.",
+		forkAudioCache: {
+			"title": "Bộ nhớ đệm bản dịch âm thanh",
+			"enabled": "Dùng bản dịch đã lưu",
+			"saveNew": "Lưu bản dịch mới vào bộ nhớ đệm",
+			"background": "Tải toàn bộ âm thanh trong nền",
+			"limit": "Giới hạn MiB (0 = không giới hạn)",
+			"retention": "Số ngày lưu (0 = vô hạn)",
+			"evict": "Xóa mục cũ",
+			"error": "Lỗi bộ nhớ đệm: ",
+			"stored": "Đã lưu: ",
+			"quota": "Dung lượng còn lại: ",
+			"downloading": "Đang tải: ",
+			"delete": "Xóa",
+			"save": "Lưu",
+			"clear": "Xóa bộ nhớ đệm",
+			"confirm": "Xóa tất cả bản dịch không hoạt động?",
+			"refresh": "Làm mới"
+		}
 	};
 	var zh_default = {
 		recommended: "推荐使用",
@@ -29289,7 +29975,25 @@
 		VOTSummaryHeading: "字幕关键片段（{0}/{1}）：",
 		VOTSummaryDisclaimer: "这是自动提取的重要句子，并非神经网络生成的摘要。",
 		VOTSummaryLoaded: "已获取字幕：{0}。",
-		VOTSummaryDone: "完成。已在本地处理 {0} 行字幕。"
+		VOTSummaryDone: "完成。已在本地处理 {0} 行字幕。",
+		forkAudioCache: {
+			"title": "音频翻译缓存",
+			"enabled": "使用已保存的翻译",
+			"saveNew": "将新翻译保存到缓存",
+			"background": "在后台完整下载音频",
+			"limit": "容量限制 MiB（0 为不限）",
+			"retention": "保留天数（0 为永久）",
+			"evict": "清除旧记录",
+			"error": "缓存错误: ",
+			"stored": "已保存: ",
+			"quota": "剩余配额: ",
+			"downloading": "正在下载: ",
+			"delete": "删除",
+			"save": "保存",
+			"clear": "清除缓存",
+			"confirm": "删除所有未使用的翻译？",
+			"refresh": "刷新"
+		}
 	};
 	var zu_default = {
 		recommended: "kunconywa",
@@ -29590,7 +30294,25 @@
 		VOTSummaryHeading: "Izingxenye ezibalulekile zemibhalo engezansi ({0} kwezingu-{1}):",
 		VOTSummaryDisclaimer: "Lokhu ukukhethwa okuzenzakalelayo kwemisho ebalulekile, hhayi isifinyezo esenziwe inethiwekhi yezinzwa.",
 		VOTSummaryLoaded: "Imibhalo engezansi itholakele: {0}.",
-		VOTSummaryDone: "Kuqediwe. Kucutshungulwe imigqa engu-{0} yemibhalo engezansi kudivayisi."
+		VOTSummaryDone: "Kuqediwe. Kucutshungulwe imigqa engu-{0} yemibhalo engezansi kudivayisi.",
+		forkAudioCache: {
+			"title": "Inqolobane yokuhumusha komsindo",
+			"enabled": "Sebenzisa ukuhumusha okulondoloziwe",
+			"saveNew": "Londoloza ukuhumusha okusha enqolobaneni",
+			"background": "Landa wonke umsindo ngemuva",
+			"limit": "Umkhawulo MiB (0 = akunamkhawulo)",
+			"retention": "Izinsuku zokugcina (0 = akunamkhawulo)",
+			"evict": "Susa okufakiwe okudala",
+			"error": "Iphutha lenqolobane: ",
+			"stored": "Kulondoloziwe: ",
+			"quota": "Isabelo esisele: ",
+			"downloading": "Iyalanda: ",
+			"delete": "Susa",
+			"save": "Londoloza",
+			"clear": "Sula inqolobane",
+			"confirm": "Susa konke ukuhumusha okungasebenzi?",
+			"refresh": "Vuselela"
+		}
 	};
 	var LOCALE_STORAGE_KEYS = [
 		"localePhrases",
@@ -29813,7 +30535,7 @@
 		return buildVersion || scriptVersion || "unknown";
 	}
 	function getRuntimeLocaleVersion() {
-		return resolveRuntimeLocaleVersion(String("1.11.8.9"), typeof GM_info !== "undefined" ? String(GM_info?.script?.version || "") : "");
+		return resolveRuntimeLocaleVersion(String("1.11.8.29"), typeof GM_info !== "undefined" ? String(GM_info?.script?.version || "") : "");
 	}
 	var LocalizationProvider = class {
 		lang;
@@ -29982,8 +30704,8 @@
 		localizationProviderReadyPromise ??= localizationProvider.init();
 		return localizationProviderReadyPromise;
 	}
-	var main_default = ".vot-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-ontheme));background-color:rgb(var(--vot-helper-theme));box-shadow:var(--vot-shadow-1);transition:box-shadow var(--vot-duration-medium) var(--vot-easing-standard);outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;font-weight:500!important}.vot-button:before,.vot-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-button:before{background-color:rgb(var(--vot-helper-ontheme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-button:hover:before{opacity:.08}.vot-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-button:hover,.vot-button:active{box-shadow:var(--vot-shadow-2)}.vot-button[disabled=true]{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .12);color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);box-shadow:none;cursor:initial}.vot-button[disabled=true]:before,.vot-button[disabled=true]:after{opacity:0}.vot-outlined-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:34px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:500!important}.vot-outlined-button:before,.vot-outlined-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-outlined-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-outlined-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-outlined-button:hover:before{opacity:.04}.vot-outlined-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-outlined-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-outlined-button[disabled=true]:before,.vot-outlined-button[disabled=true]:after{opacity:0}.vot-text-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;margin:0!important;font-weight:500!important}.vot-text-button:before,.vot-text-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-text-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-text-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-text-button:hover:before{opacity:.04}.vot-text-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-text-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-text-button[disabled=true]:before,.vot-text-button[disabled=true]:after{opacity:0}.vot-icon-button{--vot-helper-onsurface:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;width:36px;min-width:36px;height:36px;fill:var(--vot-helper-onsurface);color:var(--vot-helper-onsurface);background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;border-radius:50%!important;margin:0!important;padding:0!important;font-weight:500!important}.vot-icon-button:before,.vot-icon-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-icon-button:before{background-color:var(--vot-helper-onsurface);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-icon-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-icon-button:hover:before{opacity:.04}.vot-icon-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-icon-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);fill:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-icon-button[disabled=true]:before,.vot-icon-button[disabled=true]:after{opacity:0}.vot-icon-button svg{fill:inherit;stroke:inherit;width:24px;height:36px}.vot-hotkey{justify-content:flex-start;align-items:center;gap:var(--vot-space-3,12px);flex-wrap:wrap;display:flex}.vot-hotkey-label{word-break:break-word;max-width:80%}.vot-hotkey-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;background-color:#0000;outline:none;width:fit-content;min-width:32px;height:fit-content;font-size:15px;line-height:1.5;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:400!important}.vot-hotkey-button:before,.vot-hotkey-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-hotkey-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-hotkey-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-hotkey-button:hover:before{opacity:.04}.vot-hotkey-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-hotkey-button[data-status=active]{color:rgb(var(--vot-helper-theme))}.vot-hotkey-button[data-status=active]:before{opacity:.04}.vot-hotkey-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-hotkey-button[disabled=true]:before,.vot-hotkey-button[disabled=true]:after{opacity:0}.vot-textfield{display:inline-block;--vot-helper-theme:rgb(var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243)))!important;--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;--vot-helper-safari3:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-align:start!important;padding-top:6px!important;font-size:13px!important;line-height:1.4!important;position:relative!important}.vot-textfield>:is(input,textarea){box-sizing:border-box!important;border-style:solid!important;border-width:1px!important;border-color:transparent var(--vot-helper-safari2) var(--vot-helper-safari2)!important;width:100%!important;height:inherit!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;-webkit-text-fill-color:currentColor!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;caret-color:var(--vot-helper-theme)!important;background-color:#0000!important;border-radius:4px!important;margin:0!important;padding:10px!important;transition:border .2s,box-shadow .2s!important;box-shadow:inset 1px 0 #0000,inset -1px 0 #0000,inset 0 -1px #0000!important}.vot-textfield>:is(input,textarea):not(:focus):not(:is(.vot-show-placeholder,.vot-show-placeholer))::placeholder{color:#0000!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown{border-top-color:var(--vot-helper-safari2)!important}.vot-textfield>:is(input,textarea)+span{font-family:inherit;width:100%!important;max-height:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;cursor:text!important;pointer-events:none!important;font-size:75%!important;line-height:15px!important;transition:color .2s,font-size .2s,line-height .2s!important;display:flex!important;position:absolute!important;top:0!important;left:0!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown+span{font-size:inherit!important;line-height:48px!important}.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{content:\"\"!important;box-sizing:border-box!important;border-top:solid 1px var(--vot-helper-safari2)!important;pointer-events:none!important;min-width:10px!important;height:8px!important;margin-top:6px!important;transition:border .2s,box-shadow .2s!important;display:block!important;box-shadow:inset 0 1px #0000!important}.vot-textfield>input+span:before,.vot-textfield>textarea+span:before{border-left:1px solid #0000!important;border-radius:4px 0!important;margin-right:4px!important}.vot-textfield>input+span:after,.vot-textfield>textarea+span:after{border-right:1px solid #0000!important;border-radius:0 4px!important;flex-grow:1!important;margin-left:4px!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:before,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:before{margin-right:0!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:after,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:after{margin-left:0!important}.vot-textfield>input:not(:focus):placeholder-shown+span:before,.vot-textfield>input:not(:focus):placeholder-shown+span:after,.vot-textfield>textarea:not(:focus):placeholder-shown+span:before,.vot-textfield>textarea:not(:focus):placeholder-shown+span:after{border-top-color:#0000!important}.vot-textfield:hover>input:not(:disabled),.vot-textfield:hover>textarea:not(:disabled){border-color:transparent var(--vot-helper-safari3) var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled)+span:before,.vot-textfield:hover>input:not(:disabled)+span:after,.vot-textfield:hover>textarea:not(:disabled)+span:before,.vot-textfield:hover>textarea:not(:disabled)+span:after{border-top-color:var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled):not(:focus):placeholder-shown,.vot-textfield:hover>textarea:not(:disabled):not(:focus):placeholder-shown{border-color:var(--vot-helper-safari3)!important}.vot-textfield>input:focus,.vot-textfield>textarea:focus{border-color:transparent var(--vot-helper-theme) var(--vot-helper-theme)!important;box-shadow:inset 1px 0 var(--vot-helper-theme), inset -1px 0 var(--vot-helper-theme), inset 0 -1px var(--vot-helper-theme)!important;outline:none!important}.vot-textfield>input:focus+span,.vot-textfield>textarea:focus+span{color:var(--vot-helper-theme)!important}.vot-textfield>input:focus+span:before,.vot-textfield>input:focus+span:after,.vot-textfield>textarea:focus+span:before,.vot-textfield>textarea:focus+span:after{border-top-color:var(--vot-helper-theme)!important;box-shadow:inset 0 1px var(--vot-helper-theme)!important}.vot-textfield>input:disabled,.vot-textfield>input:disabled+span,.vot-textfield>textarea:disabled,.vot-textfield>textarea:disabled+span{border-color:transparent var(--vot-helper-safari1) var(--vot-helper-safari1)!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;pointer-events:none!important}.vot-textfield>input:disabled+span:before,.vot-textfield>input:disabled+span:after,.vot-textfield>textarea:disabled+span:before,.vot-textfield>textarea:disabled+span:after,.vot-textfield>input:disabled:placeholder-shown,.vot-textfield>input:disabled:placeholder-shown+span,.vot-textfield>textarea:disabled:placeholder-shown,.vot-textfield>textarea:disabled:placeholder-shown+span{border-top-color:var(--vot-helper-safari1)!important}.vot-textfield>input:disabled:placeholder-shown+span:before,.vot-textfield>input:disabled:placeholder-shown+span:after,.vot-textfield>textarea:disabled:placeholder-shown+span:before,.vot-textfield>textarea:disabled:placeholder-shown+span:after{border-top-color:#0000!important}@media not all and (resolution>=.001dpcm){@supports ((-webkit-appearance:none)){.vot-textfield>input,.vot-textfield>input+span,.vot-textfield>textarea,.vot-textfield>textarea+span,.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{transition-duration:.1s!important}}}.vot-checkbox{--vot-checkbox-label-offset:30px;--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));z-index:0;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);text-align:start;font-size:16px;line-height:1.5;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-transform:none!important}.vot-checkbox-sub{padding-left:var(--vot-checkbox-label-offset)!important}.vot-checkbox>input{appearance:none;z-index:10000;box-sizing:border-box;opacity:1;cursor:pointer;background:0 0;outline:none;width:18px;height:18px;transition:border-color .2s,background-color .2s;display:block;position:absolute;border:2px solid!important;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;border-radius:2px!important;margin:3px 1px!important;padding:0!important}.vot-checkbox>input+span{box-sizing:border-box;width:inherit;cursor:pointer;font-family:inherit;display:inline-block;position:relative;padding-left:var(--vot-checkbox-label-offset)!important;font-weight:400!important}.vot-checkbox>input+span:before{content:\"\";background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0));opacity:0;pointer-events:none;width:40px;height:40px;transition:opacity .3s,transform .2s;display:block;position:absolute;top:-8px;left:-10px;transform:scale(1);border-radius:50%!important}.vot-checkbox>input+span:after{content:\"\";z-index:10000;pointer-events:none;width:10px;height:5px;transition:border-color .2s;display:block;position:absolute;top:3px;left:1px;transform:translate(3px,4px)rotate(-45deg);box-sizing:content-box!important;border:0 solid #0000!important;border-width:0 0 2px 2px!important}.vot-checkbox>input:checked,.vot-checkbox>input:indeterminate{background-color:rgb(var(--vot-helper-theme));border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox>input:checked+span:before,.vot-checkbox>input:indeterminate+span:before{background-color:rgb(var(--vot-helper-theme))}.vot-checkbox>input:checked+span:after,.vot-checkbox>input:indeterminate+span:after{border-color:rgb(var(--vot-helper-ontheme,255, 255, 255))!important}.vot-checkbox>input:hover{box-shadow:none!important}.vot-checkbox>input:indeterminate+span:after{transform:translate(4px,3px);border-left-width:0!important}.vot-checkbox:hover>input+span:before{opacity:.04}.vot-checkbox:active>input,.vot-checkbox:active:hover>input:not(:disabled){border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox:active>input:checked{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);border-color:#0000!important}.vot-checkbox:active>input+span:before{opacity:1;transition:transform,opacity;transform:scale(0)}.vot-checkbox>input:disabled{cursor:initial;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-checkbox>input:disabled:checked,.vot-checkbox>input:disabled:indeterminate{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);border-color:#0000!important}.vot-checkbox>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial}.vot-checkbox>input:disabled+span:before{opacity:0;transform:scale(0)}html.vot-keyboard-nav .vot-checkbox>input:focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-checkbox>input:focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}.vot-slider{flex-direction:column;gap:6px;display:flex;width:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", BlinkMacSystemFont, system-ui, -apple-system)!important;text-align:start!important;font-size:16px!important;line-height:1.5!important}.vot-slider>span{order:1;margin:0!important;display:block!important}.vot-slider .vot-slider-label{flex-wrap:wrap;align-items:baseline;gap:6px;width:100%;display:inline-flex}.vot-slider-label-value{font-variant-numeric:tabular-nums;margin-left:0!important;font-weight:500!important}.vot-slider .vot-slider-label-text{min-width:0}.vot-slider>input{order:2;appearance:none!important;cursor:pointer!important;background-color:#0000!important;border:none!important;width:100%!important;height:32px!important;margin:0!important;padding:0!important;display:block!important;position:relative!important;top:0!important}.vot-slider>input:hover{box-shadow:none!important}.vot-slider>input:before{content:\"\"!important;width:calc(100% * var(--vot-progress,0))!important;background:rgb(var(--vot-primary-rgb,33, 150, 243))!important;height:2px!important;display:block!important;position:absolute!important;top:calc(50% - 1px)!important}.vot-slider>input:disabled{cursor:default!important;opacity:.38!important}.vot-slider>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-runnable-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-moz-range-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-progress{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important}.vot-slider>input:focus{outline:none!important}.vot-slider>input::-webkit-slider-runnable-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-moz-range-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-webkit-slider-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-moz-range-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-webkit-slider-thumb{-webkit-appearance:none!important;margin:0!important}.vot-slider>input::-moz-range-progress{background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;border-radius:1px!important;height:2px!important}.vot-slider>input:focus:not(:focus-visible)::-webkit-slider-thumb{box-shadow:none!important}.vot-slider>input:focus:not(:focus-visible)::-moz-range-thumb{box-shadow:none!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-slider>input:focus::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}}.vot-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;font-size:14px;line-height:1.5;display:flex;font-weight:400!important}.vot-select-outer{cursor:pointer;justify-content:space-between;align-items:center;width:120px;max-width:120px;display:flex;border:1px solid var(--vot-helper-safari1)!important;border-radius:4px!important;padding:0 5px!important;transition:border .2s!important}.vot-select-outer:hover{border-color:var(--vot-helper-safari2)!important}.vot-select-outer[disabled=true]{opacity:.5;cursor:default}.vot-select-outer[disabled=true]:hover{border-color:var(--vot-helper-safari1)!important}.vot-select-title{text-overflow:ellipsis;white-space:nowrap;font-family:inherit;overflow:hidden}.vot-select-arrow-icon{justify-content:center;align-items:center;width:20px;height:32px;display:flex}.vot-select-arrow-icon svg{fill:inherit;stroke:inherit}.vot-select-content-list{flex-direction:column;display:flex}.vot-select-content-list .vot-select-content-item{cursor:pointer;border-radius:8px!important;padding:5px 10px!important}.vot-select-content-list .vot-select-content-item:not([inert]):hover{background-color:#2a2c31}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]{color:rgb(var(--vot-primary-rgb,33, 150, 243));background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .2)}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]:hover{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .1)!important}.vot-select-content-list .vot-select-content-item[inert]{cursor:default;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)}.vot-header{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;line-height:1.5;font-weight:700!important}.vot-header:not(:first-child){padding-top:8px}.vot-header-level-1{font-size:2em}.vot-header-level-2{font-size:1.5em}.vot-header-level-3{font-size:1.17em}.vot-header-level-4{font-size:1em}.vot-header-level-5{font-size:.83em}.vot-header-level-6{font-size:.67em}.vot-info{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;-webkit-user-select:text;user-select:text;font-size:16px;line-height:1.5;display:flex}.vot-info>:not(:first-child){color:rgba(var(--vot-helper-onsurface-rgb), .5);flex:1;margin-left:8px!important}.vot-details{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;cursor:pointer;transition:background var(--vot-duration-medium) var(--vot-easing-standard);justify-content:space-between;align-items:center;font-size:16px;line-height:1.5;display:flex;border-radius:.5em!important;margin:-.5em!important;padding:.5em!important}.vot-details-arrow-icon{width:20px;height:32px;fill:rgba(var(--vot-helper-onsurface-rgb), .87);justify-content:center;align-items:center;display:flex;transform:scale(1.25)rotate(-90deg)}.vot-details:hover{background:rgba(var(--vot-onsurface-rgb,0, 0, 0), .06)}.vot-dialog.vot-settings-dialog{width:min(360px,100vw - 24px);font-size:13px;line-height:1.35}.vot-dialog.vot-settings-dialog .vot-dialog-title{padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-body-container{gap:var(--vot-space-2);padding:0 var(--vot-space-3)!important}.vot-dialog.vot-settings-dialog .vot-dialog-footer-container{gap:var(--vot-space-1);padding:var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-header-container{min-height:26px}.vot-settings-section{border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);padding:var(--vot-space-2);background:rgba(var(--vot-helper-onsurface-rgb), .03);flex-direction:column;display:flex}.vot-settings-section>*{margin:0!important}.vot-settings-section>*+*{margin-top:var(--vot-space-2)!important}.vot-settings-section-header{border-radius:var(--vot-radius-m);margin:0!important;padding:.3em .4em!important}.vot-settings-section-header .vot-details-arrow-icon{transition:transform var(--vot-duration-medium) var(--vot-easing-standard)}.vot-settings-section-header[data-open=true] .vot-details-arrow-icon{transform:scale(1.25)rotate(0)}.vot-settings-section-content{--vot-settings-control-width:140px;--vot-settings-row-gap:var(--vot-space-2);padding:0 var(--vot-space-1) var(--vot-space-1);flex-direction:column;display:flex}.vot-settings-section-content>*{margin:0!important}.vot-settings-section-content>*+*{margin-top:var(--vot-settings-row-gap)!important}.vot-settings-section-content>.vot-checkbox,.vot-settings-section-content>.vot-hotkey,.vot-settings-section-content>.vot-textfield,.vot-settings-section-content>.vot-select,.vot-settings-section-content>.vot-slider{padding:var(--vot-space-1);box-sizing:border-box;width:100%!important}.vot-settings-section-content>.vot-textfield{gap:var(--vot-space-1);flex-direction:column;padding-top:0!important;display:flex!important}.vot-settings-section-content>.vot-textfield>span{order:0;width:auto!important;max-height:none!important;color:rgba(var(--vot-helper-onsurface-rgb), .72)!important;cursor:default!important;pointer-events:none!important;font-size:11px!important;line-height:1.2!important;display:block!important;position:static!important}.vot-settings-section-content>.vot-textfield>span:before,.vot-settings-section-content>.vot-textfield>span:after{content:none!important;display:none!important}.vot-settings-section-content>.vot-textfield>input,.vot-settings-section-content>.vot-textfield>textarea{transition:border-color var(--vot-duration-fast) var(--vot-easing-standard), background-color var(--vot-duration-fast) var(--vot-easing-standard);order:1;width:100%!important;height:30px!important;padding:0 var(--vot-space-3)!important;border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-s)!important;background:rgba(var(--vot-helper-onsurface-rgb), .04)!important;color:rgba(var(--vot-helper-onsurface-rgb), .9)!important;-webkit-text-fill-color:currentColor!important;box-shadow:none!important}.vot-settings-section-content>.vot-textfield>textarea{resize:vertical;height:auto!important;min-height:60px!important;padding:var(--vot-space-2) var(--vot-space-3)!important}.vot-settings-section-content>.vot-textfield>input::placeholder,.vot-settings-section-content>.vot-textfield>textarea::placeholder{color:rgba(var(--vot-helper-onsurface-rgb), .55)!important}.vot-settings-section-content>.vot-textfield:hover>input,.vot-settings-section-content>.vot-textfield:hover>textarea{border-color:var(--vot-border-color-hover)!important}.vot-settings-section-content>.vot-textfield>input:not(:focus):placeholder-shown,.vot-settings-section-content>.vot-textfield>textarea:not(:focus):placeholder-shown{border-color:var(--vot-border-color)!important}.vot-settings-section-content>.vot-textfield>input:focus,.vot-settings-section-content>.vot-textfield>textarea:focus{border-color:rgba(var(--vot-primary-rgb), .7)!important}.vot-lang-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;display:flex}.vot-lang-select-icon{justify-content:center;align-items:center;width:32px;height:32px;display:flex}.vot-lang-select-icon svg{fill:inherit;stroke:inherit}@keyframes vot-rail-pulse{0%,to{box-shadow:0 0 0 0 rgba(var(--vot-primary-rgb,139, 180, 245), .16), var(--vot-shadow-1)}50%{box-shadow:0 0 0 8px rgba(var(--vot-primary-rgb,139, 180, 245), 0), var(--vot-shadow-2)}}@keyframes vot-voice-wave{0%,to{transform:scaleY(.58)}50%{transform:scaleY(1)}}@keyframes vot-rail-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-rail{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,227, 227, 227);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .92);--vot-rail-primary-rgb:var(--vot-primary-rgb,139, 180, 245);gap:var(--vot-space-2);padding:var(--vot-space-2);background:linear-gradient(180deg, rgba(var(--vot-surface-rgb,32, 33, 36), .96), rgba(var(--vot-surface-rgb,32, 33, 36), .92));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);z-index:2147483647;-webkit-user-select:none;user-select:none;transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);flex-direction:column;display:flex;position:absolute;opacity:1!important;pointer-events:auto!important;touch-action:none!important;border:1px solid var(--vot-border-color)!important;width:fit-content!important;min-width:0!important;max-width:calc(100vw - 24px)!important;height:fit-content!important;min-height:0!important;max-height:none!important;box-shadow:var(--vot-shadow-1)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:22px!important;flex:none!important;align-self:auto!important}.vot-rail.vot-rail--hidden{transform:translateY(4px)scale(.98);opacity:0!important;pointer-events:none!important}.vot-rail *{box-sizing:border-box!important}.vot-rail .vot-rail-button{color:inherit;fill:inherit;-webkit-tap-highlight-color:transparent;transition:background-color var(--vot-duration-fast) var(--vot-easing-standard), color var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-fast) var(--vot-easing-standard);background:0 0;outline:none;justify-content:center;align-items:center;display:flex;position:relative;border:none!important;border-radius:16px!important;flex:none!important;align-self:auto!important;width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important}.vot-rail .vot-rail-button:focus{box-shadow:inset 0 0 0 2px var(--vot-focus-ring-color);outline:none}.vot-rail .vot-rail-button:focus:not(:focus-visible){box-shadow:none}.vot-rail .vot-rail-button:before,.vot-rail .vot-rail-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-rail .vot-rail-button:before{background-color:rgb(var(--vot-helper-theme-rgb));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-rail .vot-rail-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-rail .vot-rail-button:hover:before{opacity:.05}.vot-rail .vot-rail-button:active:after{opacity:.18;background-size:100% 100%;transition:background-size}.vot-rail .vot-rail-button:active{transform:scale(.96)}.vot-rail .vot-rail-translate-group{background:rgba(var(--vot-helper-theme-rgb), .08);border:1px solid rgba(var(--vot-helper-theme-rgb), .08);align-items:stretch;display:flex;overflow:hidden;border-radius:18px!important;flex:none!important;align-self:auto!important}.vot-rail .vot-rail-button-primary{gap:var(--vot-space-2);border-radius:18px!important;width:46px!important;min-width:46px!important;max-width:none!important;height:46px!important;min-height:46px!important}.vot-rail .vot-rail-button-primary-action{background:0 0;border-radius:0!important}.vot-rail .vot-rail-button-chevron{border-left:1px solid rgba(var(--vot-helper-theme-rgb), .12);background:0 0;justify-content:center;align-items:center;display:flex;border-radius:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:46px!important;min-height:46px!important}.vot-rail .vot-translate-button .vot-rail-button-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .72);fill:currentColor}.vot-rail .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon{color:#ff61b6}.vot-rail .vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-rail .vot-voice-wave-bar-1{animation-delay:-.3s}.vot-rail .vot-voice-wave-bar-2{animation-delay:-.15s}.vot-rail .vot-voice-wave-bar-3{animation-delay:-.05s}.vot-rail .vot-voice-wave-bar-4{animation-delay:-.2s}.vot-rail .vot-rail-button-label,.vot-rail .vot-rail-button-chevron{display:none}.vot-rail .vot-rail-button-label{white-space:nowrap;font-size:14px;line-height:1.2}.vot-rail[data-position=default],.vot-rail[data-position=top]{flex-direction:row;align-items:center;gap:4px;padding:3px;border-radius:17px!important;min-height:34px!important}.vot-rail[data-position=default] .vot-rail-button,.vot-rail[data-position=top] .vot-rail-button{border-radius:10px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:28px!important;min-height:28px!important;max-height:28px!important}.vot-rail[data-position=default] .vot-rail-button-primary,.vot-rail[data-position=top] .vot-rail-button-primary{gap:5px;border-radius:0!important;width:auto!important;min-width:0!important;max-width:none!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 8px!important}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-chevron{align-items:center;display:flex}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-label{font-size:12px;line-height:1}.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-chevron{justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0!important}.vot-rail[data-position=default] .vot-rail-translate-group,.vot-rail[data-position=top] .vot-rail-translate-group{border-radius:11px!important}.vot-rail[data-position=default] svg,.vot-rail[data-position=top] svg{width:16px;height:16px}.vot-rail[data-position=left],.vot-rail[data-position=right],.vot-rail[data-position=left] .vot-rail-translate-group,.vot-rail[data-position=right] .vot-rail-translate-group{flex-direction:column}.vot-rail[data-position=left] .vot-rail-button-primary,.vot-rail[data-position=right] .vot-rail-button-primary{width:46px!important;min-width:46px!important;max-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important}.vot-rail[data-position=left] .vot-rail-button-chevron,.vot-rail[data-position=right] .vot-rail-button-chevron{border-left:none;border-top:1px solid rgba(var(--vot-helper-theme-rgb), .12);width:46px!important;min-width:46px!important;max-width:46px!important;height:24px!important;min-height:24px!important}.vot-rail[data-status=success] .vot-translate-button,.vot-rail[data-status=success] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .16)}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--translate{display:none}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--voice{display:flex}.vot-rail[data-loading=true][data-voice-mode=standard] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=standard] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .12)}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-status=success][data-voice-mode=lively] .vot-rail-button-chevron,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-rail-button-chevron{color:#ff61b6;fill:#ff61b6;background:#ff61b629}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button{animation:1.6s ease-in-out infinite vot-rail-pulse}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-rail[data-status=error] .vot-translate-button,.vot-rail[data-status=error] .vot-rail-button-chevron{color:#f28b82;fill:#f28b82;background:#f28b821f}.vot-rail[data-status=disabled] .vot-translate-button,.vot-rail[data-status=disabled] .vot-rail-button-chevron{color:rgba(var(--vot-helper-theme-rgb), .56);fill:rgba(var(--vot-helper-theme-rgb), .56);background:rgba(var(--vot-helper-theme-rgb), .06)}.vot-rail[data-loading=true] #vot-loading-icon{transform-box:fill-box;transform-origin:50%;animation:.95s linear infinite vot-rail-spin;display:block!important}.vot-rail[data-loading=true] #vot-translate-icon{display:none!important}.vot-rail[data-loading=true] .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail svg{width:22px;height:22px;fill:inherit;stroke:inherit}.vot-rail.vot-has-update-notice{width:max-content!important;max-width:calc(100vw - 24px)!important}.vot-rail.vot-has-update-notice>button:last-child{align-self:stretch!important;margin:4px!important}.vot-voice-mode-menu{width:min(240px,100vw - 24px)}.vot-voice-mode-menu .vot-menu-body-container{flex-direction:column;gap:0;display:flex}@keyframes vot-voice-menu-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-voice-mode-menu-item{cursor:pointer;color:rgb(var(--vot-onsurface-rgb,227, 227, 227));grid-template-columns:18px 1fr 18px;align-items:center;gap:7px;padding:8px 0;display:grid;border-radius:0!important}.vot-voice-mode-menu-item:not(:last-child){border-bottom:1px solid var(--vot-border-color)}.vot-voice-mode-menu-item[data-selected=true]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .18);box-shadow:inset 0 0 0 1px rgba(var(--vot-primary-rgb,139, 180, 245), .32)}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .2)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively]{background:#ff61b633;box-shadow:inset 0 0 0 1px #ff61b647}.vot-voice-mode-menu-item[data-disabled=true]{opacity:.6}.vot-voice-mode-menu-item-icon,.vot-voice-mode-menu-item-check{fill:currentColor;justify-content:center;align-items:center;width:18px;height:18px;display:flex}.vot-voice-mode-menu-item-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .64)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-icon{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-mode=lively] .vot-voice-mode-menu-item-icon{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-description{color:rgba(var(--vot-primary-rgb,139, 180, 245), .88)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-check{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-description{color:#ff61b6e0}.vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-voice-wave-bar-1{animation-delay:-.3s}.vot-voice-wave-bar-2{animation-delay:-.15s}.vot-voice-wave-bar-3{animation-delay:-.05s}.vot-voice-wave-bar-4{animation-delay:-.2s}.vot-voice-mode-menu-item-content{flex-direction:column;gap:2px;min-width:0;display:flex}.vot-voice-mode-menu-item-title{font-size:12px;line-height:1.3;font-weight:500!important}.vot-voice-mode-menu-item-description{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .7);font-size:10px;line-height:1.3}.vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245));opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-check{opacity:1}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check svg{display:none}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check:before{content:\"\";border:2px solid;border-right-color:#0000;border-radius:50%;width:12px;height:12px;animation:.9s linear infinite vot-voice-menu-spin}.vot-voice-mode-menu-item[data-selected=true][data-playback-state=playing] .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-tooltip{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-ondialog:rgb(var(--vot-ondialog-rgb,37, 38, 40));--vot-helper-border:rgb(var(--vot-tooltip-border,69, 69, 69));-webkit-user-select:none;user-select:none;background:rgb(var(--vot-surface-rgb,255, 255, 255));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);cursor:default;z-index:2147483647;opacity:0;align-items:center;width:max-content;max-width:calc(100vw - 10px);height:max-content;font-size:14px;line-height:1.5;transition:opacity .5s;display:flex;position:absolute;inset:0;overflow:hidden;box-shadow:0 1px 3px #0000001f;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:4px!important;padding:4px 8px!important}.vot-tooltip[data-trigger=click]{-webkit-user-select:text;user-select:text}.vot-tooltip.vot-tooltip-bordered{border:1px solid var(--vot-helper-border)}.vot-tooltip *{box-sizing:border-box!important;font-family:inherit!important}.vot-menu{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-settings-control-width:clamp(90px, 45%, 140px);pointer-events:auto;-webkit-user-select:none;user-select:none;background-color:var(--vot-helper-surface);color:var(--vot-helper-onsurface);cursor:default;z-index:2147483646;visibility:visible;opacity:1;transform-origin:top;width:fit-content;min-width:220px;max-width:min(90vw,360px);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;position:absolute;top:calc(5rem + 48px);left:50%;overflow:hidden;transform:translate(-50%)scale(1);border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-m)!important;box-shadow:var(--vot-shadow-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important}.vot-menu.vot-menu--fixed-anchor{transform-origin:0 0;transform:none}.vot-menu *{box-sizing:border-box!important}.vot-menu[hidden]{pointer-events:none;visibility:hidden;opacity:0;transform:translate(-50%,-4px)scale(.98);display:block!important}.vot-menu.vot-menu--fixed-anchor[hidden]{transform:translateY(-4px)scale(.98)}.vot-menu-content-wrapper{min-width:220px;min-height:70px;max-height:calc(var(--vot-container-height,75vh) - (5rem + 32px + 16px) * 2);flex-direction:column;display:flex;overflow:auto}.vot-menu-header-container{flex-shrink:0;align-items:center;min-height:31px;display:flex;padding-inline-end:var(--vot-space-2)!important}.vot-menu-header-container:empty{padding:0 0 16px!important}.vot-menu-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-menu-title-container{font-size:inherit;text-align:start;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-menu-title{flex:1;font-size:13px;line-height:1;padding:var(--vot-space-2)!important;font-weight:500!important}.vot-menu-body-container{box-sizing:border-box;gap:var(--vot-space-1);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-2)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-menu-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-menu-footer-container{flex-shrink:0;justify-content:flex-end;display:flex;padding:var(--vot-space-2)!important}.vot-menu-footer-container:empty{padding:var(--vot-space-4) 0 0 0!important}.vot-menu .vot-select--labeled>.vot-select-outer{margin-left:auto}.vot-menu[data-position=left]{transform-origin:0;top:12.5vh;left:240px}.vot-menu[data-position=right]{transform-origin:100%;top:12.5vh;left:auto;right:-80px}.vot-dialog{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-dialog-viewport-margin:16px;--vot-dialog-max-height:75vh;max-width:initial;max-height:initial;width:min(var(--vot-dialog-width,360px), 100% - 24px);border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);background-color:var(--vot-helper-surface);height:fit-content;color:var(--vot-helper-onsurface);box-shadow:var(--vot-shadow-2);-webkit-user-select:none;user-select:none;visibility:visible;opacity:1;transform-origin:50%;transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;display:block;position:fixed;inset-block:0;inset-inline:0;overflow:auto hidden;transform:scale(1);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;margin:auto!important;padding:0!important}[hidden]>.vot-dialog{pointer-events:none;opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);transform:translateY(-4px)scale(.98)}.vot-dialog[data-vertical-align=top]{inset-block-start:var(--vot-dialog-viewport-margin);inset-block-end:auto;margin:0 auto!important}.vot-dialog-container{visibility:visible;z-index:2147483647;position:absolute}.vot-dialog-container[hidden]{pointer-events:none;visibility:hidden;display:block!important}.vot-dialog-container *{box-sizing:border-box!important}.vot-dialog-backdrop{opacity:1;background-color:#0009;transition:opacity .3s;position:fixed;inset:0}[hidden]>.vot-dialog-backdrop{pointer-events:none;opacity:0}.vot-dialog-content-wrapper{max-height:var(--vot-dialog-max-height,75vh);flex-direction:column;display:flex;overflow:auto}.vot-dialog-header-container{flex-shrink:0;align-items:flex-start;min-height:31px;display:flex}.vot-dialog-header-container:empty{padding:0 0 20px}.vot-dialog-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-dialog-title-container{font-size:inherit;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-dialog-title{flex:1;font-size:115.385%;line-height:1;padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important;font-weight:700!important}.vot-dialog-body-container{box-sizing:border-box;gap:var(--vot-space-2);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-3)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-dialog-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-dialog-footer-container{justify-content:flex-end;gap:var(--vot-space-2);flex-wrap:wrap;flex-shrink:0;display:flex;padding:var(--vot-space-3)!important}.vot-dialog-footer-container:empty{padding:var(--vot-space-5) 0 0 0!important}@media (width<=480px){.vot-dialog-footer-container{flex-direction:column;align-items:stretch}.vot-dialog-footer-container>:is(.vot-button,.vot-outlined-button,.vot-text-button){white-space:normal;text-overflow:clip;text-align:center;justify-content:center;align-items:center;width:100%;height:auto;min-height:36px;padding:8px 16px;line-height:1.2;display:flex;overflow:visible}}.vot-inline-loader{aspect-ratio:5;--vot-loader-bg:no-repeat radial-gradient(farthest-side, rgba(var(--vot-onsurface-rgb,0, 0, 0), .38) 94%, transparent);background:var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg);background-size:20% 100%;height:8px;animation:.75s infinite alternate dotsSlide,1.5s infinite alternate dotsFlip}.vot-loader-progress{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));fill:none;stroke:rgb(var(--vot-helper-theme));stroke-width:2px;stroke-linecap:round;transform-origin:50%;transform:rotate(-90deg)}@keyframes dotsSlide{0%,10%{background-position:0 0,0 0,0 0,0 0}33%{background-position:0 0,33.3333% 0,33.3333% 0,33.3333% 0}66%{background-position:0 0,33.3333% 0,66.6667% 0,66.6667% 0}90%,to{background-position:0 0,33.3333% 0,66.6667% 0,100% 0}}@keyframes dotsFlip{0%,49.99%{transform:scale(1)}50%,to{transform:scale(-1)}}.vot-label{font-family:inherit;font-size:16px;line-height:1.5;display:block}.vot-label-text{display:inline}.vot-label-icon{vertical-align:text-bottom;cursor:help;justify-content:center;align-items:center;width:20px;height:20px;margin-left:4px;display:inline-flex}.vot-label-icon>svg{width:20px;height:20px;display:block}.vot-account{justify-content:space-between;align-items:center;gap:1rem;display:flex}.vot-account-container,.vot-account-wrapper,.vot-account-buttons{align-items:center;gap:1rem;display:flex}.vot-account-avatar{min-width:36px;max-width:36px;min-height:36px;max-height:36px;overflow:hidden}.vot-account-avatar-img{object-fit:cover;border-radius:50%;width:36px;height:36px}@property --vot-subtitles-opacity{syntax:\"<number>\";inherits:true;initial-value:.8}@property --vot-subtitles-scale-compensation{syntax:\"<number>\";inherits:true;initial-value:1}.vot-subtitles{--vot-subtitles-background:rgba(var(--vot-surface-rgb,46, 47, 52), var(--vot-subtitles-opacity,.8));--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);background:var(--vot-subtitles-background,#2e2f34cc);width:max-content;inline-size:max-content;color:var(--vot-subtitles-color,#e3e3e3);pointer-events:all;touch-action:none;font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2.2vw), 50px)) * var(--vot-subtitles-scale-compensation,1));-webkit-text-stroke:var(--vot-subtitles-text-stroke-width,clamp(1px, .08em, 2px)) var(--vot-subtitles-text-stroke-color,#000000eb);paint-order:stroke fill;text-shadow:var(--vot-subtitles-text-shadow,0 1px 2px #00000073, 0 2px 8px #00000040);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-synthesis:none;position:relative;--vot-subtitles-font-family:var(--vot-subtitles-font-family-custom,var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif))!important;font-family:var(--vot-subtitles-font-family)!important;font-style:normal!important;font-weight:var(--vot-subtitles-font-weight,500)!important;text-transform:none!important;letter-spacing:normal!important;border-radius:.5em!important;padding:.5em .75em!important;line-height:1.25!important}.vot-subtitles,.vot-subtitles *{-webkit-text-stroke:inherit;paint-order:inherit;font-family:var(--vot-subtitles-font-family)!important}.vot-subtitles{box-sizing:border-box;-webkit-user-select:none;user-select:none;contain:layout paint;isolation:isolate;text-align:center;margin:0 auto;display:block}.vot-subtitles.vot-subtitles--clamped{overflow:hidden}@supports (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{line-clamp:2}}@supports not (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box}}.vot-subtitles{text-wrap:balance;white-space:normal;overflow-wrap:anywhere}.vot-subtitles-widget{--vot-subtitles-anchor-width:100vw;--vot-subtitles-anchor-height:100vh;--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));--vot-subtitles-smart-target-width:42ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.68;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333);--vot-subtitles-smart-max-width:clamp(calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-min-width-ratio)), var(--vot-subtitles-smart-target-width), calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-max-width-ratio)));box-sizing:border-box;z-index:2147483647;--vot-subtitles-fallback-bottom-inset:calc(env(safe-area-inset-bottom,0px) + clamp(56px, 10vh, 220px) + 10px);left:50%;top:calc(100% - var(--vot-subtitles-fallback-bottom-inset));width:max-content;inline-size:max-content;max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);pointer-events:none;will-change:left, top, transform;max-height:100%;display:block;position:absolute;transform:translate(-50%,-100%)}.vot-subtitles-info{flex-direction:column;gap:2px;max-width:100%;display:flex;padding:6px!important}.vot-subtitles-info-service,.vot-subtitles-info-header,.vot-subtitles-info-context{overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}.vot-subtitles-info-service{color:var(--vot-subtitles-context-color,#86919b);margin-bottom:8px!important;font-size:10px!important;line-height:1!important}.vot-subtitles-info-header{color:var(--vot-subtitles-header-color,#fff);margin-bottom:6px!important;font-size:20px!important;font-weight:500!important;line-height:1!important}.vot-subtitles-info-context{color:var(--vot-subtitles-context-color,#86919b);font-size:12px!important;line-height:1.2!important}.vot-subtitles span[data-vot-token=\"1\"]{cursor:pointer;white-space:normal;overflow-wrap:inherit;word-break:normal;position:relative;font-size:inherit!important;font-family:inherit!important;font-style:inherit!important;font-weight:inherit!important;line-height:inherit!important;text-transform:inherit!important;text-decoration:none!important}.vot-subtitles span[data-vot-token=\"1\"].passed{color:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-token=\"1\"]:before{content:\"\";z-index:-1;position:absolute;inset:2px -2px;border-radius:4px!important}.vot-subtitles span[data-vot-token=\"1\"]:hover:before{background:var(--vot-subtitles-hover-color,#ffffff8c)}.vot-subtitles span[data-vot-token=\"1\"].selected:before{background:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-style-italic=\"1\"]{font-style:italic!important}.vot-subtitles span[data-vot-style-bold=\"1\"]{font-weight:700!important}.vot-subtitles span[data-vot-style-underline=\"1\"]{text-decoration:underline!important}.vot-subtitles-layer{pointer-events:none;z-index:2147483647;contain:layout paint;width:100vw!important;height:100vh!important;position:fixed!important;inset:0!important}.vot-subtitles-guides{pointer-events:none;z-index:2147483646;position:absolute;inset:0}.vot-subtitles-guide{background:rgba(var(--vot-primary-rgb,33, 150, 243), .7);box-shadow:0 0 0 1px rgba(var(--vot-primary-rgb,33, 150, 243), .12);opacity:0;transition:opacity .12s linear;position:absolute}.vot-subtitles-guide[data-visible=true]{opacity:1}.vot-subtitles-guide--vertical{width:2px;transform:translate(-50%)}.vot-subtitles-guide--horizontal{height:2px;transform:translateY(-50%)}@media (aspect-ratio<=1){.vot-subtitles-widget{--vot-subtitles-smart-target-width:28ch;--vot-subtitles-smart-min-width-ratio:.8;--vot-subtitles-smart-max-width-ratio:.92;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0296)}}@media (aspect-ratio>=1) and (aspect-ratio<=7/5){.vot-subtitles-widget{--vot-subtitles-smart-target-width:32ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.9;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333)}}@media (width<=900px) and (pointer:coarse){.vot-subtitles-widget{--vot-subtitles-fallback-bottom-inset:env(safe-area-inset-bottom,0px)}}:is(:fullscreen .vot-subtitles-widget,:fullscreen .vot-subtitles-widget){--vot-subtitles-smart-max-width-ratio:.8}:is(:fullscreen .vot-subtitles,:fullscreen .vot-subtitles){font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2vw), 50px)) * var(--vot-subtitles-fullscreen-scale,1) * .95 * var(--vot-subtitles-scale-compensation,1))}#vot-subtitles-info.vot-subtitles-info *{-webkit-user-select:text!important;user-select:text!important}:root{--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif;--vot-primary-rgb:139, 180, 245;--vot-onprimary-rgb:32, 33, 36;--vot-surface-rgb:32, 33, 36;--vot-onsurface-rgb:227, 227, 227;--vot-subtitles-color:rgb(var(--vot-onsurface-rgb,227, 227, 227));--vot-subtitles-passed-color:rgb(var(--vot-primary-rgb,33, 150, 243));--vot-space-1:4px;--vot-space-2:8px;--vot-space-3:12px;--vot-space-4:16px;--vot-space-5:20px;--vot-space-6:24px;--vot-radius-xs:6px;--vot-radius-s:10px;--vot-radius-m:14px;--vot-radius-l:18px;--vot-border-color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .14);--vot-border-color-hover:rgba(var(--vot-onsurface-rgb,227, 227, 227), .22);--vot-shadow-1:0 1px 2px #0000002e, 0 8px 24px #00000024;--vot-shadow-2:0 2px 4px #00000038, 0 12px 32px #00000038;--vot-duration-fast:.12s;--vot-duration-medium:.2s;--vot-duration-slow:.32s;--vot-easing-standard:cubic-bezier(.4, 0, .2, 1);--vot-focus-ring-color:rgba(var(--vot-primary-rgb,139, 180, 245), .9);--vot-focus-ring:0 0 0 2px var(--vot-focus-ring-color);--vot-focus-ring-offset:0 0 0 4px rgba(var(--vot-surface-rgb,32, 33, 36), .9)}vot-block,vot-block *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}vot-block[hidden]:not(.vot-menu):not(.vot-dialog-container),vot-block [hidden]:not(.vot-menu):not(.vot-dialog-container){display:none!important}vot-block{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizelegibility;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%;display:block;--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;visibility:visible!important;font-weight:400!important}vot-block *{font-weight:inherit!important}.vot-portal-local,.vot-subtitles-widget{isolation:isolate}vot-block:focus,vot-block :focus{box-shadow:none!important;outline:none!important}html.vot-keyboard-nav vot-block:focus-visible,html.vot-keyboard-nav vot-block :focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav vot-block:focus,html.vot-keyboard-nav vot-block :focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}@media (prefers-reduced-motion:reduce){.vot-portal-local *,.vot-portal *,.vot-subtitles-widget *{scroll-behavior:auto!important;transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important}}.vot-portal{display:inline}.vot-portal-local{z-index:2147483647;position:fixed;top:0;left:0}";
-	_css(".vot-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-ontheme));background-color:rgb(var(--vot-helper-theme));box-shadow:var(--vot-shadow-1);transition:box-shadow var(--vot-duration-medium) var(--vot-easing-standard);outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;font-weight:500!important}.vot-button:before,.vot-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-button:before{background-color:rgb(var(--vot-helper-ontheme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-button:hover:before{opacity:.08}.vot-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-button:hover,.vot-button:active{box-shadow:var(--vot-shadow-2)}.vot-button[disabled=true]{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .12);color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);box-shadow:none;cursor:initial}.vot-button[disabled=true]:before,.vot-button[disabled=true]:after{opacity:0}.vot-outlined-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:34px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:500!important}.vot-outlined-button:before,.vot-outlined-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-outlined-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-outlined-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-outlined-button:hover:before{opacity:.04}.vot-outlined-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-outlined-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-outlined-button[disabled=true]:before,.vot-outlined-button[disabled=true]:after{opacity:0}.vot-text-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;margin:0!important;font-weight:500!important}.vot-text-button:before,.vot-text-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-text-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-text-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-text-button:hover:before{opacity:.04}.vot-text-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-text-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-text-button[disabled=true]:before,.vot-text-button[disabled=true]:after{opacity:0}.vot-icon-button{--vot-helper-onsurface:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;width:36px;min-width:36px;height:36px;fill:var(--vot-helper-onsurface);color:var(--vot-helper-onsurface);background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;border-radius:50%!important;margin:0!important;padding:0!important;font-weight:500!important}.vot-icon-button:before,.vot-icon-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-icon-button:before{background-color:var(--vot-helper-onsurface);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-icon-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-icon-button:hover:before{opacity:.04}.vot-icon-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-icon-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);fill:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-icon-button[disabled=true]:before,.vot-icon-button[disabled=true]:after{opacity:0}.vot-icon-button svg{fill:inherit;stroke:inherit;width:24px;height:36px}.vot-hotkey{justify-content:flex-start;align-items:center;gap:var(--vot-space-3,12px);flex-wrap:wrap;display:flex}.vot-hotkey-label{word-break:break-word;max-width:80%}.vot-hotkey-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;background-color:#0000;outline:none;width:fit-content;min-width:32px;height:fit-content;font-size:15px;line-height:1.5;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:400!important}.vot-hotkey-button:before,.vot-hotkey-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-hotkey-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-hotkey-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-hotkey-button:hover:before{opacity:.04}.vot-hotkey-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-hotkey-button[data-status=active]{color:rgb(var(--vot-helper-theme))}.vot-hotkey-button[data-status=active]:before{opacity:.04}.vot-hotkey-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-hotkey-button[disabled=true]:before,.vot-hotkey-button[disabled=true]:after{opacity:0}.vot-textfield{display:inline-block;--vot-helper-theme:rgb(var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243)))!important;--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;--vot-helper-safari3:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-align:start!important;padding-top:6px!important;font-size:13px!important;line-height:1.4!important;position:relative!important}.vot-textfield>:is(input,textarea){box-sizing:border-box!important;border-style:solid!important;border-width:1px!important;border-color:transparent var(--vot-helper-safari2) var(--vot-helper-safari2)!important;width:100%!important;height:inherit!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;-webkit-text-fill-color:currentColor!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;caret-color:var(--vot-helper-theme)!important;background-color:#0000!important;border-radius:4px!important;margin:0!important;padding:10px!important;transition:border .2s,box-shadow .2s!important;box-shadow:inset 1px 0 #0000,inset -1px 0 #0000,inset 0 -1px #0000!important}.vot-textfield>:is(input,textarea):not(:focus):not(:is(.vot-show-placeholder,.vot-show-placeholer))::placeholder{color:#0000!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown{border-top-color:var(--vot-helper-safari2)!important}.vot-textfield>:is(input,textarea)+span{font-family:inherit;width:100%!important;max-height:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;cursor:text!important;pointer-events:none!important;font-size:75%!important;line-height:15px!important;transition:color .2s,font-size .2s,line-height .2s!important;display:flex!important;position:absolute!important;top:0!important;left:0!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown+span{font-size:inherit!important;line-height:48px!important}.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{content:\"\"!important;box-sizing:border-box!important;border-top:solid 1px var(--vot-helper-safari2)!important;pointer-events:none!important;min-width:10px!important;height:8px!important;margin-top:6px!important;transition:border .2s,box-shadow .2s!important;display:block!important;box-shadow:inset 0 1px #0000!important}.vot-textfield>input+span:before,.vot-textfield>textarea+span:before{border-left:1px solid #0000!important;border-radius:4px 0!important;margin-right:4px!important}.vot-textfield>input+span:after,.vot-textfield>textarea+span:after{border-right:1px solid #0000!important;border-radius:0 4px!important;flex-grow:1!important;margin-left:4px!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:before,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:before{margin-right:0!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:after,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:after{margin-left:0!important}.vot-textfield>input:not(:focus):placeholder-shown+span:before,.vot-textfield>input:not(:focus):placeholder-shown+span:after,.vot-textfield>textarea:not(:focus):placeholder-shown+span:before,.vot-textfield>textarea:not(:focus):placeholder-shown+span:after{border-top-color:#0000!important}.vot-textfield:hover>input:not(:disabled),.vot-textfield:hover>textarea:not(:disabled){border-color:transparent var(--vot-helper-safari3) var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled)+span:before,.vot-textfield:hover>input:not(:disabled)+span:after,.vot-textfield:hover>textarea:not(:disabled)+span:before,.vot-textfield:hover>textarea:not(:disabled)+span:after{border-top-color:var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled):not(:focus):placeholder-shown,.vot-textfield:hover>textarea:not(:disabled):not(:focus):placeholder-shown{border-color:var(--vot-helper-safari3)!important}.vot-textfield>input:focus,.vot-textfield>textarea:focus{border-color:transparent var(--vot-helper-theme) var(--vot-helper-theme)!important;box-shadow:inset 1px 0 var(--vot-helper-theme), inset -1px 0 var(--vot-helper-theme), inset 0 -1px var(--vot-helper-theme)!important;outline:none!important}.vot-textfield>input:focus+span,.vot-textfield>textarea:focus+span{color:var(--vot-helper-theme)!important}.vot-textfield>input:focus+span:before,.vot-textfield>input:focus+span:after,.vot-textfield>textarea:focus+span:before,.vot-textfield>textarea:focus+span:after{border-top-color:var(--vot-helper-theme)!important;box-shadow:inset 0 1px var(--vot-helper-theme)!important}.vot-textfield>input:disabled,.vot-textfield>input:disabled+span,.vot-textfield>textarea:disabled,.vot-textfield>textarea:disabled+span{border-color:transparent var(--vot-helper-safari1) var(--vot-helper-safari1)!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;pointer-events:none!important}.vot-textfield>input:disabled+span:before,.vot-textfield>input:disabled+span:after,.vot-textfield>textarea:disabled+span:before,.vot-textfield>textarea:disabled+span:after,.vot-textfield>input:disabled:placeholder-shown,.vot-textfield>input:disabled:placeholder-shown+span,.vot-textfield>textarea:disabled:placeholder-shown,.vot-textfield>textarea:disabled:placeholder-shown+span{border-top-color:var(--vot-helper-safari1)!important}.vot-textfield>input:disabled:placeholder-shown+span:before,.vot-textfield>input:disabled:placeholder-shown+span:after,.vot-textfield>textarea:disabled:placeholder-shown+span:before,.vot-textfield>textarea:disabled:placeholder-shown+span:after{border-top-color:#0000!important}@media not all and (resolution>=.001dpcm){@supports ((-webkit-appearance:none)){.vot-textfield>input,.vot-textfield>input+span,.vot-textfield>textarea,.vot-textfield>textarea+span,.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{transition-duration:.1s!important}}}.vot-checkbox{--vot-checkbox-label-offset:30px;--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));z-index:0;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);text-align:start;font-size:16px;line-height:1.5;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-transform:none!important}.vot-checkbox-sub{padding-left:var(--vot-checkbox-label-offset)!important}.vot-checkbox>input{appearance:none;z-index:10000;box-sizing:border-box;opacity:1;cursor:pointer;background:0 0;outline:none;width:18px;height:18px;transition:border-color .2s,background-color .2s;display:block;position:absolute;border:2px solid!important;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;border-radius:2px!important;margin:3px 1px!important;padding:0!important}.vot-checkbox>input+span{box-sizing:border-box;width:inherit;cursor:pointer;font-family:inherit;display:inline-block;position:relative;padding-left:var(--vot-checkbox-label-offset)!important;font-weight:400!important}.vot-checkbox>input+span:before{content:\"\";background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0));opacity:0;pointer-events:none;width:40px;height:40px;transition:opacity .3s,transform .2s;display:block;position:absolute;top:-8px;left:-10px;transform:scale(1);border-radius:50%!important}.vot-checkbox>input+span:after{content:\"\";z-index:10000;pointer-events:none;width:10px;height:5px;transition:border-color .2s;display:block;position:absolute;top:3px;left:1px;transform:translate(3px,4px)rotate(-45deg);box-sizing:content-box!important;border:0 solid #0000!important;border-width:0 0 2px 2px!important}.vot-checkbox>input:checked,.vot-checkbox>input:indeterminate{background-color:rgb(var(--vot-helper-theme));border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox>input:checked+span:before,.vot-checkbox>input:indeterminate+span:before{background-color:rgb(var(--vot-helper-theme))}.vot-checkbox>input:checked+span:after,.vot-checkbox>input:indeterminate+span:after{border-color:rgb(var(--vot-helper-ontheme,255, 255, 255))!important}.vot-checkbox>input:hover{box-shadow:none!important}.vot-checkbox>input:indeterminate+span:after{transform:translate(4px,3px);border-left-width:0!important}.vot-checkbox:hover>input+span:before{opacity:.04}.vot-checkbox:active>input,.vot-checkbox:active:hover>input:not(:disabled){border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox:active>input:checked{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);border-color:#0000!important}.vot-checkbox:active>input+span:before{opacity:1;transition:transform,opacity;transform:scale(0)}.vot-checkbox>input:disabled{cursor:initial;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-checkbox>input:disabled:checked,.vot-checkbox>input:disabled:indeterminate{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);border-color:#0000!important}.vot-checkbox>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial}.vot-checkbox>input:disabled+span:before{opacity:0;transform:scale(0)}html.vot-keyboard-nav .vot-checkbox>input:focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-checkbox>input:focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}.vot-slider{flex-direction:column;gap:6px;display:flex;width:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", BlinkMacSystemFont, system-ui, -apple-system)!important;text-align:start!important;font-size:16px!important;line-height:1.5!important}.vot-slider>span{order:1;margin:0!important;display:block!important}.vot-slider .vot-slider-label{flex-wrap:wrap;align-items:baseline;gap:6px;width:100%;display:inline-flex}.vot-slider-label-value{font-variant-numeric:tabular-nums;margin-left:0!important;font-weight:500!important}.vot-slider .vot-slider-label-text{min-width:0}.vot-slider>input{order:2;appearance:none!important;cursor:pointer!important;background-color:#0000!important;border:none!important;width:100%!important;height:32px!important;margin:0!important;padding:0!important;display:block!important;position:relative!important;top:0!important}.vot-slider>input:hover{box-shadow:none!important}.vot-slider>input:before{content:\"\"!important;width:calc(100% * var(--vot-progress,0))!important;background:rgb(var(--vot-primary-rgb,33, 150, 243))!important;height:2px!important;display:block!important;position:absolute!important;top:calc(50% - 1px)!important}.vot-slider>input:disabled{cursor:default!important;opacity:.38!important}.vot-slider>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-runnable-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-moz-range-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-progress{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important}.vot-slider>input:focus{outline:none!important}.vot-slider>input::-webkit-slider-runnable-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-moz-range-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-webkit-slider-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-moz-range-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-webkit-slider-thumb{-webkit-appearance:none!important;margin:0!important}.vot-slider>input::-moz-range-progress{background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;border-radius:1px!important;height:2px!important}.vot-slider>input:focus:not(:focus-visible)::-webkit-slider-thumb{box-shadow:none!important}.vot-slider>input:focus:not(:focus-visible)::-moz-range-thumb{box-shadow:none!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-slider>input:focus::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}}.vot-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;font-size:14px;line-height:1.5;display:flex;font-weight:400!important}.vot-select-outer{cursor:pointer;justify-content:space-between;align-items:center;width:120px;max-width:120px;display:flex;border:1px solid var(--vot-helper-safari1)!important;border-radius:4px!important;padding:0 5px!important;transition:border .2s!important}.vot-select-outer:hover{border-color:var(--vot-helper-safari2)!important}.vot-select-outer[disabled=true]{opacity:.5;cursor:default}.vot-select-outer[disabled=true]:hover{border-color:var(--vot-helper-safari1)!important}.vot-select-title{text-overflow:ellipsis;white-space:nowrap;font-family:inherit;overflow:hidden}.vot-select-arrow-icon{justify-content:center;align-items:center;width:20px;height:32px;display:flex}.vot-select-arrow-icon svg{fill:inherit;stroke:inherit}.vot-select-content-list{flex-direction:column;display:flex}.vot-select-content-list .vot-select-content-item{cursor:pointer;border-radius:8px!important;padding:5px 10px!important}.vot-select-content-list .vot-select-content-item:not([inert]):hover{background-color:#2a2c31}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]{color:rgb(var(--vot-primary-rgb,33, 150, 243));background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .2)}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]:hover{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .1)!important}.vot-select-content-list .vot-select-content-item[inert]{cursor:default;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)}.vot-header{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;line-height:1.5;font-weight:700!important}.vot-header:not(:first-child){padding-top:8px}.vot-header-level-1{font-size:2em}.vot-header-level-2{font-size:1.5em}.vot-header-level-3{font-size:1.17em}.vot-header-level-4{font-size:1em}.vot-header-level-5{font-size:.83em}.vot-header-level-6{font-size:.67em}.vot-info{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;-webkit-user-select:text;user-select:text;font-size:16px;line-height:1.5;display:flex}.vot-info>:not(:first-child){color:rgba(var(--vot-helper-onsurface-rgb), .5);flex:1;margin-left:8px!important}.vot-details{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;cursor:pointer;transition:background var(--vot-duration-medium) var(--vot-easing-standard);justify-content:space-between;align-items:center;font-size:16px;line-height:1.5;display:flex;border-radius:.5em!important;margin:-.5em!important;padding:.5em!important}.vot-details-arrow-icon{width:20px;height:32px;fill:rgba(var(--vot-helper-onsurface-rgb), .87);justify-content:center;align-items:center;display:flex;transform:scale(1.25)rotate(-90deg)}.vot-details:hover{background:rgba(var(--vot-onsurface-rgb,0, 0, 0), .06)}.vot-dialog.vot-settings-dialog{width:min(360px,100vw - 24px);font-size:13px;line-height:1.35}.vot-dialog.vot-settings-dialog .vot-dialog-title{padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-body-container{gap:var(--vot-space-2);padding:0 var(--vot-space-3)!important}.vot-dialog.vot-settings-dialog .vot-dialog-footer-container{gap:var(--vot-space-1);padding:var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-header-container{min-height:26px}.vot-settings-section{border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);padding:var(--vot-space-2);background:rgba(var(--vot-helper-onsurface-rgb), .03);flex-direction:column;display:flex}.vot-settings-section>*{margin:0!important}.vot-settings-section>*+*{margin-top:var(--vot-space-2)!important}.vot-settings-section-header{border-radius:var(--vot-radius-m);margin:0!important;padding:.3em .4em!important}.vot-settings-section-header .vot-details-arrow-icon{transition:transform var(--vot-duration-medium) var(--vot-easing-standard)}.vot-settings-section-header[data-open=true] .vot-details-arrow-icon{transform:scale(1.25)rotate(0)}.vot-settings-section-content{--vot-settings-control-width:140px;--vot-settings-row-gap:var(--vot-space-2);padding:0 var(--vot-space-1) var(--vot-space-1);flex-direction:column;display:flex}.vot-settings-section-content>*{margin:0!important}.vot-settings-section-content>*+*{margin-top:var(--vot-settings-row-gap)!important}.vot-settings-section-content>.vot-checkbox,.vot-settings-section-content>.vot-hotkey,.vot-settings-section-content>.vot-textfield,.vot-settings-section-content>.vot-select,.vot-settings-section-content>.vot-slider{padding:var(--vot-space-1);box-sizing:border-box;width:100%!important}.vot-settings-section-content>.vot-textfield{gap:var(--vot-space-1);flex-direction:column;padding-top:0!important;display:flex!important}.vot-settings-section-content>.vot-textfield>span{order:0;width:auto!important;max-height:none!important;color:rgba(var(--vot-helper-onsurface-rgb), .72)!important;cursor:default!important;pointer-events:none!important;font-size:11px!important;line-height:1.2!important;display:block!important;position:static!important}.vot-settings-section-content>.vot-textfield>span:before,.vot-settings-section-content>.vot-textfield>span:after{content:none!important;display:none!important}.vot-settings-section-content>.vot-textfield>input,.vot-settings-section-content>.vot-textfield>textarea{transition:border-color var(--vot-duration-fast) var(--vot-easing-standard), background-color var(--vot-duration-fast) var(--vot-easing-standard);order:1;width:100%!important;height:30px!important;padding:0 var(--vot-space-3)!important;border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-s)!important;background:rgba(var(--vot-helper-onsurface-rgb), .04)!important;color:rgba(var(--vot-helper-onsurface-rgb), .9)!important;-webkit-text-fill-color:currentColor!important;box-shadow:none!important}.vot-settings-section-content>.vot-textfield>textarea{resize:vertical;height:auto!important;min-height:60px!important;padding:var(--vot-space-2) var(--vot-space-3)!important}.vot-settings-section-content>.vot-textfield>input::placeholder,.vot-settings-section-content>.vot-textfield>textarea::placeholder{color:rgba(var(--vot-helper-onsurface-rgb), .55)!important}.vot-settings-section-content>.vot-textfield:hover>input,.vot-settings-section-content>.vot-textfield:hover>textarea{border-color:var(--vot-border-color-hover)!important}.vot-settings-section-content>.vot-textfield>input:not(:focus):placeholder-shown,.vot-settings-section-content>.vot-textfield>textarea:not(:focus):placeholder-shown{border-color:var(--vot-border-color)!important}.vot-settings-section-content>.vot-textfield>input:focus,.vot-settings-section-content>.vot-textfield>textarea:focus{border-color:rgba(var(--vot-primary-rgb), .7)!important}.vot-lang-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;display:flex}.vot-lang-select-icon{justify-content:center;align-items:center;width:32px;height:32px;display:flex}.vot-lang-select-icon svg{fill:inherit;stroke:inherit}@keyframes vot-rail-pulse{0%,to{box-shadow:0 0 0 0 rgba(var(--vot-primary-rgb,139, 180, 245), .16), var(--vot-shadow-1)}50%{box-shadow:0 0 0 8px rgba(var(--vot-primary-rgb,139, 180, 245), 0), var(--vot-shadow-2)}}@keyframes vot-voice-wave{0%,to{transform:scaleY(.58)}50%{transform:scaleY(1)}}@keyframes vot-rail-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-rail{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,227, 227, 227);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .92);--vot-rail-primary-rgb:var(--vot-primary-rgb,139, 180, 245);gap:var(--vot-space-2);padding:var(--vot-space-2);background:linear-gradient(180deg, rgba(var(--vot-surface-rgb,32, 33, 36), .96), rgba(var(--vot-surface-rgb,32, 33, 36), .92));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);z-index:2147483647;-webkit-user-select:none;user-select:none;transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);flex-direction:column;display:flex;position:absolute;opacity:1!important;pointer-events:auto!important;touch-action:none!important;border:1px solid var(--vot-border-color)!important;width:fit-content!important;min-width:0!important;max-width:calc(100vw - 24px)!important;height:fit-content!important;min-height:0!important;max-height:none!important;box-shadow:var(--vot-shadow-1)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:22px!important;flex:none!important;align-self:auto!important}.vot-rail.vot-rail--hidden{transform:translateY(4px)scale(.98);opacity:0!important;pointer-events:none!important}.vot-rail *{box-sizing:border-box!important}.vot-rail .vot-rail-button{color:inherit;fill:inherit;-webkit-tap-highlight-color:transparent;transition:background-color var(--vot-duration-fast) var(--vot-easing-standard), color var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-fast) var(--vot-easing-standard);background:0 0;outline:none;justify-content:center;align-items:center;display:flex;position:relative;border:none!important;border-radius:16px!important;flex:none!important;align-self:auto!important;width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important}.vot-rail .vot-rail-button:focus{box-shadow:inset 0 0 0 2px var(--vot-focus-ring-color);outline:none}.vot-rail .vot-rail-button:focus:not(:focus-visible){box-shadow:none}.vot-rail .vot-rail-button:before,.vot-rail .vot-rail-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-rail .vot-rail-button:before{background-color:rgb(var(--vot-helper-theme-rgb));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-rail .vot-rail-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-rail .vot-rail-button:hover:before{opacity:.05}.vot-rail .vot-rail-button:active:after{opacity:.18;background-size:100% 100%;transition:background-size}.vot-rail .vot-rail-button:active{transform:scale(.96)}.vot-rail .vot-rail-translate-group{background:rgba(var(--vot-helper-theme-rgb), .08);border:1px solid rgba(var(--vot-helper-theme-rgb), .08);align-items:stretch;display:flex;overflow:hidden;border-radius:18px!important;flex:none!important;align-self:auto!important}.vot-rail .vot-rail-button-primary{gap:var(--vot-space-2);border-radius:18px!important;width:46px!important;min-width:46px!important;max-width:none!important;height:46px!important;min-height:46px!important}.vot-rail .vot-rail-button-primary-action{background:0 0;border-radius:0!important}.vot-rail .vot-rail-button-chevron{border-left:1px solid rgba(var(--vot-helper-theme-rgb), .12);background:0 0;justify-content:center;align-items:center;display:flex;border-radius:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:46px!important;min-height:46px!important}.vot-rail .vot-translate-button .vot-rail-button-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .72);fill:currentColor}.vot-rail .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon{color:#ff61b6}.vot-rail .vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-rail .vot-voice-wave-bar-1{animation-delay:-.3s}.vot-rail .vot-voice-wave-bar-2{animation-delay:-.15s}.vot-rail .vot-voice-wave-bar-3{animation-delay:-.05s}.vot-rail .vot-voice-wave-bar-4{animation-delay:-.2s}.vot-rail .vot-rail-button-label,.vot-rail .vot-rail-button-chevron{display:none}.vot-rail .vot-rail-button-label{white-space:nowrap;font-size:14px;line-height:1.2}.vot-rail[data-position=default],.vot-rail[data-position=top]{flex-direction:row;align-items:center;gap:4px;padding:3px;border-radius:17px!important;min-height:34px!important}.vot-rail[data-position=default] .vot-rail-button,.vot-rail[data-position=top] .vot-rail-button{border-radius:10px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:28px!important;min-height:28px!important;max-height:28px!important}.vot-rail[data-position=default] .vot-rail-button-primary,.vot-rail[data-position=top] .vot-rail-button-primary{gap:5px;border-radius:0!important;width:auto!important;min-width:0!important;max-width:none!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 8px!important}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-chevron{align-items:center;display:flex}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-label{font-size:12px;line-height:1}.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-chevron{justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0!important}.vot-rail[data-position=default] .vot-rail-translate-group,.vot-rail[data-position=top] .vot-rail-translate-group{border-radius:11px!important}.vot-rail[data-position=default] svg,.vot-rail[data-position=top] svg{width:16px;height:16px}.vot-rail[data-position=left],.vot-rail[data-position=right],.vot-rail[data-position=left] .vot-rail-translate-group,.vot-rail[data-position=right] .vot-rail-translate-group{flex-direction:column}.vot-rail[data-position=left] .vot-rail-button-primary,.vot-rail[data-position=right] .vot-rail-button-primary{width:46px!important;min-width:46px!important;max-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important}.vot-rail[data-position=left] .vot-rail-button-chevron,.vot-rail[data-position=right] .vot-rail-button-chevron{border-left:none;border-top:1px solid rgba(var(--vot-helper-theme-rgb), .12);width:46px!important;min-width:46px!important;max-width:46px!important;height:24px!important;min-height:24px!important}.vot-rail[data-status=success] .vot-translate-button,.vot-rail[data-status=success] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .16)}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--translate{display:none}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--voice{display:flex}.vot-rail[data-loading=true][data-voice-mode=standard] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=standard] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .12)}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-status=success][data-voice-mode=lively] .vot-rail-button-chevron,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-rail-button-chevron{color:#ff61b6;fill:#ff61b6;background:#ff61b629}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button{animation:1.6s ease-in-out infinite vot-rail-pulse}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-rail[data-status=error] .vot-translate-button,.vot-rail[data-status=error] .vot-rail-button-chevron{color:#f28b82;fill:#f28b82;background:#f28b821f}.vot-rail[data-status=disabled] .vot-translate-button,.vot-rail[data-status=disabled] .vot-rail-button-chevron{color:rgba(var(--vot-helper-theme-rgb), .56);fill:rgba(var(--vot-helper-theme-rgb), .56);background:rgba(var(--vot-helper-theme-rgb), .06)}.vot-rail[data-loading=true] #vot-loading-icon{transform-box:fill-box;transform-origin:50%;animation:.95s linear infinite vot-rail-spin;display:block!important}.vot-rail[data-loading=true] #vot-translate-icon{display:none!important}.vot-rail[data-loading=true] .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail svg{width:22px;height:22px;fill:inherit;stroke:inherit}.vot-rail.vot-has-update-notice{width:max-content!important;max-width:calc(100vw - 24px)!important}.vot-rail.vot-has-update-notice>button:last-child{align-self:stretch!important;margin:4px!important}.vot-voice-mode-menu{width:min(240px,100vw - 24px)}.vot-voice-mode-menu .vot-menu-body-container{flex-direction:column;gap:0;display:flex}@keyframes vot-voice-menu-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-voice-mode-menu-item{cursor:pointer;color:rgb(var(--vot-onsurface-rgb,227, 227, 227));grid-template-columns:18px 1fr 18px;align-items:center;gap:7px;padding:8px 0;display:grid;border-radius:0!important}.vot-voice-mode-menu-item:not(:last-child){border-bottom:1px solid var(--vot-border-color)}.vot-voice-mode-menu-item[data-selected=true]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .18);box-shadow:inset 0 0 0 1px rgba(var(--vot-primary-rgb,139, 180, 245), .32)}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .2)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively]{background:#ff61b633;box-shadow:inset 0 0 0 1px #ff61b647}.vot-voice-mode-menu-item[data-disabled=true]{opacity:.6}.vot-voice-mode-menu-item-icon,.vot-voice-mode-menu-item-check{fill:currentColor;justify-content:center;align-items:center;width:18px;height:18px;display:flex}.vot-voice-mode-menu-item-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .64)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-icon{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-mode=lively] .vot-voice-mode-menu-item-icon{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-description{color:rgba(var(--vot-primary-rgb,139, 180, 245), .88)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-check{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-description{color:#ff61b6e0}.vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-voice-wave-bar-1{animation-delay:-.3s}.vot-voice-wave-bar-2{animation-delay:-.15s}.vot-voice-wave-bar-3{animation-delay:-.05s}.vot-voice-wave-bar-4{animation-delay:-.2s}.vot-voice-mode-menu-item-content{flex-direction:column;gap:2px;min-width:0;display:flex}.vot-voice-mode-menu-item-title{font-size:12px;line-height:1.3;font-weight:500!important}.vot-voice-mode-menu-item-description{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .7);font-size:10px;line-height:1.3}.vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245));opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-check{opacity:1}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check svg{display:none}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check:before{content:\"\";border:2px solid;border-right-color:#0000;border-radius:50%;width:12px;height:12px;animation:.9s linear infinite vot-voice-menu-spin}.vot-voice-mode-menu-item[data-selected=true][data-playback-state=playing] .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-tooltip{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-ondialog:rgb(var(--vot-ondialog-rgb,37, 38, 40));--vot-helper-border:rgb(var(--vot-tooltip-border,69, 69, 69));-webkit-user-select:none;user-select:none;background:rgb(var(--vot-surface-rgb,255, 255, 255));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);cursor:default;z-index:2147483647;opacity:0;align-items:center;width:max-content;max-width:calc(100vw - 10px);height:max-content;font-size:14px;line-height:1.5;transition:opacity .5s;display:flex;position:absolute;inset:0;overflow:hidden;box-shadow:0 1px 3px #0000001f;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:4px!important;padding:4px 8px!important}.vot-tooltip[data-trigger=click]{-webkit-user-select:text;user-select:text}.vot-tooltip.vot-tooltip-bordered{border:1px solid var(--vot-helper-border)}.vot-tooltip *{box-sizing:border-box!important;font-family:inherit!important}.vot-menu{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-settings-control-width:clamp(90px, 45%, 140px);pointer-events:auto;-webkit-user-select:none;user-select:none;background-color:var(--vot-helper-surface);color:var(--vot-helper-onsurface);cursor:default;z-index:2147483646;visibility:visible;opacity:1;transform-origin:top;width:fit-content;min-width:220px;max-width:min(90vw,360px);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;position:absolute;top:calc(5rem + 48px);left:50%;overflow:hidden;transform:translate(-50%)scale(1);border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-m)!important;box-shadow:var(--vot-shadow-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important}.vot-menu.vot-menu--fixed-anchor{transform-origin:0 0;transform:none}.vot-menu *{box-sizing:border-box!important}.vot-menu[hidden]{pointer-events:none;visibility:hidden;opacity:0;transform:translate(-50%,-4px)scale(.98);display:block!important}.vot-menu.vot-menu--fixed-anchor[hidden]{transform:translateY(-4px)scale(.98)}.vot-menu-content-wrapper{min-width:220px;min-height:70px;max-height:calc(var(--vot-container-height,75vh) - (5rem + 32px + 16px) * 2);flex-direction:column;display:flex;overflow:auto}.vot-menu-header-container{flex-shrink:0;align-items:center;min-height:31px;display:flex;padding-inline-end:var(--vot-space-2)!important}.vot-menu-header-container:empty{padding:0 0 16px!important}.vot-menu-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-menu-title-container{font-size:inherit;text-align:start;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-menu-title{flex:1;font-size:13px;line-height:1;padding:var(--vot-space-2)!important;font-weight:500!important}.vot-menu-body-container{box-sizing:border-box;gap:var(--vot-space-1);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-2)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-menu-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-menu-footer-container{flex-shrink:0;justify-content:flex-end;display:flex;padding:var(--vot-space-2)!important}.vot-menu-footer-container:empty{padding:var(--vot-space-4) 0 0 0!important}.vot-menu .vot-select--labeled>.vot-select-outer{margin-left:auto}.vot-menu[data-position=left]{transform-origin:0;top:12.5vh;left:240px}.vot-menu[data-position=right]{transform-origin:100%;top:12.5vh;left:auto;right:-80px}.vot-dialog{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-dialog-viewport-margin:16px;--vot-dialog-max-height:75vh;max-width:initial;max-height:initial;width:min(var(--vot-dialog-width,360px), 100% - 24px);border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);background-color:var(--vot-helper-surface);height:fit-content;color:var(--vot-helper-onsurface);box-shadow:var(--vot-shadow-2);-webkit-user-select:none;user-select:none;visibility:visible;opacity:1;transform-origin:50%;transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;display:block;position:fixed;inset-block:0;inset-inline:0;overflow:auto hidden;transform:scale(1);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;margin:auto!important;padding:0!important}[hidden]>.vot-dialog{pointer-events:none;opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);transform:translateY(-4px)scale(.98)}.vot-dialog[data-vertical-align=top]{inset-block-start:var(--vot-dialog-viewport-margin);inset-block-end:auto;margin:0 auto!important}.vot-dialog-container{visibility:visible;z-index:2147483647;position:absolute}.vot-dialog-container[hidden]{pointer-events:none;visibility:hidden;display:block!important}.vot-dialog-container *{box-sizing:border-box!important}.vot-dialog-backdrop{opacity:1;background-color:#0009;transition:opacity .3s;position:fixed;inset:0}[hidden]>.vot-dialog-backdrop{pointer-events:none;opacity:0}.vot-dialog-content-wrapper{max-height:var(--vot-dialog-max-height,75vh);flex-direction:column;display:flex;overflow:auto}.vot-dialog-header-container{flex-shrink:0;align-items:flex-start;min-height:31px;display:flex}.vot-dialog-header-container:empty{padding:0 0 20px}.vot-dialog-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-dialog-title-container{font-size:inherit;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-dialog-title{flex:1;font-size:115.385%;line-height:1;padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important;font-weight:700!important}.vot-dialog-body-container{box-sizing:border-box;gap:var(--vot-space-2);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-3)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-dialog-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-dialog-footer-container{justify-content:flex-end;gap:var(--vot-space-2);flex-wrap:wrap;flex-shrink:0;display:flex;padding:var(--vot-space-3)!important}.vot-dialog-footer-container:empty{padding:var(--vot-space-5) 0 0 0!important}@media (width<=480px){.vot-dialog-footer-container{flex-direction:column;align-items:stretch}.vot-dialog-footer-container>:is(.vot-button,.vot-outlined-button,.vot-text-button){white-space:normal;text-overflow:clip;text-align:center;justify-content:center;align-items:center;width:100%;height:auto;min-height:36px;padding:8px 16px;line-height:1.2;display:flex;overflow:visible}}.vot-inline-loader{aspect-ratio:5;--vot-loader-bg:no-repeat radial-gradient(farthest-side, rgba(var(--vot-onsurface-rgb,0, 0, 0), .38) 94%, transparent);background:var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg);background-size:20% 100%;height:8px;animation:.75s infinite alternate dotsSlide,1.5s infinite alternate dotsFlip}.vot-loader-progress{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));fill:none;stroke:rgb(var(--vot-helper-theme));stroke-width:2px;stroke-linecap:round;transform-origin:50%;transform:rotate(-90deg)}@keyframes dotsSlide{0%,10%{background-position:0 0,0 0,0 0,0 0}33%{background-position:0 0,33.3333% 0,33.3333% 0,33.3333% 0}66%{background-position:0 0,33.3333% 0,66.6667% 0,66.6667% 0}90%,to{background-position:0 0,33.3333% 0,66.6667% 0,100% 0}}@keyframes dotsFlip{0%,49.99%{transform:scale(1)}50%,to{transform:scale(-1)}}.vot-label{font-family:inherit;font-size:16px;line-height:1.5;display:block}.vot-label-text{display:inline}.vot-label-icon{vertical-align:text-bottom;cursor:help;justify-content:center;align-items:center;width:20px;height:20px;margin-left:4px;display:inline-flex}.vot-label-icon>svg{width:20px;height:20px;display:block}.vot-account{justify-content:space-between;align-items:center;gap:1rem;display:flex}.vot-account-container,.vot-account-wrapper,.vot-account-buttons{align-items:center;gap:1rem;display:flex}.vot-account-avatar{min-width:36px;max-width:36px;min-height:36px;max-height:36px;overflow:hidden}.vot-account-avatar-img{object-fit:cover;border-radius:50%;width:36px;height:36px}@property --vot-subtitles-opacity{syntax:\"<number>\";inherits:true;initial-value:.8}@property --vot-subtitles-scale-compensation{syntax:\"<number>\";inherits:true;initial-value:1}.vot-subtitles{--vot-subtitles-background:rgba(var(--vot-surface-rgb,46, 47, 52), var(--vot-subtitles-opacity,.8));--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);background:var(--vot-subtitles-background,#2e2f34cc);width:max-content;inline-size:max-content;color:var(--vot-subtitles-color,#e3e3e3);pointer-events:all;touch-action:none;font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2.2vw), 50px)) * var(--vot-subtitles-scale-compensation,1));-webkit-text-stroke:var(--vot-subtitles-text-stroke-width,clamp(1px, .08em, 2px)) var(--vot-subtitles-text-stroke-color,#000000eb);paint-order:stroke fill;text-shadow:var(--vot-subtitles-text-shadow,0 1px 2px #00000073, 0 2px 8px #00000040);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-synthesis:none;position:relative;--vot-subtitles-font-family:var(--vot-subtitles-font-family-custom,var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif))!important;font-family:var(--vot-subtitles-font-family)!important;font-style:normal!important;font-weight:var(--vot-subtitles-font-weight,500)!important;text-transform:none!important;letter-spacing:normal!important;border-radius:.5em!important;padding:.5em .75em!important;line-height:1.25!important}.vot-subtitles,.vot-subtitles *{-webkit-text-stroke:inherit;paint-order:inherit;font-family:var(--vot-subtitles-font-family)!important}.vot-subtitles{box-sizing:border-box;-webkit-user-select:none;user-select:none;contain:layout paint;isolation:isolate;text-align:center;margin:0 auto;display:block}.vot-subtitles.vot-subtitles--clamped{overflow:hidden}@supports (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{line-clamp:2}}@supports not (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box}}.vot-subtitles{text-wrap:balance;white-space:normal;overflow-wrap:anywhere}.vot-subtitles-widget{--vot-subtitles-anchor-width:100vw;--vot-subtitles-anchor-height:100vh;--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));--vot-subtitles-smart-target-width:42ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.68;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333);--vot-subtitles-smart-max-width:clamp(calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-min-width-ratio)), var(--vot-subtitles-smart-target-width), calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-max-width-ratio)));box-sizing:border-box;z-index:2147483647;--vot-subtitles-fallback-bottom-inset:calc(env(safe-area-inset-bottom,0px) + clamp(56px, 10vh, 220px) + 10px);left:50%;top:calc(100% - var(--vot-subtitles-fallback-bottom-inset));width:max-content;inline-size:max-content;max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);pointer-events:none;will-change:left, top, transform;max-height:100%;display:block;position:absolute;transform:translate(-50%,-100%)}.vot-subtitles-info{flex-direction:column;gap:2px;max-width:100%;display:flex;padding:6px!important}.vot-subtitles-info-service,.vot-subtitles-info-header,.vot-subtitles-info-context{overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}.vot-subtitles-info-service{color:var(--vot-subtitles-context-color,#86919b);margin-bottom:8px!important;font-size:10px!important;line-height:1!important}.vot-subtitles-info-header{color:var(--vot-subtitles-header-color,#fff);margin-bottom:6px!important;font-size:20px!important;font-weight:500!important;line-height:1!important}.vot-subtitles-info-context{color:var(--vot-subtitles-context-color,#86919b);font-size:12px!important;line-height:1.2!important}.vot-subtitles span[data-vot-token=\"1\"]{cursor:pointer;white-space:normal;overflow-wrap:inherit;word-break:normal;position:relative;font-size:inherit!important;font-family:inherit!important;font-style:inherit!important;font-weight:inherit!important;line-height:inherit!important;text-transform:inherit!important;text-decoration:none!important}.vot-subtitles span[data-vot-token=\"1\"].passed{color:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-token=\"1\"]:before{content:\"\";z-index:-1;position:absolute;inset:2px -2px;border-radius:4px!important}.vot-subtitles span[data-vot-token=\"1\"]:hover:before{background:var(--vot-subtitles-hover-color,#ffffff8c)}.vot-subtitles span[data-vot-token=\"1\"].selected:before{background:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-style-italic=\"1\"]{font-style:italic!important}.vot-subtitles span[data-vot-style-bold=\"1\"]{font-weight:700!important}.vot-subtitles span[data-vot-style-underline=\"1\"]{text-decoration:underline!important}.vot-subtitles-layer{pointer-events:none;z-index:2147483647;contain:layout paint;width:100vw!important;height:100vh!important;position:fixed!important;inset:0!important}.vot-subtitles-guides{pointer-events:none;z-index:2147483646;position:absolute;inset:0}.vot-subtitles-guide{background:rgba(var(--vot-primary-rgb,33, 150, 243), .7);box-shadow:0 0 0 1px rgba(var(--vot-primary-rgb,33, 150, 243), .12);opacity:0;transition:opacity .12s linear;position:absolute}.vot-subtitles-guide[data-visible=true]{opacity:1}.vot-subtitles-guide--vertical{width:2px;transform:translate(-50%)}.vot-subtitles-guide--horizontal{height:2px;transform:translateY(-50%)}@media (aspect-ratio<=1){.vot-subtitles-widget{--vot-subtitles-smart-target-width:28ch;--vot-subtitles-smart-min-width-ratio:.8;--vot-subtitles-smart-max-width-ratio:.92;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0296)}}@media (aspect-ratio>=1) and (aspect-ratio<=7/5){.vot-subtitles-widget{--vot-subtitles-smart-target-width:32ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.9;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333)}}@media (width<=900px) and (pointer:coarse){.vot-subtitles-widget{--vot-subtitles-fallback-bottom-inset:env(safe-area-inset-bottom,0px)}}:is(:fullscreen .vot-subtitles-widget,:fullscreen .vot-subtitles-widget){--vot-subtitles-smart-max-width-ratio:.8}:is(:fullscreen .vot-subtitles,:fullscreen .vot-subtitles){font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2vw), 50px)) * var(--vot-subtitles-fullscreen-scale,1) * .95 * var(--vot-subtitles-scale-compensation,1))}#vot-subtitles-info.vot-subtitles-info *{-webkit-user-select:text!important;user-select:text!important}:root{--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif;--vot-primary-rgb:139, 180, 245;--vot-onprimary-rgb:32, 33, 36;--vot-surface-rgb:32, 33, 36;--vot-onsurface-rgb:227, 227, 227;--vot-subtitles-color:rgb(var(--vot-onsurface-rgb,227, 227, 227));--vot-subtitles-passed-color:rgb(var(--vot-primary-rgb,33, 150, 243));--vot-space-1:4px;--vot-space-2:8px;--vot-space-3:12px;--vot-space-4:16px;--vot-space-5:20px;--vot-space-6:24px;--vot-radius-xs:6px;--vot-radius-s:10px;--vot-radius-m:14px;--vot-radius-l:18px;--vot-border-color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .14);--vot-border-color-hover:rgba(var(--vot-onsurface-rgb,227, 227, 227), .22);--vot-shadow-1:0 1px 2px #0000002e, 0 8px 24px #00000024;--vot-shadow-2:0 2px 4px #00000038, 0 12px 32px #00000038;--vot-duration-fast:.12s;--vot-duration-medium:.2s;--vot-duration-slow:.32s;--vot-easing-standard:cubic-bezier(.4, 0, .2, 1);--vot-focus-ring-color:rgba(var(--vot-primary-rgb,139, 180, 245), .9);--vot-focus-ring:0 0 0 2px var(--vot-focus-ring-color);--vot-focus-ring-offset:0 0 0 4px rgba(var(--vot-surface-rgb,32, 33, 36), .9)}vot-block,vot-block *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}vot-block[hidden]:not(.vot-menu):not(.vot-dialog-container),vot-block [hidden]:not(.vot-menu):not(.vot-dialog-container){display:none!important}vot-block{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizelegibility;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%;display:block;--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;visibility:visible!important;font-weight:400!important}vot-block *{font-weight:inherit!important}.vot-portal-local,.vot-subtitles-widget{isolation:isolate}vot-block:focus,vot-block :focus{box-shadow:none!important;outline:none!important}html.vot-keyboard-nav vot-block:focus-visible,html.vot-keyboard-nav vot-block :focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav vot-block:focus,html.vot-keyboard-nav vot-block :focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}@media (prefers-reduced-motion:reduce){.vot-portal-local *,.vot-portal *,.vot-subtitles-widget *{scroll-behavior:auto!important;transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important}}.vot-portal{display:inline}.vot-portal-local{z-index:2147483647;position:fixed;top:0;left:0}");
+	var main_default = ".vot-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-ontheme));background-color:rgb(var(--vot-helper-theme));box-shadow:var(--vot-shadow-1);transition:box-shadow var(--vot-duration-medium) var(--vot-easing-standard);outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;font-weight:500!important}.vot-button:before,.vot-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-button:before{background-color:rgb(var(--vot-helper-ontheme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-button:hover:before{opacity:.08}.vot-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-button:hover,.vot-button:active{box-shadow:var(--vot-shadow-2)}.vot-button[disabled=true]{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .12);color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);box-shadow:none;cursor:initial}.vot-button[disabled=true]:before,.vot-button[disabled=true]:after{opacity:0}.vot-outlined-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:34px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:500!important}.vot-outlined-button:before,.vot-outlined-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-outlined-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-outlined-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-outlined-button:hover:before{opacity:.04}.vot-outlined-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-outlined-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-outlined-button[disabled=true]:before,.vot-outlined-button[disabled=true]:after{opacity:0}.vot-text-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;margin:0!important;font-weight:500!important}.vot-text-button:before,.vot-text-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-text-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-text-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-text-button:hover:before{opacity:.04}.vot-text-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-text-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-text-button[disabled=true]:before,.vot-text-button[disabled=true]:after{opacity:0}.vot-icon-button{--vot-helper-onsurface:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;width:36px;min-width:36px;height:36px;fill:var(--vot-helper-onsurface);color:var(--vot-helper-onsurface);background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;border-radius:50%!important;margin:0!important;padding:0!important;font-weight:500!important}.vot-icon-button:before,.vot-icon-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-icon-button:before{background-color:var(--vot-helper-onsurface);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-icon-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-icon-button:hover:before{opacity:.04}.vot-icon-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-icon-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);fill:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-icon-button[disabled=true]:before,.vot-icon-button[disabled=true]:after{opacity:0}.vot-icon-button svg{fill:inherit;stroke:inherit;width:24px;height:36px}.vot-hotkey{justify-content:flex-start;align-items:center;gap:var(--vot-space-3,12px);flex-wrap:wrap;display:flex}.vot-hotkey-label{word-break:break-word;max-width:80%}.vot-hotkey-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;background-color:#0000;outline:none;width:fit-content;min-width:32px;height:fit-content;font-size:15px;line-height:1.5;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:400!important}.vot-hotkey-button:before,.vot-hotkey-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-hotkey-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-hotkey-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-hotkey-button:hover:before{opacity:.04}.vot-hotkey-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-hotkey-button[data-status=active]{color:rgb(var(--vot-helper-theme))}.vot-hotkey-button[data-status=active]:before{opacity:.04}.vot-hotkey-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-hotkey-button[disabled=true]:before,.vot-hotkey-button[disabled=true]:after{opacity:0}.vot-textfield{display:inline-block;--vot-helper-theme:rgb(var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243)))!important;--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;--vot-helper-safari3:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-align:start!important;padding-top:6px!important;font-size:13px!important;line-height:1.4!important;position:relative!important}.vot-textfield>:is(input,textarea){box-sizing:border-box!important;border-style:solid!important;border-width:1px!important;border-color:transparent var(--vot-helper-safari2) var(--vot-helper-safari2)!important;width:100%!important;height:inherit!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;-webkit-text-fill-color:currentColor!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;caret-color:var(--vot-helper-theme)!important;background-color:#0000!important;border-radius:4px!important;margin:0!important;padding:10px!important;transition:border .2s,box-shadow .2s!important;box-shadow:inset 1px 0 #0000,inset -1px 0 #0000,inset 0 -1px #0000!important}.vot-textfield>:is(input,textarea):not(:focus):not(:is(.vot-show-placeholder,.vot-show-placeholer))::placeholder{color:#0000!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown{border-top-color:var(--vot-helper-safari2)!important}.vot-textfield>:is(input,textarea)+span{font-family:inherit;width:100%!important;max-height:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;cursor:text!important;pointer-events:none!important;font-size:75%!important;line-height:15px!important;transition:color .2s,font-size .2s,line-height .2s!important;display:flex!important;position:absolute!important;top:0!important;left:0!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown+span{font-size:inherit!important;line-height:48px!important}.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{content:\"\"!important;box-sizing:border-box!important;border-top:solid 1px var(--vot-helper-safari2)!important;pointer-events:none!important;min-width:10px!important;height:8px!important;margin-top:6px!important;transition:border .2s,box-shadow .2s!important;display:block!important;box-shadow:inset 0 1px #0000!important}.vot-textfield>input+span:before,.vot-textfield>textarea+span:before{border-left:1px solid #0000!important;border-radius:4px 0!important;margin-right:4px!important}.vot-textfield>input+span:after,.vot-textfield>textarea+span:after{border-right:1px solid #0000!important;border-radius:0 4px!important;flex-grow:1!important;margin-left:4px!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:before,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:before{margin-right:0!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:after,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:after{margin-left:0!important}.vot-textfield>input:not(:focus):placeholder-shown+span:before,.vot-textfield>input:not(:focus):placeholder-shown+span:after,.vot-textfield>textarea:not(:focus):placeholder-shown+span:before,.vot-textfield>textarea:not(:focus):placeholder-shown+span:after{border-top-color:#0000!important}.vot-textfield:hover>input:not(:disabled),.vot-textfield:hover>textarea:not(:disabled){border-color:transparent var(--vot-helper-safari3) var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled)+span:before,.vot-textfield:hover>input:not(:disabled)+span:after,.vot-textfield:hover>textarea:not(:disabled)+span:before,.vot-textfield:hover>textarea:not(:disabled)+span:after{border-top-color:var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled):not(:focus):placeholder-shown,.vot-textfield:hover>textarea:not(:disabled):not(:focus):placeholder-shown{border-color:var(--vot-helper-safari3)!important}.vot-textfield>input:focus,.vot-textfield>textarea:focus{border-color:transparent var(--vot-helper-theme) var(--vot-helper-theme)!important;box-shadow:inset 1px 0 var(--vot-helper-theme), inset -1px 0 var(--vot-helper-theme), inset 0 -1px var(--vot-helper-theme)!important;outline:none!important}.vot-textfield>input:focus+span,.vot-textfield>textarea:focus+span{color:var(--vot-helper-theme)!important}.vot-textfield>input:focus+span:before,.vot-textfield>input:focus+span:after,.vot-textfield>textarea:focus+span:before,.vot-textfield>textarea:focus+span:after{border-top-color:var(--vot-helper-theme)!important;box-shadow:inset 0 1px var(--vot-helper-theme)!important}.vot-textfield>input:disabled,.vot-textfield>input:disabled+span,.vot-textfield>textarea:disabled,.vot-textfield>textarea:disabled+span{border-color:transparent var(--vot-helper-safari1) var(--vot-helper-safari1)!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;pointer-events:none!important}.vot-textfield>input:disabled+span:before,.vot-textfield>input:disabled+span:after,.vot-textfield>textarea:disabled+span:before,.vot-textfield>textarea:disabled+span:after,.vot-textfield>input:disabled:placeholder-shown,.vot-textfield>input:disabled:placeholder-shown+span,.vot-textfield>textarea:disabled:placeholder-shown,.vot-textfield>textarea:disabled:placeholder-shown+span{border-top-color:var(--vot-helper-safari1)!important}.vot-textfield>input:disabled:placeholder-shown+span:before,.vot-textfield>input:disabled:placeholder-shown+span:after,.vot-textfield>textarea:disabled:placeholder-shown+span:before,.vot-textfield>textarea:disabled:placeholder-shown+span:after{border-top-color:#0000!important}@media not all and (resolution>=.001dpcm){@supports ((-webkit-appearance:none)){.vot-textfield>input,.vot-textfield>input+span,.vot-textfield>textarea,.vot-textfield>textarea+span,.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{transition-duration:.1s!important}}}.vot-checkbox{--vot-checkbox-label-offset:30px;--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));z-index:0;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);text-align:start;font-size:16px;line-height:1.5;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-transform:none!important}.vot-checkbox-sub{padding-left:var(--vot-checkbox-label-offset)!important}.vot-checkbox>input{appearance:none;z-index:10000;box-sizing:border-box;opacity:1;cursor:pointer;background:0 0;outline:none;width:18px;height:18px;transition:border-color .2s,background-color .2s;display:block;position:absolute;border:2px solid!important;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;border-radius:2px!important;margin:3px 1px!important;padding:0!important}.vot-checkbox>input+span{box-sizing:border-box;width:inherit;cursor:pointer;font-family:inherit;display:inline-block;position:relative;padding-left:var(--vot-checkbox-label-offset)!important;font-weight:400!important}.vot-checkbox>input+span:before{content:\"\";background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0));opacity:0;pointer-events:none;width:40px;height:40px;transition:opacity .3s,transform .2s;display:block;position:absolute;top:-8px;left:-10px;transform:scale(1);border-radius:50%!important}.vot-checkbox>input+span:after{content:\"\";z-index:10000;pointer-events:none;width:10px;height:5px;transition:border-color .2s;display:block;position:absolute;top:3px;left:1px;transform:translate(3px,4px)rotate(-45deg);box-sizing:content-box!important;border:0 solid #0000!important;border-width:0 0 2px 2px!important}.vot-checkbox>input:checked,.vot-checkbox>input:indeterminate{background-color:rgb(var(--vot-helper-theme));border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox>input:checked+span:before,.vot-checkbox>input:indeterminate+span:before{background-color:rgb(var(--vot-helper-theme))}.vot-checkbox>input:checked+span:after,.vot-checkbox>input:indeterminate+span:after{border-color:rgb(var(--vot-helper-ontheme,255, 255, 255))!important}.vot-checkbox>input:hover{box-shadow:none!important}.vot-checkbox>input:indeterminate+span:after{transform:translate(4px,3px);border-left-width:0!important}.vot-checkbox:hover>input+span:before{opacity:.04}.vot-checkbox:active>input,.vot-checkbox:active:hover>input:not(:disabled){border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox:active>input:checked{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);border-color:#0000!important}.vot-checkbox:active>input+span:before{opacity:1;transition:transform,opacity;transform:scale(0)}.vot-checkbox>input:disabled{cursor:initial;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-checkbox>input:disabled:checked,.vot-checkbox>input:disabled:indeterminate{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);border-color:#0000!important}.vot-checkbox>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial}.vot-checkbox>input:disabled+span:before{opacity:0;transform:scale(0)}html.vot-keyboard-nav .vot-checkbox>input:focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-checkbox>input:focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}.vot-slider{flex-direction:column;gap:6px;display:flex;width:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", BlinkMacSystemFont, system-ui, -apple-system)!important;text-align:start!important;font-size:16px!important;line-height:1.5!important}.vot-slider>span{order:1;margin:0!important;display:block!important}.vot-slider .vot-slider-label{flex-wrap:wrap;align-items:baseline;gap:6px;width:100%;display:inline-flex}.vot-slider-label-value{font-variant-numeric:tabular-nums;margin-left:0!important;font-weight:500!important}.vot-slider .vot-slider-label-text{min-width:0}.vot-slider>input{order:2;appearance:none!important;cursor:pointer!important;background-color:#0000!important;border:none!important;width:100%!important;height:32px!important;margin:0!important;padding:0!important;display:block!important;position:relative!important;top:0!important}.vot-slider>input:hover{box-shadow:none!important}.vot-slider>input:before{content:\"\"!important;width:calc(100% * var(--vot-progress,0))!important;background:rgb(var(--vot-primary-rgb,33, 150, 243))!important;height:2px!important;display:block!important;position:absolute!important;top:calc(50% - 1px)!important}.vot-slider>input:disabled{cursor:default!important;opacity:.38!important}.vot-slider>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-runnable-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-moz-range-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-progress{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important}.vot-slider>input:focus{outline:none!important}.vot-slider>input::-webkit-slider-runnable-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-moz-range-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-webkit-slider-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-moz-range-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-webkit-slider-thumb{-webkit-appearance:none!important;margin:0!important}.vot-slider>input::-moz-range-progress{background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;border-radius:1px!important;height:2px!important}.vot-slider>input:focus:not(:focus-visible)::-webkit-slider-thumb{box-shadow:none!important}.vot-slider>input:focus:not(:focus-visible)::-moz-range-thumb{box-shadow:none!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-slider>input:focus::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}}.vot-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;font-size:14px;line-height:1.5;display:flex;font-weight:400!important}.vot-select-outer{cursor:pointer;justify-content:space-between;align-items:center;width:120px;max-width:120px;display:flex;border:1px solid var(--vot-helper-safari1)!important;border-radius:4px!important;padding:0 5px!important;transition:border .2s!important}.vot-select-outer:hover{border-color:var(--vot-helper-safari2)!important}.vot-select-outer[disabled=true]{opacity:.5;cursor:default}.vot-select-outer[disabled=true]:hover{border-color:var(--vot-helper-safari1)!important}.vot-select-title{text-overflow:ellipsis;white-space:nowrap;font-family:inherit;overflow:hidden}.vot-select-arrow-icon{justify-content:center;align-items:center;width:20px;height:32px;display:flex}.vot-select-arrow-icon svg{fill:inherit;stroke:inherit}.vot-select-content-list{flex-direction:column;display:flex}.vot-select-content-list .vot-select-content-item{cursor:pointer;border-radius:8px!important;padding:5px 10px!important}.vot-select-content-list .vot-select-content-item:not([inert]):hover{background-color:#2a2c31}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]{color:rgb(var(--vot-primary-rgb,33, 150, 243));background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .2)}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]:hover{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .1)!important}.vot-select-content-list .vot-select-content-item[inert]{cursor:default;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)}.vot-header{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;line-height:1.5;font-weight:700!important}.vot-header:not(:first-child){padding-top:8px}.vot-header-level-1{font-size:2em}.vot-header-level-2{font-size:1.5em}.vot-header-level-3{font-size:1.17em}.vot-header-level-4{font-size:1em}.vot-header-level-5{font-size:.83em}.vot-header-level-6{font-size:.67em}.vot-info{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;-webkit-user-select:text;user-select:text;font-size:16px;line-height:1.5;display:flex}.vot-info>:not(:first-child){color:rgba(var(--vot-helper-onsurface-rgb), .5);flex:1;margin-left:8px!important}.vot-details{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;cursor:pointer;transition:background var(--vot-duration-medium) var(--vot-easing-standard);justify-content:space-between;align-items:center;font-size:16px;line-height:1.5;display:flex;border-radius:.5em!important;margin:-.5em!important;padding:.5em!important}.vot-details-arrow-icon{width:20px;height:32px;fill:rgba(var(--vot-helper-onsurface-rgb), .87);justify-content:center;align-items:center;display:flex;transform:scale(1.25)rotate(-90deg)}.vot-details:hover{background:rgba(var(--vot-onsurface-rgb,0, 0, 0), .06)}.vot-dialog.vot-settings-dialog{width:min(360px,100vw - 24px);font-size:13px;line-height:1.35}.vot-dialog.vot-settings-dialog .vot-dialog-title{padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-body-container{gap:var(--vot-space-2);padding:0 var(--vot-space-3)!important}.vot-dialog.vot-settings-dialog .vot-dialog-footer-container{gap:var(--vot-space-1);padding:var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-header-container{min-height:26px}.vot-settings-section{border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);padding:var(--vot-space-2);background:rgba(var(--vot-helper-onsurface-rgb), .03);flex-direction:column;display:flex}.vot-settings-section>*{margin:0!important}.vot-settings-section>*+*{margin-top:var(--vot-space-2)!important}.vot-settings-section-header{border-radius:var(--vot-radius-m);margin:0!important;padding:.3em .4em!important}.vot-settings-section-header .vot-details-arrow-icon{transition:transform var(--vot-duration-medium) var(--vot-easing-standard)}.vot-settings-section-header[data-open=true] .vot-details-arrow-icon{transform:scale(1.25)rotate(0)}.vot-settings-section-content{--vot-settings-control-width:140px;--vot-settings-row-gap:var(--vot-space-2);padding:0 var(--vot-space-1) var(--vot-space-1);flex-direction:column;display:flex}.vot-settings-section-content>*{margin:0!important}.vot-settings-section-content>*+*{margin-top:var(--vot-settings-row-gap)!important}.vot-settings-section-content>.vot-checkbox,.vot-settings-section-content>.vot-hotkey,.vot-settings-section-content>.vot-textfield,.vot-settings-section-content>.vot-select,.vot-settings-section-content>.vot-slider{padding:var(--vot-space-1);box-sizing:border-box;width:100%!important}.vot-settings-section-content>.vot-textfield{gap:var(--vot-space-1);flex-direction:column;padding-top:0!important;display:flex!important}.vot-settings-section-content>.vot-textfield>span{order:0;width:auto!important;max-height:none!important;color:rgba(var(--vot-helper-onsurface-rgb), .72)!important;cursor:default!important;pointer-events:none!important;font-size:11px!important;line-height:1.2!important;display:block!important;position:static!important}.vot-settings-section-content>.vot-textfield>span:before,.vot-settings-section-content>.vot-textfield>span:after{content:none!important;display:none!important}.vot-settings-section-content>.vot-textfield>input,.vot-settings-section-content>.vot-textfield>textarea{transition:border-color var(--vot-duration-fast) var(--vot-easing-standard), background-color var(--vot-duration-fast) var(--vot-easing-standard);order:1;width:100%!important;height:30px!important;padding:0 var(--vot-space-3)!important;border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-s)!important;background:rgba(var(--vot-helper-onsurface-rgb), .04)!important;color:rgba(var(--vot-helper-onsurface-rgb), .9)!important;-webkit-text-fill-color:currentColor!important;box-shadow:none!important}.vot-settings-section-content>.vot-textfield>textarea{resize:vertical;height:auto!important;min-height:60px!important;padding:var(--vot-space-2) var(--vot-space-3)!important}.vot-settings-section-content>.vot-textfield>input::placeholder,.vot-settings-section-content>.vot-textfield>textarea::placeholder{color:rgba(var(--vot-helper-onsurface-rgb), .55)!important}.vot-settings-section-content>.vot-textfield:hover>input,.vot-settings-section-content>.vot-textfield:hover>textarea{border-color:var(--vot-border-color-hover)!important}.vot-settings-section-content>.vot-textfield>input:not(:focus):placeholder-shown,.vot-settings-section-content>.vot-textfield>textarea:not(:focus):placeholder-shown{border-color:var(--vot-border-color)!important}.vot-settings-section-content>.vot-textfield>input:focus,.vot-settings-section-content>.vot-textfield>textarea:focus{border-color:rgba(var(--vot-primary-rgb), .7)!important}.vot-lang-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;display:flex}.vot-lang-select-icon{justify-content:center;align-items:center;width:32px;height:32px;display:flex}.vot-lang-select-icon svg{fill:inherit;stroke:inherit}@keyframes vot-rail-pulse{0%,to{box-shadow:0 0 0 0 rgba(var(--vot-primary-rgb,139, 180, 245), .16), var(--vot-shadow-1)}50%{box-shadow:0 0 0 8px rgba(var(--vot-primary-rgb,139, 180, 245), 0), var(--vot-shadow-2)}}@keyframes vot-voice-wave{0%,to{transform:scaleY(.58)}50%{transform:scaleY(1)}}@keyframes vot-rail-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-rail{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,227, 227, 227);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .92);--vot-rail-primary-rgb:var(--vot-primary-rgb,139, 180, 245);gap:var(--vot-space-2);padding:var(--vot-space-2);background:linear-gradient(180deg, rgba(var(--vot-surface-rgb,32, 33, 36), .96), rgba(var(--vot-surface-rgb,32, 33, 36), .92));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);z-index:2147483647;-webkit-user-select:none;user-select:none;transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);flex-direction:column;display:flex;position:absolute;opacity:1!important;pointer-events:auto!important;touch-action:none!important;border:1px solid var(--vot-border-color)!important;width:fit-content!important;min-width:0!important;max-width:calc(100vw - 24px)!important;height:fit-content!important;min-height:0!important;max-height:none!important;box-shadow:var(--vot-shadow-1)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:22px!important;flex:none!important;align-self:auto!important}.vot-rail.vot-rail--hidden{transform:translateY(4px)scale(.98);opacity:0!important;pointer-events:none!important}.vot-rail *{box-sizing:border-box!important}.vot-rail .vot-rail-button{color:inherit;fill:inherit;-webkit-tap-highlight-color:transparent;transition:background-color var(--vot-duration-fast) var(--vot-easing-standard), color var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-fast) var(--vot-easing-standard);background:0 0;outline:none;justify-content:center;align-items:center;display:flex;position:relative;border:none!important;border-radius:16px!important;flex:none!important;align-self:auto!important;width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important}.vot-rail .vot-rail-button:focus{box-shadow:inset 0 0 0 2px var(--vot-focus-ring-color);outline:none}.vot-rail .vot-rail-button:focus:not(:focus-visible){box-shadow:none}.vot-rail .vot-rail-button:before,.vot-rail .vot-rail-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-rail .vot-rail-button:before{background-color:rgb(var(--vot-helper-theme-rgb));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-rail .vot-rail-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-rail .vot-rail-button:hover:before{opacity:.05}.vot-rail .vot-rail-button:active:after{opacity:.18;background-size:100% 100%;transition:background-size}.vot-rail .vot-rail-button:active{transform:scale(.96)}.vot-rail .vot-rail-translate-group{background:rgba(var(--vot-helper-theme-rgb), .08);border:1px solid rgba(var(--vot-helper-theme-rgb), .08);align-items:stretch;display:flex;overflow:hidden;border-radius:18px!important;flex:none!important;align-self:auto!important}.vot-rail .vot-rail-button-primary{gap:var(--vot-space-2);border-radius:18px!important;width:46px!important;min-width:46px!important;max-width:none!important;height:46px!important;min-height:46px!important}.vot-rail .vot-rail-button-primary-action{background:0 0;border-radius:0!important}.vot-rail .vot-rail-button-chevron{border-left:1px solid rgba(var(--vot-helper-theme-rgb), .12);background:0 0;justify-content:center;align-items:center;display:flex;border-radius:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:46px!important;min-height:46px!important}.vot-rail .vot-translate-button .vot-rail-button-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .72);fill:currentColor}.vot-rail .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon{color:#ff61b6}.vot-rail .vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-rail .vot-voice-wave-bar-1{animation-delay:-.3s}.vot-rail .vot-voice-wave-bar-2{animation-delay:-.15s}.vot-rail .vot-voice-wave-bar-3{animation-delay:-.05s}.vot-rail .vot-voice-wave-bar-4{animation-delay:-.2s}.vot-rail .vot-rail-button-label,.vot-rail .vot-rail-button-chevron{display:none}.vot-rail .vot-rail-button-label{white-space:nowrap;font-size:14px;line-height:1.2}.vot-rail[data-position=default],.vot-rail[data-position=top]{flex-direction:row;align-items:center;gap:4px;padding:3px;border-radius:17px!important;min-height:34px!important}.vot-rail[data-position=default] .vot-rail-button,.vot-rail[data-position=top] .vot-rail-button{border-radius:10px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:28px!important;min-height:28px!important;max-height:28px!important}.vot-rail[data-position=default] .vot-rail-button-primary,.vot-rail[data-position=top] .vot-rail-button-primary{gap:5px;border-radius:0!important;width:auto!important;min-width:0!important;max-width:none!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 8px!important}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-chevron{align-items:center;display:flex}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-label{font-size:12px;line-height:1}.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-chevron{justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0!important}.vot-rail[data-position=default] .vot-rail-translate-group,.vot-rail[data-position=top] .vot-rail-translate-group{border-radius:11px!important}.vot-rail[data-position=default] svg,.vot-rail[data-position=top] svg{width:16px;height:16px}.vot-rail[data-position=left],.vot-rail[data-position=right],.vot-rail[data-position=left] .vot-rail-translate-group,.vot-rail[data-position=right] .vot-rail-translate-group{flex-direction:column}.vot-rail[data-position=left] .vot-rail-button-primary,.vot-rail[data-position=right] .vot-rail-button-primary{width:46px!important;min-width:46px!important;max-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important}.vot-rail[data-position=left] .vot-rail-button-chevron,.vot-rail[data-position=right] .vot-rail-button-chevron{border-left:none;border-top:1px solid rgba(var(--vot-helper-theme-rgb), .12);width:46px!important;min-width:46px!important;max-width:46px!important;height:24px!important;min-height:24px!important}.vot-rail[data-status=success] .vot-translate-button,.vot-rail[data-status=success] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .16)}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--translate{display:none}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--voice{display:flex}.vot-rail[data-loading=true][data-voice-mode=standard] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=standard] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .12)}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-status=success][data-voice-mode=lively] .vot-rail-button-chevron,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-rail-button-chevron{color:#ff61b6;fill:#ff61b6;background:#ff61b629}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button{animation:1.6s ease-in-out infinite vot-rail-pulse}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-rail[data-status=error] .vot-translate-button,.vot-rail[data-status=error] .vot-rail-button-chevron{color:#f28b82;fill:#f28b82;background:#f28b821f}.vot-rail[data-status=disabled] .vot-translate-button,.vot-rail[data-status=disabled] .vot-rail-button-chevron{color:rgba(var(--vot-helper-theme-rgb), .56);fill:rgba(var(--vot-helper-theme-rgb), .56);background:rgba(var(--vot-helper-theme-rgb), .06)}.vot-rail[data-loading=true] #vot-loading-icon{transform-box:fill-box;transform-origin:50%;animation:.95s linear infinite vot-rail-spin;display:block!important}.vot-rail[data-loading=true] #vot-translate-icon{display:none!important}.vot-rail[data-loading=true] .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail svg{width:22px;height:22px;fill:inherit;stroke:inherit}.vot-rail.vot-has-update-notice{width:max-content!important;max-width:calc(100vw - 24px)!important}.vot-rail.vot-has-update-notice>button:last-child{align-self:stretch!important;margin:4px!important}.vot-rail .vot-subtitles-button[data-subtitles-state=on]{color:#252525;fill:currentColor;background:#f5f5f5}.vot-rail .vot-subtitles-button[data-subtitles-state=off]{color:#bdbdbd}.vot-rail .vot-subtitles-spinner{animation:.9s linear infinite vot-rail-spin}@media (prefers-reduced-motion:reduce){.vot-rail .vot-subtitles-spinner{animation:none}}.vot-voice-mode-menu{width:min(240px,100vw - 24px)}.vot-voice-mode-menu .vot-menu-body-container{flex-direction:column;gap:0;display:flex}@keyframes vot-voice-menu-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-voice-mode-menu-item{cursor:pointer;color:rgb(var(--vot-onsurface-rgb,227, 227, 227));grid-template-columns:18px 1fr 18px;align-items:center;gap:7px;padding:8px 0;display:grid;border-radius:0!important}.vot-voice-mode-menu-item:not(:last-child){border-bottom:1px solid var(--vot-border-color)}.vot-voice-mode-menu-item[data-selected=true]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .18);box-shadow:inset 0 0 0 1px rgba(var(--vot-primary-rgb,139, 180, 245), .32)}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .2)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively]{background:#ff61b633;box-shadow:inset 0 0 0 1px #ff61b647}.vot-voice-mode-menu-item[data-disabled=true]{opacity:.6}.vot-voice-mode-menu-item-icon,.vot-voice-mode-menu-item-check{fill:currentColor;justify-content:center;align-items:center;width:18px;height:18px;display:flex}.vot-voice-mode-menu-item-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .64)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-icon{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-mode=lively] .vot-voice-mode-menu-item-icon{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-description{color:rgba(var(--vot-primary-rgb,139, 180, 245), .88)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-check{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-description{color:#ff61b6e0}.vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-voice-wave-bar-1{animation-delay:-.3s}.vot-voice-wave-bar-2{animation-delay:-.15s}.vot-voice-wave-bar-3{animation-delay:-.05s}.vot-voice-wave-bar-4{animation-delay:-.2s}.vot-voice-mode-menu-item-content{flex-direction:column;gap:2px;min-width:0;display:flex}.vot-voice-mode-menu-item-title{font-size:12px;line-height:1.3;font-weight:500!important}.vot-voice-mode-menu-item-description{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .7);font-size:10px;line-height:1.3}.vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245));opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-check{opacity:1}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check svg{display:none}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check:before{content:\"\";border:2px solid;border-right-color:#0000;border-radius:50%;width:12px;height:12px;animation:.9s linear infinite vot-voice-menu-spin}.vot-voice-mode-menu-item[data-selected=true][data-playback-state=playing] .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-tooltip{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-ondialog:rgb(var(--vot-ondialog-rgb,37, 38, 40));--vot-helper-border:rgb(var(--vot-tooltip-border,69, 69, 69));-webkit-user-select:none;user-select:none;background:rgb(var(--vot-surface-rgb,255, 255, 255));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);cursor:default;z-index:2147483647;opacity:0;align-items:center;width:max-content;max-width:calc(100vw - 10px);height:max-content;font-size:14px;line-height:1.5;transition:opacity .5s;display:flex;position:absolute;inset:0;overflow:hidden;box-shadow:0 1px 3px #0000001f;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:4px!important;padding:4px 8px!important}.vot-tooltip[data-trigger=click]{-webkit-user-select:text;user-select:text}.vot-tooltip.vot-tooltip-bordered{border:1px solid var(--vot-helper-border)}.vot-tooltip *{box-sizing:border-box!important;font-family:inherit!important}.vot-menu{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-settings-control-width:clamp(90px, 45%, 140px);pointer-events:auto;-webkit-user-select:none;user-select:none;background-color:var(--vot-helper-surface);color:var(--vot-helper-onsurface);cursor:default;z-index:2147483646;visibility:visible;opacity:1;transform-origin:top;width:fit-content;min-width:220px;max-width:min(90vw,360px);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;position:absolute;top:calc(5rem + 48px);left:50%;overflow:hidden;transform:translate(-50%)scale(1);border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-m)!important;box-shadow:var(--vot-shadow-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important}.vot-menu.vot-menu--fixed-anchor{transform-origin:0 0;transform:none}.vot-menu *{box-sizing:border-box!important}.vot-menu[hidden]{pointer-events:none;visibility:hidden;opacity:0;transform:translate(-50%,-4px)scale(.98);display:block!important}.vot-menu.vot-menu--fixed-anchor[hidden]{transform:translateY(-4px)scale(.98)}.vot-menu-content-wrapper{min-width:220px;min-height:70px;max-height:calc(var(--vot-container-height,75vh) - (5rem + 32px + 16px) * 2);flex-direction:column;display:flex;overflow:auto}.vot-menu-header-container{flex-shrink:0;align-items:center;min-height:31px;display:flex;padding-inline-end:var(--vot-space-2)!important}.vot-menu-header-container:empty{padding:0 0 16px!important}.vot-menu-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-menu-title-container{font-size:inherit;text-align:start;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-menu-title{flex:1;font-size:13px;line-height:1;padding:var(--vot-space-2)!important;font-weight:500!important}.vot-menu-body-container{box-sizing:border-box;gap:var(--vot-space-1);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-2)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-menu-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-menu-footer-container{flex-shrink:0;justify-content:flex-end;display:flex;padding:var(--vot-space-2)!important}.vot-menu-footer-container:empty{padding:var(--vot-space-4) 0 0 0!important}.vot-menu .vot-select--labeled>.vot-select-outer{margin-left:auto}.vot-menu[data-position=left]{transform-origin:0;top:12.5vh;left:240px}.vot-menu[data-position=right]{transform-origin:100%;top:12.5vh;left:auto;right:-80px}.vot-dialog{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-dialog-viewport-margin:16px;--vot-dialog-max-height:75vh;max-width:initial;max-height:initial;width:min(var(--vot-dialog-width,360px), 100% - 24px);border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);background-color:var(--vot-helper-surface);height:fit-content;color:var(--vot-helper-onsurface);box-shadow:var(--vot-shadow-2);-webkit-user-select:none;user-select:none;visibility:visible;opacity:1;transform-origin:50%;transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;display:block;position:fixed;inset-block:0;inset-inline:0;overflow:auto hidden;transform:scale(1);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;margin:auto!important;padding:0!important}[hidden]>.vot-dialog{pointer-events:none;opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);transform:translateY(-4px)scale(.98)}.vot-dialog[data-vertical-align=top]{inset-block-start:var(--vot-dialog-viewport-margin);inset-block-end:auto;margin:0 auto!important}.vot-dialog-container{visibility:visible;z-index:2147483647;position:absolute}.vot-dialog-container[hidden]{pointer-events:none;visibility:hidden;display:block!important}.vot-dialog-container *{box-sizing:border-box!important}.vot-dialog-backdrop{opacity:1;background-color:#0009;transition:opacity .3s;position:fixed;inset:0}[hidden]>.vot-dialog-backdrop{pointer-events:none;opacity:0}.vot-dialog-content-wrapper{max-height:var(--vot-dialog-max-height,75vh);flex-direction:column;display:flex;overflow:auto}.vot-dialog-header-container{flex-shrink:0;align-items:flex-start;min-height:31px;display:flex}.vot-dialog-header-container:empty{padding:0 0 20px}.vot-dialog-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-dialog-title-container{font-size:inherit;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-dialog-title{flex:1;font-size:115.385%;line-height:1;padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important;font-weight:700!important}.vot-dialog-body-container{box-sizing:border-box;gap:var(--vot-space-2);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-3)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-dialog-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-dialog-footer-container{justify-content:flex-end;gap:var(--vot-space-2);flex-wrap:wrap;flex-shrink:0;display:flex;padding:var(--vot-space-3)!important}.vot-dialog-footer-container:empty{padding:var(--vot-space-5) 0 0 0!important}@media (width<=480px){.vot-dialog-footer-container{flex-direction:column;align-items:stretch}.vot-dialog-footer-container>:is(.vot-button,.vot-outlined-button,.vot-text-button){white-space:normal;text-overflow:clip;text-align:center;justify-content:center;align-items:center;width:100%;height:auto;min-height:36px;padding:8px 16px;line-height:1.2;display:flex;overflow:visible}}.vot-inline-loader{aspect-ratio:5;--vot-loader-bg:no-repeat radial-gradient(farthest-side, rgba(var(--vot-onsurface-rgb,0, 0, 0), .38) 94%, transparent);background:var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg);background-size:20% 100%;height:8px;animation:.75s infinite alternate dotsSlide,1.5s infinite alternate dotsFlip}.vot-loader-progress{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));fill:none;stroke:rgb(var(--vot-helper-theme));stroke-width:2px;stroke-linecap:round;transform-origin:50%;transform:rotate(-90deg)}@keyframes dotsSlide{0%,10%{background-position:0 0,0 0,0 0,0 0}33%{background-position:0 0,33.3333% 0,33.3333% 0,33.3333% 0}66%{background-position:0 0,33.3333% 0,66.6667% 0,66.6667% 0}90%,to{background-position:0 0,33.3333% 0,66.6667% 0,100% 0}}@keyframes dotsFlip{0%,49.99%{transform:scale(1)}50%,to{transform:scale(-1)}}.vot-label{font-family:inherit;font-size:16px;line-height:1.5;display:block}.vot-label-text{display:inline}.vot-label-icon{vertical-align:text-bottom;cursor:help;justify-content:center;align-items:center;width:20px;height:20px;margin-left:4px;display:inline-flex}.vot-label-icon>svg{width:20px;height:20px;display:block}.vot-account{justify-content:space-between;align-items:center;gap:1rem;display:flex}.vot-account-container,.vot-account-wrapper,.vot-account-buttons{align-items:center;gap:1rem;display:flex}.vot-account-avatar{min-width:36px;max-width:36px;min-height:36px;max-height:36px;overflow:hidden}.vot-account-avatar-img{object-fit:cover;border-radius:50%;width:36px;height:36px}@property --vot-subtitles-opacity{syntax:\"<number>\";inherits:true;initial-value:.8}@property --vot-subtitles-scale-compensation{syntax:\"<number>\";inherits:true;initial-value:1}.vot-subtitles{--vot-subtitles-background:rgba(var(--vot-surface-rgb,46, 47, 52), var(--vot-subtitles-opacity,.8));--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);background:var(--vot-subtitles-background,#2e2f34cc);width:max-content;inline-size:max-content;color:var(--vot-subtitles-color,#e3e3e3);pointer-events:all;touch-action:none;font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2.2vw), 50px)) * var(--vot-subtitles-scale-compensation,1));-webkit-text-stroke:var(--vot-subtitles-text-stroke-width,clamp(1px, .08em, 2px)) var(--vot-subtitles-text-stroke-color,#000000eb);paint-order:stroke fill;text-shadow:var(--vot-subtitles-text-shadow,0 1px 2px #00000073, 0 2px 8px #00000040);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-synthesis:none;position:relative;--vot-subtitles-font-family:var(--vot-subtitles-font-family-custom,var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif))!important;font-family:var(--vot-subtitles-font-family)!important;font-style:normal!important;font-weight:var(--vot-subtitles-font-weight,500)!important;text-transform:none!important;letter-spacing:normal!important;border-radius:.5em!important;padding:.5em .75em!important;line-height:1.25!important}.vot-subtitles,.vot-subtitles *{-webkit-text-stroke:inherit;paint-order:inherit;font-family:var(--vot-subtitles-font-family)!important}.vot-subtitles{box-sizing:border-box;-webkit-user-select:none;user-select:none;contain:layout paint;isolation:isolate;text-align:center;margin:0 auto;display:block}.vot-subtitles.vot-subtitles--clamped{overflow:hidden}@supports (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{line-clamp:2}}@supports not (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box}}.vot-subtitles{text-wrap:balance;white-space:normal;overflow-wrap:anywhere}.vot-subtitles-widget{--vot-subtitles-anchor-width:100vw;--vot-subtitles-anchor-height:100vh;--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));--vot-subtitles-smart-target-width:42ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.68;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333);--vot-subtitles-smart-max-width:clamp(calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-min-width-ratio)), var(--vot-subtitles-smart-target-width), calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-max-width-ratio)));box-sizing:border-box;z-index:2147483647;--vot-subtitles-fallback-bottom-inset:calc(env(safe-area-inset-bottom,0px) + clamp(56px, 10vh, 220px) + 10px);left:50%;top:calc(100% - var(--vot-subtitles-fallback-bottom-inset));width:max-content;inline-size:max-content;max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);pointer-events:none;will-change:left, top, transform;max-height:100%;display:block;position:absolute;transform:translate(-50%,-100%)}.vot-subtitles-info{flex-direction:column;gap:2px;max-width:100%;display:flex;padding:6px!important}.vot-subtitles-info-service,.vot-subtitles-info-header,.vot-subtitles-info-context{overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}.vot-subtitles-info-service{color:var(--vot-subtitles-context-color,#86919b);margin-bottom:8px!important;font-size:10px!important;line-height:1!important}.vot-subtitles-info-header{color:var(--vot-subtitles-header-color,#fff);margin-bottom:6px!important;font-size:20px!important;font-weight:500!important;line-height:1!important}.vot-subtitles-info-context{color:var(--vot-subtitles-context-color,#86919b);font-size:12px!important;line-height:1.2!important}.vot-subtitles span[data-vot-token=\"1\"]{cursor:pointer;white-space:normal;overflow-wrap:inherit;word-break:normal;position:relative;font-size:inherit!important;font-family:inherit!important;font-style:inherit!important;font-weight:inherit!important;line-height:inherit!important;text-transform:inherit!important;text-decoration:none!important}.vot-subtitles span[data-vot-token=\"1\"].passed{color:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-token=\"1\"]:before{content:\"\";z-index:-1;position:absolute;inset:2px -2px;border-radius:4px!important}.vot-subtitles span[data-vot-token=\"1\"]:hover:before{background:var(--vot-subtitles-hover-color,#ffffff8c)}.vot-subtitles span[data-vot-token=\"1\"].selected:before{background:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-style-italic=\"1\"]{font-style:italic!important}.vot-subtitles span[data-vot-style-bold=\"1\"]{font-weight:700!important}.vot-subtitles span[data-vot-style-underline=\"1\"]{text-decoration:underline!important}.vot-subtitles-layer{pointer-events:none;z-index:2147483647;contain:layout paint;width:100vw!important;height:100vh!important;position:fixed!important;inset:0!important}.vot-subtitles-guides{pointer-events:none;z-index:2147483646;position:absolute;inset:0}.vot-subtitles-guide{background:rgba(var(--vot-primary-rgb,33, 150, 243), .7);box-shadow:0 0 0 1px rgba(var(--vot-primary-rgb,33, 150, 243), .12);opacity:0;transition:opacity .12s linear;position:absolute}.vot-subtitles-guide[data-visible=true]{opacity:1}.vot-subtitles-guide--vertical{width:2px;transform:translate(-50%)}.vot-subtitles-guide--horizontal{height:2px;transform:translateY(-50%)}@media (aspect-ratio<=1){.vot-subtitles-widget{--vot-subtitles-smart-target-width:28ch;--vot-subtitles-smart-min-width-ratio:.8;--vot-subtitles-smart-max-width-ratio:.92;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0296)}}@media (aspect-ratio>=1) and (aspect-ratio<=7/5){.vot-subtitles-widget{--vot-subtitles-smart-target-width:32ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.9;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333)}}@media (width<=900px) and (pointer:coarse){.vot-subtitles-widget{--vot-subtitles-fallback-bottom-inset:env(safe-area-inset-bottom,0px)}}:is(:fullscreen .vot-subtitles-widget,:fullscreen .vot-subtitles-widget){--vot-subtitles-smart-max-width-ratio:.8}:is(:fullscreen .vot-subtitles,:fullscreen .vot-subtitles){font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2vw), 50px)) * var(--vot-subtitles-fullscreen-scale,1) * .95 * var(--vot-subtitles-scale-compensation,1))}#vot-subtitles-info.vot-subtitles-info *{-webkit-user-select:text!important;user-select:text!important}:root{--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif;--vot-primary-rgb:139, 180, 245;--vot-onprimary-rgb:32, 33, 36;--vot-surface-rgb:32, 33, 36;--vot-onsurface-rgb:227, 227, 227;--vot-subtitles-color:rgb(var(--vot-onsurface-rgb,227, 227, 227));--vot-subtitles-passed-color:rgb(var(--vot-primary-rgb,33, 150, 243));--vot-space-1:4px;--vot-space-2:8px;--vot-space-3:12px;--vot-space-4:16px;--vot-space-5:20px;--vot-space-6:24px;--vot-radius-xs:6px;--vot-radius-s:10px;--vot-radius-m:14px;--vot-radius-l:18px;--vot-border-color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .14);--vot-border-color-hover:rgba(var(--vot-onsurface-rgb,227, 227, 227), .22);--vot-shadow-1:0 1px 2px #0000002e, 0 8px 24px #00000024;--vot-shadow-2:0 2px 4px #00000038, 0 12px 32px #00000038;--vot-duration-fast:.12s;--vot-duration-medium:.2s;--vot-duration-slow:.32s;--vot-easing-standard:cubic-bezier(.4, 0, .2, 1);--vot-focus-ring-color:rgba(var(--vot-primary-rgb,139, 180, 245), .9);--vot-focus-ring:0 0 0 2px var(--vot-focus-ring-color);--vot-focus-ring-offset:0 0 0 4px rgba(var(--vot-surface-rgb,32, 33, 36), .9)}vot-block,vot-block *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}vot-block[hidden]:not(.vot-menu):not(.vot-dialog-container),vot-block [hidden]:not(.vot-menu):not(.vot-dialog-container){display:none!important}vot-block{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizelegibility;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%;display:block;--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;visibility:visible!important;font-weight:400!important}vot-block *{font-weight:inherit!important}.vot-portal-local,.vot-subtitles-widget{isolation:isolate}vot-block:focus,vot-block :focus{box-shadow:none!important;outline:none!important}html.vot-keyboard-nav vot-block:focus-visible,html.vot-keyboard-nav vot-block :focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav vot-block:focus,html.vot-keyboard-nav vot-block :focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}@media (prefers-reduced-motion:reduce){.vot-portal-local *,.vot-portal *,.vot-subtitles-widget *{scroll-behavior:auto!important;transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important}}.vot-portal{display:inline}.vot-portal-local{z-index:2147483647;position:fixed;top:0;left:0}";
+	_css(".vot-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-ontheme));background-color:rgb(var(--vot-helper-theme));box-shadow:var(--vot-shadow-1);transition:box-shadow var(--vot-duration-medium) var(--vot-easing-standard);outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;font-weight:500!important}.vot-button:before,.vot-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-button:before{background-color:rgb(var(--vot-helper-ontheme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-button:hover:before{opacity:.08}.vot-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-button:hover,.vot-button:active{box-shadow:var(--vot-shadow-2)}.vot-button[disabled=true]{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .12);color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);box-shadow:none;cursor:initial}.vot-button[disabled=true]:before,.vot-button[disabled=true]:after{opacity:0}.vot-outlined-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:34px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-4)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:500!important}.vot-outlined-button:before,.vot-outlined-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-outlined-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-outlined-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-outlined-button:hover:before{opacity:.04}.vot-outlined-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-outlined-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-outlined-button[disabled=true]:before,.vot-outlined-button[disabled=true]:after{opacity:0}.vot-text-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;min-width:64px;height:36px;color:rgb(var(--vot-helper-theme));background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;margin:0!important;font-weight:500!important}.vot-text-button:before,.vot-text-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-text-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-text-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-text-button:hover:before{opacity:.04}.vot-text-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-text-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-text-button[disabled=true]:before,.vot-text-button[disabled=true]:after{opacity:0}.vot-icon-button{--vot-helper-onsurface:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;width:36px;min-width:36px;height:36px;fill:var(--vot-helper-onsurface);color:var(--vot-helper-onsurface);background-color:#0000;outline:none;font-size:14px;line-height:36px;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:none!important;border-radius:50%!important;margin:0!important;padding:0!important;font-weight:500!important}.vot-icon-button:before,.vot-icon-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-icon-button:before{background-color:var(--vot-helper-onsurface);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-icon-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-icon-button:hover:before{opacity:.04}.vot-icon-button:active:after{opacity:.32;background-size:100% 100%;transition:background-size}.vot-icon-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);fill:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-icon-button[disabled=true]:before,.vot-icon-button[disabled=true]:after{opacity:0}.vot-icon-button svg{fill:inherit;stroke:inherit;width:24px;height:36px}.vot-hotkey{justify-content:flex-start;align-items:center;gap:var(--vot-space-3,12px);flex-wrap:wrap;display:flex}.vot-hotkey-label{word-break:break-word;max-width:80%}.vot-hotkey-button{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));box-sizing:border-box;vertical-align:middle;text-align:center;text-overflow:ellipsis;cursor:pointer;background-color:#0000;outline:none;width:fit-content;min-width:32px;height:fit-content;font-size:15px;line-height:1.5;display:inline-block;position:relative;border-radius:var(--vot-radius-s)!important;padding:0 var(--vot-space-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border:solid 1px var(--vot-border-color)!important;margin:0!important;font-weight:400!important}.vot-hotkey-button:before,.vot-hotkey-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-hotkey-button:before{background-color:rgb(var(--vot-helper-theme));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-hotkey-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-hotkey-button:hover:before{opacity:.04}.vot-hotkey-button:active:after{opacity:.16;background-size:100% 100%;transition:background-size}.vot-hotkey-button[data-status=active]{color:rgb(var(--vot-helper-theme))}.vot-hotkey-button[data-status=active]:before{opacity:.04}.vot-hotkey-button[disabled=true]{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial;background-color:#0000}.vot-hotkey-button[disabled=true]:before,.vot-hotkey-button[disabled=true]:after{opacity:0}.vot-textfield{display:inline-block;--vot-helper-theme:rgb(var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243)))!important;--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;--vot-helper-safari3:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-align:start!important;padding-top:6px!important;font-size:13px!important;line-height:1.4!important;position:relative!important}.vot-textfield>:is(input,textarea){box-sizing:border-box!important;border-style:solid!important;border-width:1px!important;border-color:transparent var(--vot-helper-safari2) var(--vot-helper-safari2)!important;width:100%!important;height:inherit!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;-webkit-text-fill-color:currentColor!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;caret-color:var(--vot-helper-theme)!important;background-color:#0000!important;border-radius:4px!important;margin:0!important;padding:10px!important;transition:border .2s,box-shadow .2s!important;box-shadow:inset 1px 0 #0000,inset -1px 0 #0000,inset 0 -1px #0000!important}.vot-textfield>:is(input,textarea):not(:focus):not(:is(.vot-show-placeholder,.vot-show-placeholer))::placeholder{color:#0000!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown{border-top-color:var(--vot-helper-safari2)!important}.vot-textfield>:is(input,textarea)+span{font-family:inherit;width:100%!important;max-height:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;cursor:text!important;pointer-events:none!important;font-size:75%!important;line-height:15px!important;transition:color .2s,font-size .2s,line-height .2s!important;display:flex!important;position:absolute!important;top:0!important;left:0!important}.vot-textfield>:is(input,textarea):not(:focus):placeholder-shown+span{font-size:inherit!important;line-height:48px!important}.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{content:\"\"!important;box-sizing:border-box!important;border-top:solid 1px var(--vot-helper-safari2)!important;pointer-events:none!important;min-width:10px!important;height:8px!important;margin-top:6px!important;transition:border .2s,box-shadow .2s!important;display:block!important;box-shadow:inset 0 1px #0000!important}.vot-textfield>input+span:before,.vot-textfield>textarea+span:before{border-left:1px solid #0000!important;border-radius:4px 0!important;margin-right:4px!important}.vot-textfield>input+span:after,.vot-textfield>textarea+span:after{border-right:1px solid #0000!important;border-radius:0 4px!important;flex-grow:1!important;margin-left:4px!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:before,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:before{margin-right:0!important}.vot-textfield>input:is(.vot-show-placeholder,.vot-show-placeholer)+span:after,.vot-textfield>textarea:is(.vot-show-placeholder,.vot-show-placeholer)+span:after{margin-left:0!important}.vot-textfield>input:not(:focus):placeholder-shown+span:before,.vot-textfield>input:not(:focus):placeholder-shown+span:after,.vot-textfield>textarea:not(:focus):placeholder-shown+span:before,.vot-textfield>textarea:not(:focus):placeholder-shown+span:after{border-top-color:#0000!important}.vot-textfield:hover>input:not(:disabled),.vot-textfield:hover>textarea:not(:disabled){border-color:transparent var(--vot-helper-safari3) var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled)+span:before,.vot-textfield:hover>input:not(:disabled)+span:after,.vot-textfield:hover>textarea:not(:disabled)+span:before,.vot-textfield:hover>textarea:not(:disabled)+span:after{border-top-color:var(--vot-helper-safari3)!important}.vot-textfield:hover>input:not(:disabled):not(:focus):placeholder-shown,.vot-textfield:hover>textarea:not(:disabled):not(:focus):placeholder-shown{border-color:var(--vot-helper-safari3)!important}.vot-textfield>input:focus,.vot-textfield>textarea:focus{border-color:transparent var(--vot-helper-theme) var(--vot-helper-theme)!important;box-shadow:inset 1px 0 var(--vot-helper-theme), inset -1px 0 var(--vot-helper-theme), inset 0 -1px var(--vot-helper-theme)!important;outline:none!important}.vot-textfield>input:focus+span,.vot-textfield>textarea:focus+span{color:var(--vot-helper-theme)!important}.vot-textfield>input:focus+span:before,.vot-textfield>input:focus+span:after,.vot-textfield>textarea:focus+span:before,.vot-textfield>textarea:focus+span:after{border-top-color:var(--vot-helper-theme)!important;box-shadow:inset 0 1px var(--vot-helper-theme)!important}.vot-textfield>input:disabled,.vot-textfield>input:disabled+span,.vot-textfield>textarea:disabled,.vot-textfield>textarea:disabled+span{border-color:transparent var(--vot-helper-safari1) var(--vot-helper-safari1)!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important;pointer-events:none!important}.vot-textfield>input:disabled+span:before,.vot-textfield>input:disabled+span:after,.vot-textfield>textarea:disabled+span:before,.vot-textfield>textarea:disabled+span:after,.vot-textfield>input:disabled:placeholder-shown,.vot-textfield>input:disabled:placeholder-shown+span,.vot-textfield>textarea:disabled:placeholder-shown,.vot-textfield>textarea:disabled:placeholder-shown+span{border-top-color:var(--vot-helper-safari1)!important}.vot-textfield>input:disabled:placeholder-shown+span:before,.vot-textfield>input:disabled:placeholder-shown+span:after,.vot-textfield>textarea:disabled:placeholder-shown+span:before,.vot-textfield>textarea:disabled:placeholder-shown+span:after{border-top-color:#0000!important}@media not all and (resolution>=.001dpcm){@supports ((-webkit-appearance:none)){.vot-textfield>input,.vot-textfield>input+span,.vot-textfield>textarea,.vot-textfield>textarea+span,.vot-textfield>input+span:before,.vot-textfield>input+span:after,.vot-textfield>textarea+span:before,.vot-textfield>textarea+span:after{transition-duration:.1s!important}}}.vot-checkbox{--vot-checkbox-label-offset:30px;--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));--vot-helper-ontheme:var(--vot-ontheme-rgb,var(--vot-onprimary-rgb,255, 255, 255));z-index:0;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);text-align:start;font-size:16px;line-height:1.5;display:inline-block;position:relative;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;text-transform:none!important}.vot-checkbox-sub{padding-left:var(--vot-checkbox-label-offset)!important}.vot-checkbox>input{appearance:none;z-index:10000;box-sizing:border-box;opacity:1;cursor:pointer;background:0 0;outline:none;width:18px;height:18px;transition:border-color .2s,background-color .2s;display:block;position:absolute;border:2px solid!important;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6)!important;border-radius:2px!important;margin:3px 1px!important;padding:0!important}.vot-checkbox>input+span{box-sizing:border-box;width:inherit;cursor:pointer;font-family:inherit;display:inline-block;position:relative;padding-left:var(--vot-checkbox-label-offset)!important;font-weight:400!important}.vot-checkbox>input+span:before{content:\"\";background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0));opacity:0;pointer-events:none;width:40px;height:40px;transition:opacity .3s,transform .2s;display:block;position:absolute;top:-8px;left:-10px;transform:scale(1);border-radius:50%!important}.vot-checkbox>input+span:after{content:\"\";z-index:10000;pointer-events:none;width:10px;height:5px;transition:border-color .2s;display:block;position:absolute;top:3px;left:1px;transform:translate(3px,4px)rotate(-45deg);box-sizing:content-box!important;border:0 solid #0000!important;border-width:0 0 2px 2px!important}.vot-checkbox>input:checked,.vot-checkbox>input:indeterminate{background-color:rgb(var(--vot-helper-theme));border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox>input:checked+span:before,.vot-checkbox>input:indeterminate+span:before{background-color:rgb(var(--vot-helper-theme))}.vot-checkbox>input:checked+span:after,.vot-checkbox>input:indeterminate+span:after{border-color:rgb(var(--vot-helper-ontheme,255, 255, 255))!important}.vot-checkbox>input:hover{box-shadow:none!important}.vot-checkbox>input:indeterminate+span:after{transform:translate(4px,3px);border-left-width:0!important}.vot-checkbox:hover>input+span:before{opacity:.04}.vot-checkbox:active>input,.vot-checkbox:active:hover>input:not(:disabled){border-color:rgb(var(--vot-helper-theme))!important}.vot-checkbox:active>input:checked{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);border-color:#0000!important}.vot-checkbox:active>input+span:before{opacity:1;transition:transform,opacity;transform:scale(0)}.vot-checkbox>input:disabled{cursor:initial;border-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-checkbox>input:disabled:checked,.vot-checkbox>input:disabled:indeterminate{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);border-color:#0000!important}.vot-checkbox>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38);cursor:initial}.vot-checkbox>input:disabled+span:before{opacity:0;transform:scale(0)}html.vot-keyboard-nav .vot-checkbox>input:focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-checkbox>input:focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}.vot-slider{flex-direction:column;gap:6px;display:flex;width:100%!important;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", BlinkMacSystemFont, system-ui, -apple-system)!important;text-align:start!important;font-size:16px!important;line-height:1.5!important}.vot-slider>span{order:1;margin:0!important;display:block!important}.vot-slider .vot-slider-label{flex-wrap:wrap;align-items:baseline;gap:6px;width:100%;display:inline-flex}.vot-slider-label-value{font-variant-numeric:tabular-nums;margin-left:0!important;font-weight:500!important}.vot-slider .vot-slider-label-text{min-width:0}.vot-slider>input{order:2;appearance:none!important;cursor:pointer!important;background-color:#0000!important;border:none!important;width:100%!important;height:32px!important;margin:0!important;padding:0!important;display:block!important;position:relative!important;top:0!important}.vot-slider>input:hover{box-shadow:none!important}.vot-slider>input:before{content:\"\"!important;width:calc(100% * var(--vot-progress,0))!important;background:rgb(var(--vot-primary-rgb,33, 150, 243))!important;height:2px!important;display:block!important;position:absolute!important;top:calc(50% - 1px)!important}.vot-slider>input:disabled{cursor:default!important;opacity:.38!important}.vot-slider>input:disabled+span{color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-runnable-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-moz-range-track{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)!important}.vot-slider>input:disabled::-webkit-slider-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-thumb{background-color:rgb(var(--vot-onsurface-rgb,0, 0, 0))!important;box-shadow:0 0 0 1px rgb(var(--vot-surface-rgb,255, 255, 255))!important;transform:scale(4)!important}.vot-slider>input:disabled::-moz-range-progress{background-color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87)!important}.vot-slider>input:focus{outline:none!important}.vot-slider>input::-webkit-slider-runnable-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-moz-range-track{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important;border-radius:1px!important;width:100%!important;height:2px!important;margin:15px 0!important}.vot-slider>input::-webkit-slider-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-moz-range-thumb{appearance:none!important;background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;width:2px!important;height:2px!important;box-shadow:none!important;border:none!important;border-radius:50%!important;transition:box-shadow .2s!important;transform:scale(6)!important}.vot-slider>input::-webkit-slider-thumb{-webkit-appearance:none!important;margin:0!important}.vot-slider>input::-moz-range-progress{background-color:rgb(var(--vot-primary-rgb,33, 150, 243))!important;border-radius:1px!important;height:2px!important}.vot-slider>input:focus:not(:focus-visible)::-webkit-slider-thumb{box-shadow:none!important}.vot-slider>input:focus:not(:focus-visible)::-moz-range-thumb{box-shadow:none!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav .vot-slider>input:focus::-webkit-slider-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}html.vot-keyboard-nav .vot-slider>input:focus::-moz-range-thumb{box-shadow:0 0 0 2px rgba(var(--vot-primary-rgb,33, 150, 243), .24)!important}}.vot-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-safari1:rgba(var(--vot-onsurface-rgb,0, 0, 0), .6);--vot-helper-safari2:rgba(var(--vot-onsurface-rgb,0, 0, 0), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;font-size:14px;line-height:1.5;display:flex;font-weight:400!important}.vot-select-outer{cursor:pointer;justify-content:space-between;align-items:center;width:120px;max-width:120px;display:flex;border:1px solid var(--vot-helper-safari1)!important;border-radius:4px!important;padding:0 5px!important;transition:border .2s!important}.vot-select-outer:hover{border-color:var(--vot-helper-safari2)!important}.vot-select-outer[disabled=true]{opacity:.5;cursor:default}.vot-select-outer[disabled=true]:hover{border-color:var(--vot-helper-safari1)!important}.vot-select-title{text-overflow:ellipsis;white-space:nowrap;font-family:inherit;overflow:hidden}.vot-select-arrow-icon{justify-content:center;align-items:center;width:20px;height:32px;display:flex}.vot-select-arrow-icon svg{fill:inherit;stroke:inherit}.vot-select-content-list{flex-direction:column;display:flex}.vot-select-content-list .vot-select-content-item{cursor:pointer;border-radius:8px!important;padding:5px 10px!important}.vot-select-content-list .vot-select-content-item:not([inert]):hover{background-color:#2a2c31}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]{color:rgb(var(--vot-primary-rgb,33, 150, 243));background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .2)}.vot-select-content-list .vot-select-content-item[data-vot-selected=true]:hover{background-color:rgba(var(--vot-primary-rgb,33, 150, 243), .1)!important}.vot-select-content-list .vot-select-content-item[inert]{cursor:default;color:rgba(var(--vot-onsurface-rgb,0, 0, 0), .38)}.vot-header{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;line-height:1.5;font-weight:700!important}.vot-header:not(:first-child){padding-top:8px}.vot-header-level-1{font-size:2em}.vot-header-level-2{font-size:1.5em}.vot-header-level-3{font-size:1.17em}.vot-header-level-4{font-size:1em}.vot-header-level-5{font-size:.83em}.vot-header-level-6{font-size:.67em}.vot-info{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;-webkit-user-select:text;user-select:text;font-size:16px;line-height:1.5;display:flex}.vot-info>:not(:first-child){color:rgba(var(--vot-helper-onsurface-rgb), .5);flex:1;margin-left:8px!important}.vot-details{color:rgba(var(--vot-helper-onsurface-rgb), .87);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif);text-align:start;cursor:pointer;transition:background var(--vot-duration-medium) var(--vot-easing-standard);justify-content:space-between;align-items:center;font-size:16px;line-height:1.5;display:flex;border-radius:.5em!important;margin:-.5em!important;padding:.5em!important}.vot-details-arrow-icon{width:20px;height:32px;fill:rgba(var(--vot-helper-onsurface-rgb), .87);justify-content:center;align-items:center;display:flex;transform:scale(1.25)rotate(-90deg)}.vot-details:hover{background:rgba(var(--vot-onsurface-rgb,0, 0, 0), .06)}.vot-dialog.vot-settings-dialog{width:min(360px,100vw - 24px);font-size:13px;line-height:1.35}.vot-dialog.vot-settings-dialog .vot-dialog-title{padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-body-container{gap:var(--vot-space-2);padding:0 var(--vot-space-3)!important}.vot-dialog.vot-settings-dialog .vot-dialog-footer-container{gap:var(--vot-space-1);padding:var(--vot-space-2)!important}.vot-dialog.vot-settings-dialog .vot-dialog-header-container{min-height:26px}.vot-settings-section{border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);padding:var(--vot-space-2);background:rgba(var(--vot-helper-onsurface-rgb), .03);flex-direction:column;display:flex}.vot-settings-section>*{margin:0!important}.vot-settings-section>*+*{margin-top:var(--vot-space-2)!important}.vot-settings-section-header{border-radius:var(--vot-radius-m);margin:0!important;padding:.3em .4em!important}.vot-settings-section-header .vot-details-arrow-icon{transition:transform var(--vot-duration-medium) var(--vot-easing-standard)}.vot-settings-section-header[data-open=true] .vot-details-arrow-icon{transform:scale(1.25)rotate(0)}.vot-settings-section-content{--vot-settings-control-width:140px;--vot-settings-row-gap:var(--vot-space-2);padding:0 var(--vot-space-1) var(--vot-space-1);flex-direction:column;display:flex}.vot-settings-section-content>*{margin:0!important}.vot-settings-section-content>*+*{margin-top:var(--vot-settings-row-gap)!important}.vot-settings-section-content>.vot-checkbox,.vot-settings-section-content>.vot-hotkey,.vot-settings-section-content>.vot-textfield,.vot-settings-section-content>.vot-select,.vot-settings-section-content>.vot-slider{padding:var(--vot-space-1);box-sizing:border-box;width:100%!important}.vot-settings-section-content>.vot-textfield{gap:var(--vot-space-1);flex-direction:column;padding-top:0!important;display:flex!important}.vot-settings-section-content>.vot-textfield>span{order:0;width:auto!important;max-height:none!important;color:rgba(var(--vot-helper-onsurface-rgb), .72)!important;cursor:default!important;pointer-events:none!important;font-size:11px!important;line-height:1.2!important;display:block!important;position:static!important}.vot-settings-section-content>.vot-textfield>span:before,.vot-settings-section-content>.vot-textfield>span:after{content:none!important;display:none!important}.vot-settings-section-content>.vot-textfield>input,.vot-settings-section-content>.vot-textfield>textarea{transition:border-color var(--vot-duration-fast) var(--vot-easing-standard), background-color var(--vot-duration-fast) var(--vot-easing-standard);order:1;width:100%!important;height:30px!important;padding:0 var(--vot-space-3)!important;border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-s)!important;background:rgba(var(--vot-helper-onsurface-rgb), .04)!important;color:rgba(var(--vot-helper-onsurface-rgb), .9)!important;-webkit-text-fill-color:currentColor!important;box-shadow:none!important}.vot-settings-section-content>.vot-textfield>textarea{resize:vertical;height:auto!important;min-height:60px!important;padding:var(--vot-space-2) var(--vot-space-3)!important}.vot-settings-section-content>.vot-textfield>input::placeholder,.vot-settings-section-content>.vot-textfield>textarea::placeholder{color:rgba(var(--vot-helper-onsurface-rgb), .55)!important}.vot-settings-section-content>.vot-textfield:hover>input,.vot-settings-section-content>.vot-textfield:hover>textarea{border-color:var(--vot-border-color-hover)!important}.vot-settings-section-content>.vot-textfield>input:not(:focus):placeholder-shown,.vot-settings-section-content>.vot-textfield>textarea:not(:focus):placeholder-shown{border-color:var(--vot-border-color)!important}.vot-settings-section-content>.vot-textfield>input:focus,.vot-settings-section-content>.vot-textfield>textarea:focus{border-color:rgba(var(--vot-primary-rgb), .7)!important}.vot-lang-select{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);color:var(--vot-helper-theme);fill:var(--vot-helper-theme);justify-content:space-between;align-items:center;display:flex}.vot-lang-select-icon{justify-content:center;align-items:center;width:32px;height:32px;display:flex}.vot-lang-select-icon svg{fill:inherit;stroke:inherit}@keyframes vot-rail-pulse{0%,to{box-shadow:0 0 0 0 rgba(var(--vot-primary-rgb,139, 180, 245), .16), var(--vot-shadow-1)}50%{box-shadow:0 0 0 8px rgba(var(--vot-primary-rgb,139, 180, 245), 0), var(--vot-shadow-2)}}@keyframes vot-voice-wave{0%,to{transform:scaleY(.58)}50%{transform:scaleY(1)}}@keyframes vot-rail-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-rail{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,227, 227, 227);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .92);--vot-rail-primary-rgb:var(--vot-primary-rgb,139, 180, 245);gap:var(--vot-space-2);padding:var(--vot-space-2);background:linear-gradient(180deg, rgba(var(--vot-surface-rgb,32, 33, 36), .96), rgba(var(--vot-surface-rgb,32, 33, 36), .92));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);z-index:2147483647;-webkit-user-select:none;user-select:none;transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);flex-direction:column;display:flex;position:absolute;opacity:1!important;pointer-events:auto!important;touch-action:none!important;border:1px solid var(--vot-border-color)!important;width:fit-content!important;min-width:0!important;max-width:calc(100vw - 24px)!important;height:fit-content!important;min-height:0!important;max-height:none!important;box-shadow:var(--vot-shadow-1)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:22px!important;flex:none!important;align-self:auto!important}.vot-rail.vot-rail--hidden{transform:translateY(4px)scale(.98);opacity:0!important;pointer-events:none!important}.vot-rail *{box-sizing:border-box!important}.vot-rail .vot-rail-button{color:inherit;fill:inherit;-webkit-tap-highlight-color:transparent;transition:background-color var(--vot-duration-fast) var(--vot-easing-standard), color var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-fast) var(--vot-easing-standard);background:0 0;outline:none;justify-content:center;align-items:center;display:flex;position:relative;border:none!important;border-radius:16px!important;flex:none!important;align-self:auto!important;width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important}.vot-rail .vot-rail-button:focus{box-shadow:inset 0 0 0 2px var(--vot-focus-ring-color);outline:none}.vot-rail .vot-rail-button:focus:not(:focus-visible){box-shadow:none}.vot-rail .vot-rail-button:before,.vot-rail .vot-rail-button:after{content:\"\";opacity:0;position:absolute;inset:0;border-radius:inherit!important}.vot-rail .vot-rail-button:before{background-color:rgb(var(--vot-helper-theme-rgb));transition:opacity var(--vot-duration-medium) var(--vot-easing-standard)}.vot-rail .vot-rail-button:after{transition:opacity var(--vot-duration-slow) var(--vot-easing-standard), background-size var(--vot-duration-slow) var(--vot-easing-standard);background:radial-gradient(circle,currentColor 1%,#0000 1%) 50%/10000% 10000% no-repeat}.vot-rail .vot-rail-button:hover:before{opacity:.05}.vot-rail .vot-rail-button:active:after{opacity:.18;background-size:100% 100%;transition:background-size}.vot-rail .vot-rail-button:active{transform:scale(.96)}.vot-rail .vot-rail-translate-group{background:rgba(var(--vot-helper-theme-rgb), .08);border:1px solid rgba(var(--vot-helper-theme-rgb), .08);align-items:stretch;display:flex;overflow:hidden;border-radius:18px!important;flex:none!important;align-self:auto!important}.vot-rail .vot-rail-button-primary{gap:var(--vot-space-2);border-radius:18px!important;width:46px!important;min-width:46px!important;max-width:none!important;height:46px!important;min-height:46px!important}.vot-rail .vot-rail-button-primary-action{background:0 0;border-radius:0!important}.vot-rail .vot-rail-button-chevron{border-left:1px solid rgba(var(--vot-helper-theme-rgb), .12);background:0 0;justify-content:center;align-items:center;display:flex;border-radius:0!important;width:38px!important;min-width:38px!important;max-width:38px!important;height:46px!important;min-height:46px!important}.vot-rail .vot-translate-button .vot-rail-button-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .72);fill:currentColor}.vot-rail .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button .vot-rail-button-icon{color:#ff61b6}.vot-rail .vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-rail .vot-voice-wave-bar-1{animation-delay:-.3s}.vot-rail .vot-voice-wave-bar-2{animation-delay:-.15s}.vot-rail .vot-voice-wave-bar-3{animation-delay:-.05s}.vot-rail .vot-voice-wave-bar-4{animation-delay:-.2s}.vot-rail .vot-rail-button-label,.vot-rail .vot-rail-button-chevron{display:none}.vot-rail .vot-rail-button-label{white-space:nowrap;font-size:14px;line-height:1.2}.vot-rail[data-position=default],.vot-rail[data-position=top]{flex-direction:row;align-items:center;gap:4px;padding:3px;border-radius:17px!important;min-height:34px!important}.vot-rail[data-position=default] .vot-rail-button,.vot-rail[data-position=top] .vot-rail-button{border-radius:10px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:28px!important;min-height:28px!important;max-height:28px!important}.vot-rail[data-position=default] .vot-rail-button-primary,.vot-rail[data-position=top] .vot-rail-button-primary{gap:5px;border-radius:0!important;width:auto!important;min-width:0!important;max-width:none!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 8px!important}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-chevron{align-items:center;display:flex}.vot-rail[data-position=default] .vot-rail-button-label,.vot-rail[data-position=top] .vot-rail-button-label{font-size:12px;line-height:1}.vot-rail[data-position=default] .vot-rail-button-chevron,.vot-rail[data-position=top] .vot-rail-button-chevron{justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0!important}.vot-rail[data-position=default] .vot-rail-translate-group,.vot-rail[data-position=top] .vot-rail-translate-group{border-radius:11px!important}.vot-rail[data-position=default] svg,.vot-rail[data-position=top] svg{width:16px;height:16px}.vot-rail[data-position=left],.vot-rail[data-position=right],.vot-rail[data-position=left] .vot-rail-translate-group,.vot-rail[data-position=right] .vot-rail-translate-group{flex-direction:column}.vot-rail[data-position=left] .vot-rail-button-primary,.vot-rail[data-position=right] .vot-rail-button-primary{width:46px!important;min-width:46px!important;max-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important}.vot-rail[data-position=left] .vot-rail-button-chevron,.vot-rail[data-position=right] .vot-rail-button-chevron{border-left:none;border-top:1px solid rgba(var(--vot-helper-theme-rgb), .12);width:46px!important;min-width:46px!important;max-width:46px!important;height:24px!important;min-height:24px!important}.vot-rail[data-status=success] .vot-translate-button,.vot-rail[data-status=success] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .16)}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--translate{display:none}.vot-rail[data-status=success] .vot-translate-button .vot-rail-button-icon--voice{display:flex}.vot-rail[data-loading=true][data-voice-mode=standard] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=standard] .vot-rail-button-chevron{color:rgb(var(--vot-rail-primary-rgb));fill:rgb(var(--vot-rail-primary-rgb));background:rgba(var(--vot-rail-primary-rgb), .12)}.vot-rail[data-status=success][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-status=success][data-voice-mode=lively] .vot-rail-button-chevron,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-translate-button,.vot-rail[data-loading=true][data-voice-mode=lively] .vot-rail-button-chevron{color:#ff61b6;fill:#ff61b6;background:#ff61b629}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button{animation:1.6s ease-in-out infinite vot-rail-pulse}.vot-rail[data-status=success][data-voice-playback-state=playing] .vot-translate-button .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-rail[data-status=error] .vot-translate-button,.vot-rail[data-status=error] .vot-rail-button-chevron{color:#f28b82;fill:#f28b82;background:#f28b821f}.vot-rail[data-status=disabled] .vot-translate-button,.vot-rail[data-status=disabled] .vot-rail-button-chevron{color:rgba(var(--vot-helper-theme-rgb), .56);fill:rgba(var(--vot-helper-theme-rgb), .56);background:rgba(var(--vot-helper-theme-rgb), .06)}.vot-rail[data-loading=true] #vot-loading-icon{transform-box:fill-box;transform-origin:50%;animation:.95s linear infinite vot-rail-spin;display:block!important}.vot-rail[data-loading=true] #vot-translate-icon{display:none!important}.vot-rail[data-loading=true] .vot-translate-button .vot-rail-button-icon--voice{display:none}.vot-rail svg{width:22px;height:22px;fill:inherit;stroke:inherit}.vot-rail.vot-has-update-notice{width:max-content!important;max-width:calc(100vw - 24px)!important}.vot-rail.vot-has-update-notice>button:last-child{align-self:stretch!important;margin:4px!important}.vot-rail .vot-subtitles-button[data-subtitles-state=on]{color:#252525;fill:currentColor;background:#f5f5f5}.vot-rail .vot-subtitles-button[data-subtitles-state=off]{color:#bdbdbd}.vot-rail .vot-subtitles-spinner{animation:.9s linear infinite vot-rail-spin}@media (prefers-reduced-motion:reduce){.vot-rail .vot-subtitles-spinner{animation:none}}.vot-voice-mode-menu{width:min(240px,100vw - 24px)}.vot-voice-mode-menu .vot-menu-body-container{flex-direction:column;gap:0;display:flex}@keyframes vot-voice-menu-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.vot-voice-mode-menu-item{cursor:pointer;color:rgb(var(--vot-onsurface-rgb,227, 227, 227));grid-template-columns:18px 1fr 18px;align-items:center;gap:7px;padding:8px 0;display:grid;border-radius:0!important}.vot-voice-mode-menu-item:not(:last-child){border-bottom:1px solid var(--vot-border-color)}.vot-voice-mode-menu-item[data-selected=true]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .18);box-shadow:inset 0 0 0 1px rgba(var(--vot-primary-rgb,139, 180, 245), .32)}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard]{background:rgba(var(--vot-primary-rgb,139, 180, 245), .2)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively]{background:#ff61b633;box-shadow:inset 0 0 0 1px #ff61b647}.vot-voice-mode-menu-item[data-disabled=true]{opacity:.6}.vot-voice-mode-menu-item-icon,.vot-voice-mode-menu-item-check{fill:currentColor;justify-content:center;align-items:center;width:18px;height:18px;display:flex}.vot-voice-mode-menu-item-icon{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .64)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-icon{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-mode=lively] .vot-voice-mode-menu-item-icon{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245))}.vot-voice-mode-menu-item[data-selected=true][data-mode=standard] .vot-voice-mode-menu-item-description{color:rgba(var(--vot-primary-rgb,139, 180, 245), .88)}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-title,.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-check{color:#ff61b6}.vot-voice-mode-menu-item[data-selected=true][data-mode=lively] .vot-voice-mode-menu-item-description{color:#ff61b6e0}.vot-voice-wave-bar{transform-box:fill-box;transform-origin:bottom}.vot-voice-wave-bar-1{animation-delay:-.3s}.vot-voice-wave-bar-2{animation-delay:-.15s}.vot-voice-wave-bar-3{animation-delay:-.05s}.vot-voice-wave-bar-4{animation-delay:-.2s}.vot-voice-mode-menu-item-content{flex-direction:column;gap:2px;min-width:0;display:flex}.vot-voice-mode-menu-item-title{font-size:12px;line-height:1.3;font-weight:500!important}.vot-voice-mode-menu-item-description{color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .7);font-size:10px;line-height:1.3}.vot-voice-mode-menu-item-check{color:rgb(var(--vot-primary-rgb,139, 180, 245));opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard)}.vot-voice-mode-menu-item[data-selected=true] .vot-voice-mode-menu-item-check{opacity:1}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check svg{display:none}.vot-voice-mode-menu-item[data-selected=true][data-loading=true] .vot-voice-mode-menu-item-check:before{content:\"\";border:2px solid;border-right-color:#0000;border-radius:50%;width:12px;height:12px;animation:.9s linear infinite vot-voice-menu-spin}.vot-voice-mode-menu-item[data-selected=true][data-playback-state=playing] .vot-voice-wave-bar{animation:.9s ease-in-out infinite vot-voice-wave}.vot-tooltip{--vot-helper-theme-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-theme:rgba(var(--vot-helper-theme-rgb), .87);--vot-helper-ondialog:rgb(var(--vot-ondialog-rgb,37, 38, 40));--vot-helper-border:rgb(var(--vot-tooltip-border,69, 69, 69));-webkit-user-select:none;user-select:none;background:rgb(var(--vot-surface-rgb,255, 255, 255));color:var(--vot-helper-theme);fill:var(--vot-helper-theme);cursor:default;z-index:2147483647;opacity:0;align-items:center;width:max-content;max-width:calc(100vw - 10px);height:max-content;font-size:14px;line-height:1.5;transition:opacity .5s;display:flex;position:absolute;inset:0;overflow:hidden;box-shadow:0 1px 3px #0000001f;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;border-radius:4px!important;padding:4px 8px!important}.vot-tooltip[data-trigger=click]{-webkit-user-select:text;user-select:text}.vot-tooltip.vot-tooltip-bordered{border:1px solid var(--vot-helper-border)}.vot-tooltip *{box-sizing:border-box!important;font-family:inherit!important}.vot-menu{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-settings-control-width:clamp(90px, 45%, 140px);pointer-events:auto;-webkit-user-select:none;user-select:none;background-color:var(--vot-helper-surface);color:var(--vot-helper-onsurface);cursor:default;z-index:2147483646;visibility:visible;opacity:1;transform-origin:top;width:fit-content;min-width:220px;max-width:min(90vw,360px);transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;position:absolute;top:calc(5rem + 48px);left:50%;overflow:hidden;transform:translate(-50%)scale(1);border:1px solid var(--vot-border-color)!important;border-radius:var(--vot-radius-m)!important;box-shadow:var(--vot-shadow-2)!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important}.vot-menu.vot-menu--fixed-anchor{transform-origin:0 0;transform:none}.vot-menu *{box-sizing:border-box!important}.vot-menu[hidden]{pointer-events:none;visibility:hidden;opacity:0;transform:translate(-50%,-4px)scale(.98);display:block!important}.vot-menu.vot-menu--fixed-anchor[hidden]{transform:translateY(-4px)scale(.98)}.vot-menu-content-wrapper{min-width:220px;min-height:70px;max-height:calc(var(--vot-container-height,75vh) - (5rem + 32px + 16px) * 2);flex-direction:column;display:flex;overflow:auto}.vot-menu-header-container{flex-shrink:0;align-items:center;min-height:31px;display:flex;padding-inline-end:var(--vot-space-2)!important}.vot-menu-header-container:empty{padding:0 0 16px!important}.vot-menu-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-menu-title-container{font-size:inherit;text-align:start;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-menu-title{flex:1;font-size:13px;line-height:1;padding:var(--vot-space-2)!important;font-weight:500!important}.vot-menu-body-container{box-sizing:border-box;gap:var(--vot-space-1);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-2)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-menu-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-menu-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-menu-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-menu-footer-container{flex-shrink:0;justify-content:flex-end;display:flex;padding:var(--vot-space-2)!important}.vot-menu-footer-container:empty{padding:var(--vot-space-4) 0 0 0!important}.vot-menu .vot-select--labeled>.vot-select-outer{margin-left:auto}.vot-menu[data-position=left]{transform-origin:0;top:12.5vh;left:240px}.vot-menu[data-position=right]{transform-origin:100%;top:12.5vh;left:auto;right:-80px}.vot-dialog{--vot-helper-surface-rgb:var(--vot-surface-rgb,255, 255, 255);--vot-helper-surface:rgb(var(--vot-helper-surface-rgb));--vot-helper-onsurface-rgb:var(--vot-onsurface-rgb,0, 0, 0);--vot-helper-onsurface:rgba(var(--vot-helper-onsurface-rgb), .87);--vot-dialog-viewport-margin:16px;--vot-dialog-max-height:75vh;max-width:initial;max-height:initial;width:min(var(--vot-dialog-width,360px), 100% - 24px);border:1px solid var(--vot-border-color);border-radius:var(--vot-radius-l);background-color:var(--vot-helper-surface);height:fit-content;color:var(--vot-helper-onsurface);box-shadow:var(--vot-shadow-2);-webkit-user-select:none;user-select:none;visibility:visible;opacity:1;transform-origin:50%;transition:opacity var(--vot-duration-medium) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);font-size:13px;line-height:1.4;display:block;position:fixed;inset-block:0;inset-inline:0;overflow:auto hidden;transform:scale(1);font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;margin:auto!important;padding:0!important}[hidden]>.vot-dialog{pointer-events:none;opacity:0;transition:opacity var(--vot-duration-fast) var(--vot-easing-standard), transform var(--vot-duration-medium) var(--vot-easing-standard);transform:translateY(-4px)scale(.98)}.vot-dialog[data-vertical-align=top]{inset-block-start:var(--vot-dialog-viewport-margin);inset-block-end:auto;margin:0 auto!important}.vot-dialog-container{visibility:visible;z-index:2147483647;position:absolute}.vot-dialog-container[hidden]{pointer-events:none;visibility:hidden;display:block!important}.vot-dialog-container *{box-sizing:border-box!important}.vot-dialog-backdrop{opacity:1;background-color:#0009;transition:opacity .3s;position:fixed;inset:0}[hidden]>.vot-dialog-backdrop{pointer-events:none;opacity:0}.vot-dialog-content-wrapper{max-height:var(--vot-dialog-max-height,75vh);flex-direction:column;display:flex;overflow:auto}.vot-dialog-header-container{flex-shrink:0;align-items:flex-start;min-height:31px;display:flex}.vot-dialog-header-container:empty{padding:0 0 20px}.vot-dialog-header-container>.vot-icon-button{margin-inline-end:var(--vot-space-1)!important;margin-top:var(--vot-space-1)!important}.vot-dialog-title-container{font-size:inherit;outline:0;flex:1;display:flex;font-weight:inherit!important;margin:0!important}.vot-dialog-title{flex:1;font-size:115.385%;line-height:1;padding:var(--vot-space-3) var(--vot-space-3) var(--vot-space-2)!important;font-weight:700!important}.vot-dialog-body-container{box-sizing:border-box;gap:var(--vot-space-2);overscroll-behavior:contain;flex-direction:column;min-height:1.375rem;display:flex;overflow:auto;padding:0 var(--vot-space-3)!important;scrollbar-color:rgba(var(--vot-helper-onsurface-rgb), .1) var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-track{background:var(--vot-helper-surface)!important;width:12px!important;height:12px!important}.vot-dialog-body-container::-webkit-scrollbar-thumb{border-radius:1ex;background:rgba(var(--vot-helper-onsurface-rgb), .1)!important;border:5px solid var(--vot-helper-surface)!important}.vot-dialog-body-container::-webkit-scrollbar-thumb:hover{border-width:3px!important}.vot-dialog-body-container::-webkit-scrollbar-corner{background:var(--vot-helper-surface)!important}.vot-dialog-footer-container{justify-content:flex-end;gap:var(--vot-space-2);flex-wrap:wrap;flex-shrink:0;display:flex;padding:var(--vot-space-3)!important}.vot-dialog-footer-container:empty{padding:var(--vot-space-5) 0 0 0!important}@media (width<=480px){.vot-dialog-footer-container{flex-direction:column;align-items:stretch}.vot-dialog-footer-container>:is(.vot-button,.vot-outlined-button,.vot-text-button){white-space:normal;text-overflow:clip;text-align:center;justify-content:center;align-items:center;width:100%;height:auto;min-height:36px;padding:8px 16px;line-height:1.2;display:flex;overflow:visible}}.vot-inline-loader{aspect-ratio:5;--vot-loader-bg:no-repeat radial-gradient(farthest-side, rgba(var(--vot-onsurface-rgb,0, 0, 0), .38) 94%, transparent);background:var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg), var(--vot-loader-bg);background-size:20% 100%;height:8px;animation:.75s infinite alternate dotsSlide,1.5s infinite alternate dotsFlip}.vot-loader-progress{--vot-helper-theme:var(--vot-theme-rgb,var(--vot-primary-rgb,33, 150, 243));fill:none;stroke:rgb(var(--vot-helper-theme));stroke-width:2px;stroke-linecap:round;transform-origin:50%;transform:rotate(-90deg)}@keyframes dotsSlide{0%,10%{background-position:0 0,0 0,0 0,0 0}33%{background-position:0 0,33.3333% 0,33.3333% 0,33.3333% 0}66%{background-position:0 0,33.3333% 0,66.6667% 0,66.6667% 0}90%,to{background-position:0 0,33.3333% 0,66.6667% 0,100% 0}}@keyframes dotsFlip{0%,49.99%{transform:scale(1)}50%,to{transform:scale(-1)}}.vot-label{font-family:inherit;font-size:16px;line-height:1.5;display:block}.vot-label-text{display:inline}.vot-label-icon{vertical-align:text-bottom;cursor:help;justify-content:center;align-items:center;width:20px;height:20px;margin-left:4px;display:inline-flex}.vot-label-icon>svg{width:20px;height:20px;display:block}.vot-account{justify-content:space-between;align-items:center;gap:1rem;display:flex}.vot-account-container,.vot-account-wrapper,.vot-account-buttons{align-items:center;gap:1rem;display:flex}.vot-account-avatar{min-width:36px;max-width:36px;min-height:36px;max-height:36px;overflow:hidden}.vot-account-avatar-img{object-fit:cover;border-radius:50%;width:36px;height:36px}@property --vot-subtitles-opacity{syntax:\"<number>\";inherits:true;initial-value:.8}@property --vot-subtitles-scale-compensation{syntax:\"<number>\";inherits:true;initial-value:1}.vot-subtitles{--vot-subtitles-background:rgba(var(--vot-surface-rgb,46, 47, 52), var(--vot-subtitles-opacity,.8));--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);background:var(--vot-subtitles-background,#2e2f34cc);width:max-content;inline-size:max-content;color:var(--vot-subtitles-color,#e3e3e3);pointer-events:all;touch-action:none;font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2.2vw), 50px)) * var(--vot-subtitles-scale-compensation,1));-webkit-text-stroke:var(--vot-subtitles-text-stroke-width,clamp(1px, .08em, 2px)) var(--vot-subtitles-text-stroke-color,#000000eb);paint-order:stroke fill;text-shadow:var(--vot-subtitles-text-shadow,0 1px 2px #00000073, 0 2px 8px #00000040);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-synthesis:none;position:relative;--vot-subtitles-font-family:var(--vot-subtitles-font-family-custom,var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif))!important;font-family:var(--vot-subtitles-font-family)!important;font-style:normal!important;font-weight:var(--vot-subtitles-font-weight,500)!important;text-transform:none!important;letter-spacing:normal!important;border-radius:.5em!important;padding:.5em .75em!important;line-height:1.25!important}.vot-subtitles,.vot-subtitles *{-webkit-text-stroke:inherit;paint-order:inherit;font-family:var(--vot-subtitles-font-family)!important}.vot-subtitles{box-sizing:border-box;-webkit-user-select:none;user-select:none;contain:layout paint;isolation:isolate;text-align:center;margin:0 auto;display:block}.vot-subtitles.vot-subtitles--clamped{overflow:hidden}@supports (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{line-clamp:2}}@supports not (line-clamp:2){.vot-subtitles.vot-subtitles--clamped{-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box}}.vot-subtitles{text-wrap:balance;white-space:normal;overflow-wrap:anywhere}.vot-subtitles-widget{--vot-subtitles-anchor-width:100vw;--vot-subtitles-anchor-height:100vh;--vot-subtitles-effective-max-width:var(--vot-subtitles-max-width,var(--vot-subtitles-smart-max-width,70vw));--vot-subtitles-smart-target-width:42ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.68;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333);--vot-subtitles-smart-max-width:clamp(calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-min-width-ratio)), var(--vot-subtitles-smart-target-width), calc(var(--vot-subtitles-anchor-width) * var(--vot-subtitles-smart-max-width-ratio)));box-sizing:border-box;z-index:2147483647;--vot-subtitles-fallback-bottom-inset:calc(env(safe-area-inset-bottom,0px) + clamp(56px, 10vh, 220px) + 10px);left:50%;top:calc(100% - var(--vot-subtitles-fallback-bottom-inset));width:max-content;inline-size:max-content;max-width:var(--vot-subtitles-effective-max-width);max-inline-size:var(--vot-subtitles-effective-max-width);pointer-events:none;will-change:left, top, transform;max-height:100%;display:block;position:absolute;transform:translate(-50%,-100%)}.vot-subtitles-info{flex-direction:column;gap:2px;max-width:100%;display:flex;padding:6px!important}.vot-subtitles-info-service,.vot-subtitles-info-header,.vot-subtitles-info-context{overflow-wrap:anywhere;word-break:break-word;white-space:normal!important}.vot-subtitles-info-service{color:var(--vot-subtitles-context-color,#86919b);margin-bottom:8px!important;font-size:10px!important;line-height:1!important}.vot-subtitles-info-header{color:var(--vot-subtitles-header-color,#fff);margin-bottom:6px!important;font-size:20px!important;font-weight:500!important;line-height:1!important}.vot-subtitles-info-context{color:var(--vot-subtitles-context-color,#86919b);font-size:12px!important;line-height:1.2!important}.vot-subtitles span[data-vot-token=\"1\"]{cursor:pointer;white-space:normal;overflow-wrap:inherit;word-break:normal;position:relative;font-size:inherit!important;font-family:inherit!important;font-style:inherit!important;font-weight:inherit!important;line-height:inherit!important;text-transform:inherit!important;text-decoration:none!important}.vot-subtitles span[data-vot-token=\"1\"].passed{color:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-token=\"1\"]:before{content:\"\";z-index:-1;position:absolute;inset:2px -2px;border-radius:4px!important}.vot-subtitles span[data-vot-token=\"1\"]:hover:before{background:var(--vot-subtitles-hover-color,#ffffff8c)}.vot-subtitles span[data-vot-token=\"1\"].selected:before{background:var(--vot-subtitles-passed-color,#2196f3)}.vot-subtitles span[data-vot-style-italic=\"1\"]{font-style:italic!important}.vot-subtitles span[data-vot-style-bold=\"1\"]{font-weight:700!important}.vot-subtitles span[data-vot-style-underline=\"1\"]{text-decoration:underline!important}.vot-subtitles-layer{pointer-events:none;z-index:2147483647;contain:layout paint;width:100vw!important;height:100vh!important;position:fixed!important;inset:0!important}.vot-subtitles-guides{pointer-events:none;z-index:2147483646;position:absolute;inset:0}.vot-subtitles-guide{background:rgba(var(--vot-primary-rgb,33, 150, 243), .7);box-shadow:0 0 0 1px rgba(var(--vot-primary-rgb,33, 150, 243), .12);opacity:0;transition:opacity .12s linear;position:absolute}.vot-subtitles-guide[data-visible=true]{opacity:1}.vot-subtitles-guide--vertical{width:2px;transform:translate(-50%)}.vot-subtitles-guide--horizontal{height:2px;transform:translateY(-50%)}@media (aspect-ratio<=1){.vot-subtitles-widget{--vot-subtitles-smart-target-width:28ch;--vot-subtitles-smart-min-width-ratio:.8;--vot-subtitles-smart-max-width-ratio:.92;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0296)}}@media (aspect-ratio>=1) and (aspect-ratio<=7/5){.vot-subtitles-widget{--vot-subtitles-smart-target-width:32ch;--vot-subtitles-smart-min-width-ratio:.55;--vot-subtitles-smart-max-width-ratio:.9;--vot-subtitles-smart-font-preferred:calc(var(--vot-subtitles-anchor-height) * .0333)}}@media (width<=900px) and (pointer:coarse){.vot-subtitles-widget{--vot-subtitles-fallback-bottom-inset:env(safe-area-inset-bottom,0px)}}:is(:fullscreen .vot-subtitles-widget,:fullscreen .vot-subtitles-widget){--vot-subtitles-smart-max-width-ratio:.8}:is(:fullscreen .vot-subtitles,:fullscreen .vot-subtitles){font-size:calc(var(--vot-subtitles-font-size,clamp(18px, var(--vot-subtitles-smart-font-preferred,2vw), 50px)) * var(--vot-subtitles-fullscreen-scale,1) * .95 * var(--vot-subtitles-scale-compensation,1))}#vot-subtitles-info.vot-subtitles-info *{-webkit-user-select:text!important;user-select:text!important}:root{--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif;--vot-primary-rgb:139, 180, 245;--vot-onprimary-rgb:32, 33, 36;--vot-surface-rgb:32, 33, 36;--vot-onsurface-rgb:227, 227, 227;--vot-subtitles-color:rgb(var(--vot-onsurface-rgb,227, 227, 227));--vot-subtitles-passed-color:rgb(var(--vot-primary-rgb,33, 150, 243));--vot-space-1:4px;--vot-space-2:8px;--vot-space-3:12px;--vot-space-4:16px;--vot-space-5:20px;--vot-space-6:24px;--vot-radius-xs:6px;--vot-radius-s:10px;--vot-radius-m:14px;--vot-radius-l:18px;--vot-border-color:rgba(var(--vot-onsurface-rgb,227, 227, 227), .14);--vot-border-color-hover:rgba(var(--vot-onsurface-rgb,227, 227, 227), .22);--vot-shadow-1:0 1px 2px #0000002e, 0 8px 24px #00000024;--vot-shadow-2:0 2px 4px #00000038, 0 12px 32px #00000038;--vot-duration-fast:.12s;--vot-duration-medium:.2s;--vot-duration-slow:.32s;--vot-easing-standard:cubic-bezier(.4, 0, .2, 1);--vot-focus-ring-color:rgba(var(--vot-primary-rgb,139, 180, 245), .9);--vot-focus-ring:0 0 0 2px var(--vot-focus-ring-color);--vot-focus-ring-offset:0 0 0 4px rgba(var(--vot-surface-rgb,32, 33, 36), .9)}vot-block,vot-block *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}vot-block[hidden]:not(.vot-menu):not(.vot-dialog-container),vot-block [hidden]:not(.vot-menu):not(.vot-dialog-container){display:none!important}vot-block{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizelegibility;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%;display:block;--vot-font-family:\"Roboto\", \"Segoe UI\", system-ui, sans-serif!important;font-family:var(--vot-font-family,\"Roboto\", \"Segoe UI\", system-ui, sans-serif)!important;visibility:visible!important;font-weight:400!important}vot-block *{font-weight:inherit!important}.vot-portal-local,.vot-subtitles-widget{isolation:isolate}vot-block:focus,vot-block :focus{box-shadow:none!important;outline:none!important}html.vot-keyboard-nav vot-block:focus-visible,html.vot-keyboard-nav vot-block :focus-visible{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}@supports not selector(:focus-visible){html.vot-keyboard-nav vot-block:focus,html.vot-keyboard-nav vot-block :focus{box-shadow:var(--vot-focus-ring), var(--vot-focus-ring-offset)!important}}@media (prefers-reduced-motion:reduce){.vot-portal-local *,.vot-portal *,.vot-subtitles-widget *{scroll-behavior:auto!important;transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important}}.vot-portal{display:inline}.vot-portal-local{z-index:2147483647;position:fixed;top:0;left:0}");
 	function initKeyboardNavigationMode() {
 		if (globalThis.__votKeyboardNavInitialized) return;
 		globalThis.__votKeyboardNavInitialized = true;
@@ -31217,6 +31939,8 @@
 			this._position = this.container.dataset.position = position;
 		}
 	};
+	var SUBTITLES_OFF_ICON = w`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 10h4m3 0h5M6 14h7m3 0h2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+	var SUBTITLES_LOADING_ICON = w`<svg viewBox="0 0 24 24" aria-hidden="true" class="vot-subtitles-spinner"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2.5"/><path d="M12 4a8 8 0 0 1 8 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>`;
 	var VOTRail = class {
 		static calcPosition(percentX, isBigContainer) {
 			if (!isBigContainer) return "default";
@@ -31290,7 +32014,9 @@
 				"vot-subtitles-button"
 			]);
 			UI.makeButtonLike(subtitlesButton, { ariaLabel: "Subtitles" });
-			D(SUBTITLES_ICON, subtitlesButton);
+			subtitlesButton.dataset.subtitlesState = "off";
+			subtitlesButton.setAttribute("aria-pressed", "false");
+			D(SUBTITLES_OFF_ICON, subtitlesButton);
 			subtitlesButton.setAttribute("title", "Subtitles");
 			const pipButton = UI.createEl("vot-block", [
 				"vot-rail-button",
@@ -31347,6 +32073,14 @@
 		}
 		showPiPButton(visible) {
 			this.pipButton.hidden = !visible;
+			return this;
+		}
+		setSubtitlesState(state) {
+			const button = this.subtitlesButton;
+			button.dataset.subtitlesState = state;
+			button.setAttribute("aria-pressed", String(state === "on"));
+			button.setAttribute("aria-busy", String(state === "loading"));
+			D(state === "on" ? SUBTITLES_ICON : state === "loading" ? SUBTITLES_LOADING_ICON : SUBTITLES_OFF_ICON, button);
 			return this;
 		}
 		showSubtitlesButton(visible) {
@@ -31412,6 +32146,782 @@
 			left: Math.max(boundsLeft, Math.min(Math.max(boundsLeft, boundsRight - menuWidth), desiredLeft)),
 			top: Math.max(boundsTop, Math.min(lastTop, desiredTop + menuHeight <= boundsBottom ? desiredTop : Math.max(boundsTop, fallbackTop ?? lastTop)))
 		};
+	}
+	var mobileCache = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+	var defaults = {
+		enabled: true,
+		save: true,
+		download: true,
+		mb: mobileCache ? 500 : 2048,
+		days: 30,
+		evict: true
+	};
+	var prefsKey = "fork-audio-cache-settings-v7";
+	function cachePrefs() {
+		try {
+			const p = JSON.parse(localStorage.getItem(prefsKey) || "{}");
+			return {
+				enabled: p.enabled !== false,
+				save: p.save ?? p.enabled !== false,
+				download: p.download ?? p.enabled !== false,
+				mb: typeof p.mb === "number" && Number.isFinite(p.mb) && p.mb >= 0 ? p.mb : defaults.mb,
+				days: typeof p.days === "number" && Number.isFinite(p.days) && p.days >= 0 ? p.days : 30,
+				evict: p.evict !== false
+			};
+		} catch {
+			return { ...defaults };
+		}
+	}
+	function cacheLimit() {
+		const mb = cachePrefs().mb;
+		return mb === 0 ? Infinity : mb * 1048576;
+	}
+	var chunkSize = (mobileCache ? 256 : 1024) * 1024;
+	function audioDb() {
+		return new Promise((resolve, reject) => {
+			const r = indexedDB.open("fork-audio-v5", 1);
+			r.onupgradeneeded = () => {
+				r.result.createObjectStore("files", { keyPath: "key" });
+				r.result.createObjectStore("chunks");
+			};
+			r.onsuccess = () => resolve(r.result);
+			r.onerror = () => reject(r.error);
+			r.onblocked = () => reject(new Error("cache blocked"));
+		});
+	}
+	function dbRead(db, store, key) {
+		return new Promise((resolve, reject) => {
+			const tx = db.transaction(store);
+			const r = key === void 0 ? tx.objectStore(store).getAll() : tx.objectStore(store).get(key);
+			r.onsuccess = () => resolve(r.result);
+			r.onerror = () => reject(r.error);
+		});
+	}
+	function dbWrite(db, stores, fn) {
+		return new Promise((resolve, reject) => {
+			const tx = db.transaction(stores, "readwrite");
+			tx.oncomplete = () => resolve();
+			tx.onabort = tx.onerror = () => reject(tx.error);
+			fn(tx);
+		});
+	}
+	async function deleteAudio(db, key) {
+		const storageKey = (await dbRead(db, "files", key))?.storageKey || key;
+		await dbWrite(db, ["files", "chunks"], (tx) => {
+			tx.objectStore("files").delete(key);
+			tx.objectStore("chunks").delete(IDBKeyRange.bound([storageKey, 0], [storageKey, Number.MAX_SAFE_INTEGER]));
+		});
+	}
+	var cacheProgress = new Map();
+	var activeAudioKeys = new Map();
+	function pinAudio(key) {
+		activeAudioKeys.set(key, (activeAudioKeys.get(key) || 0) + 1);
+	}
+	function unpinAudio(key) {
+		const n = (activeAudioKeys.get(key) || 1) - 1;
+		if (n) activeAudioKeys.set(key, n);
+		else activeAudioKeys.delete(key);
+	}
+	async function pruneAudio(db, reserve, protectedKey, staged = 0, force = false) {
+		const prefs = cachePrefs();
+		const records = (await dbRead(db, "files")).sort((a, b) => a.used - b.used);
+		let total = records.reduce((n, r) => n + r.size, 0);
+		let free = Infinity;
+		try {
+			const estimate = await navigator.storage?.estimate?.();
+			if (estimate?.quota !== void 0 && estimate.usage !== void 0) free = Math.max(0, estimate.quota - estimate.usage);
+		} catch {}
+		for (const r of records) {
+			if (r.key === protectedKey || activeAudioKeys.has(r.key)) continue;
+			if (prefs.days > 0 && Date.now() - r.used > prefs.days * 864e5 || prefs.evict && (total + staged + reserve > cacheLimit() || reserve > free || force)) {
+				await deleteAudio(db, r.key);
+				total -= r.size;
+				free += r.size;
+				force = false;
+				console.info("[FORK][AudioCache] evicted", { bytes: r.size });
+			}
+		}
+		if (total + staged + reserve > cacheLimit() || reserve > free) throw new Error("cache capacity");
+	}
+	async function writeWithEviction(db, stores, fn, key, staged, reserve) {
+		while (true) try {
+			await dbWrite(db, stores, fn);
+			return;
+		} catch (error) {
+			if (error?.name !== "QuotaExceededError") throw error;
+			const before = (await dbRead(db, "files")).length;
+			await pruneAudio(db, reserve, key, staged, true);
+			if ((await dbRead(db, "files")).length >= before) throw error;
+		}
+	}
+	function audioKey(url) {
+		const u = new URL(url);
+		if (u.hostname === "vtrans.s3-private.mds.yandex.net" && /\.mp3$/i.test(u.pathname)) return u.origin + u.pathname;
+		return u.href;
+	}
+	async function readAudio(db, record, signal) {
+		const started = performance.now();
+		const parts = [];
+		for (let offset = 0; offset < record.count; offset += 16) {
+			if (signal.aborted) throw new Error("aborted");
+			const batch = await new Promise((resolve, reject) => {
+				const tx = db.transaction("chunks", "readonly"), store = tx.objectStore("chunks");
+				const result = [];
+				tx.oncomplete = () => resolve(result);
+				tx.onabort = tx.onerror = () => reject(tx.error);
+				for (let i = offset; i < Math.min(offset + 16, record.count); i++) {
+					const request = store.get([record.storageKey || record.key, i]);
+					request.onsuccess = () => {
+						if (!(request.result instanceof Blob)) {
+							tx.abort();
+							return;
+						}
+						result[i - offset] = request.result;
+					};
+				}
+			});
+			parts.push(...batch);
+		}
+		if (signal.aborted) throw new Error("aborted");
+		const blob = new Blob(parts, { type: record.type });
+		if (blob.size !== record.size || !blob.size) throw new Error("incomplete cache");
+		console.info("[FORK][AudioCache] read complete", {
+			bytes: blob.size,
+			chunks: record.count,
+			ms: Math.round(performance.now() - started)
+		});
+		return blob;
+	}
+	var aliasPrefix = "fork-audio-alias-v1:";
+	function rememberForkAudio(alias, url, lively) {
+		try {
+			if (!(cachePrefs().enabled || cachePrefs().save) || !/^https?:\/\//i.test(url)) return;
+			const key = audioKey(url);
+			if (key.includes("?")) return;
+			localStorage.setItem(aliasPrefix + alias, JSON.stringify({
+				key,
+				lively
+			}));
+		} catch {}
+	}
+	function forgetForkAudio(alias) {
+		try {
+			localStorage.removeItem(aliasPrefix + alias);
+		} catch {}
+	}
+	var preparedAudio = new Map();
+	async function lookupForkAudio(alias, signal, failed) {
+		if (!cachePrefs().enabled || signal.aborted) return null;
+		let db;
+		try {
+			const entry = JSON.parse(localStorage.getItem(aliasPrefix + alias) || "null");
+			if (!entry || typeof entry.key !== "string") return null;
+			db = await audioDb();
+			const record = await dbRead(db, "files", entry.key);
+			if (!record || cachePrefs().days > 0 && Date.now() - record.used > cachePrefs().days * 864e5) {
+				forgetForkAudio(alias);
+				return null;
+			}
+			pinAudio(record.key);
+			try {
+				const blob = await readAudio(db, record, signal);
+				if (signal.aborted) return null;
+				record.used = Date.now();
+				await dbWrite(db, ["files"], (tx) => {
+					tx.objectStore("files").put(record);
+				});
+				if (signal.aborted) return null;
+				const url = URL.createObjectURL(blob);
+				preparedAudio.set(url, {
+					key: record.key,
+					failed
+				});
+				pinAudio(record.key);
+				console.info("[FORK][AudioCache] cache hit before API", { bytes: blob.size });
+				return {
+					url,
+					usedLivelyVoice: Boolean(entry.lively)
+				};
+			} finally {
+				unpinAudio(record.key);
+			}
+		} catch {
+			if (!signal.aborted) forgetForkAudio(alias);
+			return null;
+		} finally {
+			db?.close();
+		}
+	}
+	function discardForkAudio(url) {
+		const p = preparedAudio.get(url);
+		if (p) {
+			preparedAudio.delete(url);
+			unpinAudio(p.key);
+			URL.revokeObjectURL(url);
+		}
+	}
+	var ForkNativeAudioPlayer = class {
+		video;
+		debug;
+		audio = new Audio();
+		source = "";
+		pending = null;
+		buffering = false;
+		selecting = null;
+		sourceGeneration = 0;
+		recoveryDownload = null;
+		cacheTask = null;
+		fallbackUrl = "";
+		waitForReady(generation, timeout = 12e3) {
+			const a = this.audio;
+			return new Promise((resolve) => {
+				let timer;
+				const deadline = Date.now() + timeout;
+				const check = () => {
+					if (generation !== this.sourceGeneration || a.error || a.readyState >= 2 || Date.now() >= deadline) {
+						clearInterval(timer);
+						for (const event of events) a.removeEventListener(event, check);
+						resolve(generation === this.sourceGeneration && !a.error && a.readyState >= 2);
+					}
+				};
+				const events = [
+					"canplay",
+					"loadeddata",
+					"error",
+					"emptied"
+				];
+				for (const event of events) a.addEventListener(event, check);
+				timer = setInterval(check, 100);
+				check();
+			});
+		}
+		async recoverSource(generation) {
+			if (this.cacheTask) await Promise.race([this.cacheTask, new Promise((resolve) => setTimeout(resolve, 12e3))]);
+			if (generation !== this.sourceGeneration) return false;
+			if (this.localUrl && !this.localFailed && this.audio.src !== this.localUrl) {
+				this.audio.src = this.localUrl;
+				if (await this.waitForReady(generation)) return true;
+			}
+			if (generation !== this.sourceGeneration || !/^https?:\/\//i.test(this.source) || this.fallbackUrl) return false;
+			if (this.download) return false;
+			const controller = new AbortController();
+			this.recoveryDownload = controller;
+			try {
+				const response = await GM_fetch(this.source, {
+					forceGmXhr: true,
+					timeout: 3e4,
+					signal: controller.signal
+				});
+				const type = response.headers.get("content-type") || "audio/mpeg";
+				const limit = (mobileCache ? 64 : 256) * 1048576;
+				if (!response.ok || /text\/|json|xml|mpegurl/i.test(type) || Number(response.headers.get("content-length")) > limit) throw new Error(`Invalid audio response: HTTP ${response.status}`);
+				const blob = await response.blob();
+				if (!blob.size || blob.size > limit || /text\/|json|xml|mpegurl/i.test(blob.type)) throw new Error("Invalid audio blob");
+				if (generation !== this.sourceGeneration || controller.signal.aborted) return false;
+				this.fallbackUrl = URL.createObjectURL(blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: "audio/mpeg" }));
+				this.audio.src = this.fallbackUrl;
+				console.info("[FORK][NativeAudio] recovery MP3 loaded", {
+					status: response.status,
+					type,
+					bytes: blob.size
+				});
+				return await this.waitForReady(generation);
+			} catch (error) {
+				if (!controller.signal.aborted) console.warn("[FORK][NativeAudio] recovery download failed", error);
+				return false;
+			} finally {
+				if (this.recoveryDownload === controller) this.recoveryDownload = null;
+			}
+		}
+		download = null;
+		localUrl = "";
+		localFailed = false;
+		pinnedKey = "";
+		offlineFailure = null;
+		releaseCache() {
+			this.download?.abort();
+			this.download = null;
+			this.offlineFailure = null;
+			this.recoveryDownload?.abort();
+			this.recoveryDownload = null;
+			this.cacheTask = null;
+			if (this.fallbackUrl) URL.revokeObjectURL(this.fallbackUrl);
+			this.fallbackUrl = "";
+			if (this.pinnedKey) unpinAudio(this.pinnedKey);
+			this.pinnedKey = "";
+			if (this.localUrl) URL.revokeObjectURL(this.localUrl);
+			this.localUrl = "";
+			this.localFailed = false;
+		}
+		async cacheAudio(url, generation, select) {
+			if (!/^https?:\/\//i.test(url)) {
+				select();
+				return;
+			}
+			const prefs = cachePrefs();
+			if (!prefs.enabled && !prefs.download) {
+				select();
+				return;
+			}
+			const controller = new AbortController();
+			this.download = controller;
+			let db;
+			let staging = "";
+			let progressKey = "";
+			try {
+				if (prefs.enabled || prefs.save && prefs.download) try {
+					db = await audioDb();
+				} catch {}
+				const key = audioKey(url);
+				if (controller.signal.aborted) return;
+				this.pinnedKey = key;
+				pinAudio(key);
+				progressKey = key;
+				let record = db && prefs.enabled ? await dbRead(db, "files", key) : void 0;
+				if (db && record && cachePrefs().days > 0 && Date.now() - record.used > cachePrefs().days * 864e5) {
+					await deleteAudio(db, key);
+					record = void 0;
+				}
+				if (db && record) try {
+					const blob = await readAudio(db, record, controller.signal);
+					if (controller.signal.aborted || generation !== this.sourceGeneration) return;
+					this.localUrl = URL.createObjectURL(blob);
+					console.info("[FORK][AudioCache] cache hit; remote download skipped");
+					select(this.localUrl);
+					record.used = Date.now();
+					const touched = record;
+					await dbWrite(db, ["files"], (tx) => {
+						tx.objectStore("files").put(touched);
+					});
+					return;
+				} catch (error) {
+					if (controller.signal.aborted || generation !== this.sourceGeneration) return;
+					if (this.localUrl) return;
+					await deleteAudio(db, key).catch(() => {});
+					record = void 0;
+				}
+				select();
+				if (!prefs.download || !cachePrefs().download) return;
+				if (db && !prefs.enabled && prefs.save && await dbRead(db, "files", key)) return;
+				if (!prefs.save || !cachePrefs().save || !db) {
+					console.info("[FORK][AudioCache] temporary memory download");
+					const response = await fetch(url, {
+						signal: controller.signal,
+						credentials: "omit"
+					});
+					if (response.status !== 200 || !response.body) throw new Error("stream unavailable");
+					const type = response.headers.get("content-type") || "audio/mpeg";
+					if (/text\/|json|xml|mpegurl/i.test(type)) throw new Error("invalid audio");
+					const reader = response.body.getReader(), parts = [];
+					let size = 0;
+					const limit = (mobileCache ? 64 : 256) * 1048576, length = Number(response.headers.get("content-length"));
+					try {
+						if (length > limit) return;
+						while (true) {
+							const { done, value } = await reader.read();
+							if (done) break;
+							if (controller.signal.aborted || !cachePrefs().download) return;
+							size += value.length;
+							if (size > limit) return;
+							parts.push(new Blob([value]));
+							cacheProgress.set(key, {
+								size,
+								length
+							});
+						}
+					} finally {
+						await reader.cancel().catch(() => {});
+						reader.releaseLock();
+					}
+					if (!size || length > 0 && length !== size || controller.signal.aborted || generation !== this.sourceGeneration) return;
+					this.localUrl = URL.createObjectURL(new Blob(parts, { type }));
+					console.info("[FORK][AudioCache] temporary download complete", { bytes: size });
+					if (this.video.paused) this.useLocal();
+					return;
+				}
+				console.info("[FORK][AudioCache] cache miss; downloading");
+				if (!record) {
+					const response = await fetch(url, {
+						signal: controller.signal,
+						credentials: "omit"
+					});
+					if (response.status !== 200 || !response.body) throw new Error("stream unavailable");
+					const type = response.headers.get("content-type") || "audio/mpeg";
+					if (/text\/|json|xml|mpegurl/i.test(type)) throw new Error("invalid audio");
+					const length = Number(response.headers.get("content-length"));
+					if (length > cacheLimit()) throw new Error("cache limit");
+					await pruneAudio(db, length || 0, key);
+					staging = key + "#partial-" + Date.now() + "-" + Math.random();
+					const reader = response.body.getReader();
+					let size = 0, count = 0;
+					try {
+						while (true) {
+							const { done, value } = await reader.read();
+							if (done) break;
+							if (controller.signal.aborted || !cachePrefs().save || !cachePrefs().download) throw new Error("aborted");
+							for (let offset = 0; offset < value.length; offset += chunkSize) {
+								const part = new Blob([value.slice(offset, offset + chunkSize)]);
+								size += part.size;
+								if (size > cacheLimit()) throw new Error("cache limit");
+								cacheProgress.set(key, {
+									size,
+									length
+								});
+								const index = count++;
+								await pruneAudio(db, part.size, key, size - part.size);
+								await writeWithEviction(db, ["chunks"], (tx) => {
+									tx.objectStore("chunks").put(part, [staging, index]);
+								}, key, size - part.size, part.size);
+							}
+						}
+					} finally {
+						await reader.cancel().catch(() => {});
+						reader.releaseLock();
+					}
+					if (!size || length > 0 && length !== size || controller.signal.aborted || !cachePrefs().save || !cachePrefs().download) throw new Error("incomplete audio");
+					await pruneAudio(db, 0, key, size);
+					if (!cachePrefs().save || !cachePrefs().download) throw new Error("aborted");
+					record = {
+						key,
+						size,
+						count,
+						used: Date.now(),
+						type,
+						storageKey: staging
+					};
+					const complete = record;
+					await writeWithEviction(db, ["files"], (tx) => {
+						tx.objectStore("files").put(complete);
+					}, key, size, 0);
+					staging = "";
+				}
+				const blob = await readAudio(db, record, controller.signal);
+				record.used = Date.now();
+				const touched = record;
+				await dbWrite(db, ["files"], (tx) => {
+					tx.objectStore("files").put(touched);
+				});
+				if (controller.signal.aborted || this.download !== controller || this.source !== url) return;
+				this.localUrl = URL.createObjectURL(blob);
+				console.info("[FORK][AudioCache] complete", { bytes: blob.size });
+				if (this.video.paused) this.useLocal();
+			} catch (error) {
+				if (!controller.signal.aborted) console.warn("[FORK][AudioCache] download failed", error instanceof Error ? error.name : "Error");
+			} finally {
+				select();
+				if (progressKey) cacheProgress.delete(progressKey);
+				if (db) {
+					if (staging) await deleteAudio(db, staging).catch(() => {});
+					db.close();
+				}
+				if (this.download === controller) this.download = null;
+			}
+		}
+		useLocal() {
+			if (this.selecting || this.pending || !this.localUrl || this.localFailed || this.audio.src === this.localUrl) return;
+			this.audio.src = this.localUrl;
+			console.info("[FORK][AudioCache] local source active");
+			this.lipSync("cache");
+		}
+		get hasLocalCache() {
+			return !!this.localUrl && !this.localFailed;
+		}
+		events = [
+			"play",
+			"playing",
+			"pause",
+			"waiting",
+			"seeking",
+			"seeked",
+			"ratechange",
+			"timeupdate",
+			"ended",
+			"emptied"
+		];
+		constructor(video, debug = false) {
+			this.video = video;
+			this.debug = debug;
+			this.audio.preload = "auto";
+			this.audio.muted = false;
+			for (const event of [
+				"waiting",
+				"stalled",
+				"error"
+			]) this.audio.addEventListener(event, () => {
+				if (event === "error" && this.localUrl && this.audio.src === this.localUrl) {
+					this.localFailed = true;
+					if (this.offlineFailure) {
+						const fail = this.offlineFailure;
+						this.offlineFailure = null;
+						fail();
+						return;
+					}
+					this.audio.src = this.source;
+					console.warn("[FORK][AudioCache] local source failed; remote fallback");
+					this.lipSync("cache");
+				} else if (event === "error" || event === "stalled" && this.audio.readyState < 2) this.useLocal();
+			});
+			for (const event of [
+				"loadedmetadata",
+				"canplay",
+				"playing",
+				"waiting",
+				"stalled",
+				"error"
+			]) this.audio.addEventListener(event, () => {
+				if (this.debug) console.debug("[FORK][NativeAudio]", event, {
+					readyState: this.audio.readyState,
+					time: this.audio.currentTime,
+					muted: this.audio.muted,
+					error: this.audio.error?.code
+				});
+				if (event === "loadedmetadata" || event === "canplay") this.lipSync(event);
+			});
+		}
+		onVideoEvent = (event) => this.lipSync(event.type);
+		addVideoEvents() {
+			this.removeVideoEvents();
+			for (const event of this.events) this.video.addEventListener(event, this.onVideoEvent);
+		}
+		removeVideoEvents() {
+			for (const event of this.events) this.video.removeEventListener(event, this.onVideoEvent);
+		}
+		lipSync(mode = false) {
+			if (!this.source || this.selecting) return this;
+			if (mode === "pause") this.useLocal();
+			const v = this.video, a = this.audio;
+			if (mode === "waiting" || mode === "seeking") this.buffering = true;
+			if (mode === "playing" || mode === "seeked" || mode === "play") this.buffering = false;
+			if (a.playbackRate !== v.playbackRate) a.playbackRate = v.playbackRate;
+			if (a.readyState >= 1 && Number.isFinite(v.currentTime) && (mode === "seeked" || Math.abs(a.currentTime - v.currentTime) > .5)) try {
+				a.currentTime = v.currentTime;
+			} catch {}
+			if (v.paused || v.ended || v.seeking || this.buffering || mode === "emptied") a.pause();
+			else if (mode !== "timeupdate" && mode !== "ratechange") this.play().catch(() => {});
+			return this;
+		}
+		async play() {
+			const generation = this.sourceGeneration;
+			if (this.selecting) await this.selecting;
+			if (generation !== this.sourceGeneration) return this;
+			if (!this.source || this.video.paused || this.video.ended || this.video.seeking || this.buffering) return this;
+			if (this.pending) return this.pending;
+			if (!this.audio.paused) return this;
+			const playStarted = performance.now();
+			const task = (async () => {
+				if (!await this.waitForReady(generation) && !await this.recoverSource(generation)) {
+					if (generation !== this.sourceGeneration) return this;
+					console.warn("[FORK][NativeAudio] source not ready", {
+						readyState: this.audio.readyState,
+						networkState: this.audio.networkState,
+						code: this.audio.error?.code,
+						message: this.audio.error?.message
+					});
+					throw new Error("Translated audio source not ready");
+				}
+				if (generation !== this.sourceGeneration || this.video.paused || this.video.ended || this.video.seeking || this.buffering) return this;
+				if (Number.isFinite(this.video.currentTime)) try {
+					this.audio.currentTime = this.video.currentTime;
+				} catch {}
+				await this.audio.play();
+				console.info("[FORK][NativeAudio] playing", { ms: Math.round(performance.now() - playStarted) });
+				return this;
+			})();
+			this.pending = task;
+			try {
+				return await task;
+			} finally {
+				if (this.pending === task) this.pending = null;
+			}
+		}
+		async pause() {
+			this.audio.pause();
+			return this;
+		}
+		async clear() {
+			this.removeVideoEvents();
+			this.sourceGeneration++;
+			this.selecting = null;
+			this.source = "";
+			this.buffering = false;
+			this.pending = null;
+			this.audio.pause();
+			this.audio.removeAttribute("src");
+			this.audio.load();
+			this.releaseCache();
+			return this;
+		}
+		get src() {
+			return this.source;
+		}
+		set src(url) {
+			if (!url) {
+				if (this.source) this.clear();
+				return;
+			}
+			if (url === this.source) return;
+			this.audio.pause();
+			this.releaseCache();
+			this.pending = null;
+			this.buffering = false;
+			this.source = url;
+			this.audio.removeAttribute("src");
+			this.audio.load();
+			const generation = ++this.sourceGeneration;
+			const prepared = preparedAudio.get(url);
+			if (prepared) {
+				preparedAudio.delete(url);
+				this.pinnedKey = prepared.key;
+				this.localUrl = url;
+				this.offlineFailure = prepared.failed;
+				this.audio.src = url;
+				console.info("[FORK][NativeAudio] disk source selected; API skipped");
+				return;
+			}
+			let resolveSelection;
+			this.selecting = new Promise((resolve) => {
+				resolveSelection = resolve;
+			});
+			let selected = false;
+			const select = (local) => {
+				if (selected) return;
+				selected = true;
+				if (generation === this.sourceGeneration) {
+					this.audio.src = local || url;
+					this.selecting = null;
+				}
+				resolveSelection();
+			};
+			this.cacheTask = this.cacheAudio(url, generation, select).catch(() => select());
+		}
+		get currentSrc() {
+			return this.source;
+		}
+		get volume() {
+			return this.audio.volume;
+		}
+		set volume(value) {
+			this.audio.volume = Math.max(0, Math.min(1, Number(value) || 0));
+		}
+		get currentTime() {
+			return this.audio.currentTime;
+		}
+		get playbackRate() {
+			return this.audio.playbackRate;
+		}
+		set playbackRate(value) {
+			this.audio.playbackRate = value;
+		}
+	};
+	var ForkAudioEngine = class {
+		player;
+		audioContext = void 0;
+		constructor({ video, debug = false }) {
+			this.player = new ForkNativeAudioPlayer(video, debug);
+		}
+		async init() {
+			this.player.addVideoEvents();
+			this.player.lipSync("play");
+		}
+	};
+	function createForkCachePanel() {
+		const root = document.createElement("details");
+		const summary = document.createElement("summary");
+		summary.textContent = localizationProvider.get("forkAudioCache.title");
+		root.append(summary);
+		root.style.cssText = "padding:8px;display:block;max-width:100%;overflow-wrap:anywhere";
+		const p = cachePrefs();
+		function field(label, type, value) {
+			const row = document.createElement("label");
+			row.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;margin:8px 0";
+			const input = document.createElement("input");
+			input.type = type;
+			if (type === "checkbox") input.checked = Boolean(value);
+			else {
+				input.value = String(value);
+				input.min = "0";
+				input.step = "1";
+				input.style.width = "100px";
+			}
+			row.append(document.createTextNode(label), input);
+			root.append(row);
+			return input;
+		}
+		const enabled = field(localizationProvider.get("forkAudioCache.enabled"), "checkbox", p.enabled);
+		const persist = field(localizationProvider.get("forkAudioCache.saveNew"), "checkbox", p.save);
+		const download = field(localizationProvider.get("forkAudioCache.background"), "checkbox", p.download);
+		const mb = field(localizationProvider.get("forkAudioCache.limit"), "number", p.mb);
+		const days = field(localizationProvider.get("forkAudioCache.retention"), "number", p.days);
+		const evict = field(localizationProvider.get("forkAudioCache.evict"), "checkbox", p.evict);
+		const status = document.createElement("p"), list = document.createElement("div");
+		list.style.cssText = "max-height:240px;overflow:auto";
+		const button = (label, fn) => {
+			const b = document.createElement("button");
+			b.type = "button";
+			b.textContent = label;
+			b.style.cssText = "margin:4px;padding:5px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px";
+			b.addEventListener("click", fn);
+			return b;
+		};
+		const run = async (fn) => {
+			let db;
+			try {
+				db = await audioDb();
+				await fn(db);
+			} catch (e) {
+				status.textContent = localizationProvider.get("forkAudioCache.error") + String(e);
+			} finally {
+				db?.close();
+			}
+		};
+		const fmt = (n) => (n / 1048576).toFixed(1) + " MiB";
+		const refresh = () => run(async (db) => {
+			const records = await dbRead(db, "files");
+			const estimate = await navigator.storage?.estimate?.().catch(() => void 0);
+			status.textContent = localizationProvider.get("forkAudioCache.stored") + records.length + " / " + fmt(records.reduce((n, r) => n + r.size, 0)) + (estimate?.quota !== void 0 && estimate.usage !== void 0 ? " · " + localizationProvider.get("forkAudioCache.quota") + fmt(Math.max(0, estimate.quota - estimate.usage)) : "");
+			for (const v of cacheProgress.values()) status.textContent += " · " + localizationProvider.get("forkAudioCache.downloading") + fmt(v.size) + (v.length > 0 ? " / " + fmt(v.length) : "");
+			list.replaceChildren();
+			for (const r of records.sort((a, b) => b.used - a.used)) {
+				const row = document.createElement("div");
+				row.textContent = r.key.split("/").pop()?.split("?")[0] + " · " + fmt(r.size) + " · " + new Date(r.used).toLocaleDateString();
+				const del = button(localizationProvider.get("forkAudioCache.delete"), () => {
+					run(async (d) => {
+						if (!activeAudioKeys.has(r.key)) await deleteAudio(d, r.key);
+					}).then(refresh);
+				});
+				del.disabled = activeAudioKeys.has(r.key);
+				row.append(del);
+				list.append(row);
+			}
+		});
+		const save = button(localizationProvider.get("forkAudioCache.save"), () => {
+			if (!mb.checkValidity() || !days.checkValidity() || mb.value === "" || days.value === "") return;
+			try {
+				localStorage.setItem(prefsKey, JSON.stringify({
+					enabled: enabled.checked,
+					save: persist.checked,
+					download: download.checked,
+					mb: Number(mb.value),
+					days: Number(days.value),
+					evict: evict.checked
+				}));
+			} catch (e) {
+				status.textContent = String(e);
+				return;
+			}
+			refresh();
+		});
+		const clear = button(localizationProvider.get("forkAudioCache.clear"), () => {
+			if (!confirm(localizationProvider.get("forkAudioCache.confirm"))) return;
+			run(async (db) => {
+				for (const r of await dbRead(db, "files")) if (!activeAudioKeys.has(r.key)) await deleteAudio(db, r.key);
+			}).then(refresh);
+		});
+		root.append(save, button(localizationProvider.get("forkAudioCache.refresh"), () => void refresh()), clear, status, list);
+		root.addEventListener("toggle", () => {
+			if (root.open) refresh();
+		});
+		return root;
 	}
 	function normalizeProxyHost(value) {
 		const url = new URL(/^https?:\/\//i.test(value.trim()) ? value.trim() : `https://${value.trim()}`);
@@ -32966,6 +34476,7 @@
 				parentElement: this.globalPortal
 			});
 			accountSection.content.append(this.accountButton.container);
+			translationSection.content.append(createForkCachePanel());
 			translationSection.content.append(this.autoTranslateCheckbox.container, this.autoSubtitlesCheckbox.container, this.dontTranslateLanguagesSelect.container, this.autoSetVolumeSlider.container, this.smartDuckingCheckbox.container, this.showVideoVolumeSliderCheckbox.container, this.audioBoosterCheckbox.container, this.syncVolumeCheckbox.container, this.downloadWithNameCheckbox.container, this.sendNotifyOnCompleteCheckbox.container, this.useLivelyVoiceCheckbox.container, this.useAudioDownloadCheckbox.container);
 			this.subtitlesDownloadFormatSelectLabel = new Label({ labelText: localizationProvider.get("VOTSubtitlesDownloadFormat") });
 			this.subtitlesDownloadFormatSelect = new Select({
@@ -34757,6 +36268,7 @@
 		currentButton.container.dataset.voiceMode = displayedVoiceMode;
 		currentButton.container.dataset.voicePlaybackState = state.voicePlaybackState || "idle";
 		currentButton.showPiPButton(state.pipVisible ?? true);
+		currentButton.setSubtitlesState(state.canDownloadSubtitles ? "on" : "off");
 		if (downloadTranslationButton) downloadTranslationButton.hidden = !state.canDownloadTranslation;
 		if (downloadSubtitlesButton) downloadSubtitlesButton.hidden = !state.canDownloadSubtitles;
 		applyQuickMenuState(state.quickMenu);
@@ -38512,33 +40024,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		if (!input.isIframe && input.origin === input.authOrigin) return "auth-eager";
 		return "lazy";
 	}
-	var Chaimu = class {
-		_debug = false;
-		audioContext;
-		player;
-		video;
-		fetchFn;
-		fetchOpts;
-		constructor({ url, video, debug = false, fetchFn = config_default$1.fetchFn, fetchOpts = {}, preferAudio = false }) {
-			this._debug = config_default$1.debug = debug;
-			this.fetchFn = fetchFn;
-			this.fetchOpts = fetchOpts;
-			this.audioContext = preferAudio ? void 0 : initAudioContext();
-			this.player = preferAudio ? new AudioPlayer(this, url) : new ChaimuPlayer(this, url);
-			this.video = video;
-		}
-		async init() {
-			await this.player.init();
-			if (this.video && !this.video.paused) this.player.lipSync("play");
-			this.player.addVideoEvents();
-		}
-		set debug(value) {
-			this._debug = config_default$1.debug = value;
-		}
-		get debug() {
-			return this._debug;
-		}
-	};
 	function getComposableParent(node) {
 		if (!node) return null;
 		if (typeof ShadowRoot !== "undefined" && node instanceof ShadowRoot) return node.host;
@@ -38675,14 +40160,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 	}
 	function isCustomPlaybackTarget(siteHost, videoHost) {
 		return siteHost === "custom" || videoHost === "custom" || siteHost === "okru" || videoHost === "okru";
-	}
-	function shouldUsePlainAudioPlayback(input) {
-		if (isCustomPlaybackTarget(input.siteHost, input.videoHost)) return true;
-		if (input.isStream) return true;
-		if (!input.hasAudioContext) return true;
-		if (!input.newAudioPlayer) return true;
-		if (!input.onlyBypassMediaCSP) return false;
-		return !input.needBypassCSP;
 	}
 	var lastLoggedAudioSignatureByVideo = new WeakMap();
 	var lastLoggedStatusSignatureByVideo = new WeakMap();
@@ -39781,7 +41258,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		return error instanceof Error && /failed to load watch page:\s*403/i.test(error.message);
 	}
 	async function getAudioFromYtAudio({ videoId, signal, preferredVideo }, deps = {}) {
-		const chunkSize = deps.chunkSize ?? config_default$2.minChunkSize;
+		const chunkSize = deps.chunkSize ?? config_default$1.minChunkSize;
 		assertValidChunkSize(chunkSize);
 		const fetchImplementation = createYtAudioFetch({
 			signal,
@@ -53137,7 +54614,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			pending.push(buffer);
 			pendingSize += buffer.byteLength;
 			const isLastChunk = index === ranges.length - 1;
-			if (pendingSize < config_default$2.minChunkSize && !isLastChunk) continue;
+			if (pendingSize < config_default$1.minChunkSize && !isLastChunk) continue;
 			if (pendingSize < 1) throw new Error("Audio downloader. Final web ABR chunk is empty");
 			yield {
 				buffer: concatBuffers(pending),
@@ -53171,7 +54648,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 				const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
 				pending.push(bytes);
 				pendingSize += bytes.byteLength;
-				if (pendingSize >= config_default$2.minChunkSize) {
+				if (pendingSize >= config_default$1.minChunkSize) {
 					const nextChunk = concatBuffers(pending);
 					pending.length = 0;
 					pendingSize = 0;
@@ -57133,7 +58610,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			let pendingSize = 0;
 			let readyChunk = null;
 			let total = 0;
-			const configuredMinChunkSize = Number(config_default$2.minChunkSize);
+			const configuredMinChunkSize = Number(config_default$1.minChunkSize);
 			const minChunkSize = Number.isFinite(configuredMinChunkSize) && configuredMinChunkSize > 0 ? Math.floor(configuredMinChunkSize) : 5295308;
 			try {
 				while (true) {
@@ -57823,8 +59300,8 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 							pending.push(event.buffer);
 							pendingSize += event.buffer.byteLength;
 							totalSize += event.buffer.byteLength;
-							if (pendingSize >= config_default$2.minChunkSize) enqueuePendingChunk(false);
-							else if (pendingSize >= config_default$2.minChunkSize / 2 && performance.now() - lastProgressAt >= 3e4) {
+							if (pendingSize >= config_default$1.minChunkSize) enqueuePendingChunk(false);
+							else if (pendingSize >= config_default$1.minChunkSize / 2 && performance.now() - lastProgressAt >= 3e4) {
 								lastProgressAt = performance.now();
 								onProgress?.();
 							}
@@ -58394,6 +59871,1989 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		});
 		return false;
 	}
+	var DEFAULT_CACHE_LOCALE = "und";
+	var wordSegmenterCache = new Map();
+	var sentenceSegmenterCache = new Map();
+	var canonicalizeLocale = (locale) => {
+		if (!locale) return void 0;
+		try {
+			return Intl.getCanonicalLocales(locale)[0];
+		} catch {
+			return;
+		}
+	};
+	var resolveSegmenterLocale = (locale) => {
+		const canonicalLocale = canonicalizeLocale(locale);
+		if (!canonicalLocale) return void 0;
+		return Intl.Segmenter.supportedLocalesOf([canonicalLocale])[0];
+	};
+	var getSegmenter = (locale, granularity) => {
+		const resolvedLocale = resolveSegmenterLocale(locale);
+		const cacheKey = `${granularity}:${resolvedLocale ?? DEFAULT_CACHE_LOCALE}`;
+		const segmenterCache = granularity === "sentence" ? sentenceSegmenterCache : wordSegmenterCache;
+		const cached = segmenterCache.get(cacheKey);
+		if (cached) return cached;
+		const segmenter = new Intl.Segmenter(resolvedLocale, { granularity });
+		segmenterCache.set(cacheKey, segmenter);
+		return segmenter;
+	};
+	var segmentText = (text, locale) => {
+		if (!text) return [];
+		return Array.from(getSegmenter(locale, "word").segment(text), (part) => ({
+			text: part.segment,
+			index: part.index,
+			isWordLike: Boolean(part.isWordLike)
+		}));
+	};
+	var segmentSentences = (text, locale) => {
+		if (!text) return [];
+		return Array.from(getSegmenter(locale, "sentence").segment(text), (part) => ({
+			text: part.segment,
+			index: part.index
+		}));
+	};
+	var WHITESPACE_RE = /\s/u;
+	var NO_SPACE_BEFORE_RE = /^[,.:;!?%)\]}>В»]/u;
+	var NO_SPACE_AFTER_RE = /[([{'"В«вЂћ-]$/u;
+	var CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+	var hasVisibleText = (value) => Boolean(value.trim());
+	var shouldInsertSpaceBetween = (leftText, rightText) => {
+		const leftLastChar = leftText.at(-1) ?? "";
+		const rightFirstChar = rightText[0] ?? "";
+		if (!leftLastChar || !rightFirstChar) return false;
+		if (WHITESPACE_RE.test(leftLastChar) || WHITESPACE_RE.test(rightFirstChar)) return false;
+		if (NO_SPACE_AFTER_RE.test(leftText) || NO_SPACE_BEFORE_RE.test(rightText)) return false;
+		if (CJK_CHAR_RE.test(leftLastChar) && CJK_CHAR_RE.test(rightFirstChar)) return false;
+		return true;
+	};
+	var buildNormalizedLineSpans = (lines) => {
+		let streamText = "";
+		let previousText = "";
+		const spans = [];
+		for (const line of lines) {
+			const normalizedText = line.text.trim();
+			if (!normalizedText) continue;
+			if (streamText && shouldInsertSpaceBetween(previousText, normalizedText)) streamText += " ";
+			const start = streamText.length;
+			streamText += normalizedText;
+			const end = streamText.length;
+			spans.push({
+				line: {
+					...line,
+					text: normalizedText
+				},
+				text: normalizedText,
+				start,
+				end
+			});
+			previousText = normalizedText;
+		}
+		return {
+			streamText,
+			spans
+		};
+	};
+	var trimSentenceRange = (streamText, start, end) => {
+		let trimmedStart = start;
+		let trimmedEnd = end;
+		while (trimmedStart < trimmedEnd && WHITESPACE_RE.test(streamText[trimmedStart] ?? "")) trimmedStart += 1;
+		while (trimmedEnd > trimmedStart && WHITESPACE_RE.test(streamText[trimmedEnd - 1] ?? "")) trimmedEnd -= 1;
+		if (trimmedStart >= trimmedEnd) return null;
+		return {
+			start: trimmedStart,
+			end: trimmedEnd
+		};
+	};
+	var sliceLineToken = (span, rangeStart, rangeEnd) => {
+		const overlapStart = Math.max(rangeStart, span.start);
+		const overlapEnd = Math.min(rangeEnd, span.end);
+		if (overlapStart >= overlapEnd) return null;
+		const localStart = overlapStart - span.start;
+		const localEnd = overlapEnd - span.start;
+		const text = span.text.slice(localStart, localEnd);
+		if (!text) return null;
+		const textLength = Math.max(span.text.length, 1);
+		const startMs = span.line.startMs + Math.round(span.line.durationMs * localStart / textLength);
+		const endMs = span.line.startMs + Math.round(span.line.durationMs * localEnd / textLength);
+		return {
+			text,
+			startMs,
+			durationMs: Math.max(0, endMs - startMs),
+			isWordLike: hasVisibleText(text)
+		};
+	};
+	var buildSentenceLine = (streamText, spans, segment) => {
+		const rawStart = segment.index;
+		const trimmedRange = trimSentenceRange(streamText, rawStart, rawStart + segment.text.length);
+		if (!trimmedRange) return null;
+		const text = streamText.slice(trimmedRange.start, trimmedRange.end);
+		if (!hasVisibleText(text)) return null;
+		const tokens = [];
+		let speakerId = "0";
+		for (const span of spans) {
+			const token = sliceLineToken(span, trimmedRange.start, trimmedRange.end);
+			if (!token) continue;
+			if (tokens.length === 0) speakerId = span.line.speakerId;
+			tokens.push(token);
+		}
+		if (!tokens.length) return null;
+		const startMs = Math.min(...tokens.map((token) => token.startMs));
+		const endMs = Math.max(...tokens.map((token) => token.startMs + Math.max(0, token.durationMs)));
+		return {
+			text,
+			startMs,
+			durationMs: Math.max(0, endMs - startMs),
+			speakerId,
+			tokens
+		};
+	};
+	var mergeAutoGeneratedSubtitleLines = (lines, locale) => {
+		const { streamText, spans } = buildNormalizedLineSpans(lines);
+		if (!streamText || !spans.length) return [];
+		const sentenceLines = segmentSentences(streamText, locale).map((segment) => buildSentenceLine(streamText, spans, segment)).filter((line) => line !== null);
+		return sentenceLines.length ? sentenceLines : spans.map(({ line }) => line);
+	};
+	var HTML_TAG_RE = /^<\s*(\/?)\s*([a-z0-9]+)(?:[.\s][^>]*)?>/iu;
+	var ASS_OVERRIDE_RE = /^\{([^}]*)\}/u;
+	var LEADING_SPEAKER_MARKER_RE = /^(\s*)>>\s*/u;
+	var toTokenStyle = (style) => {
+		const tokenStyle = {};
+		if (style.italic) tokenStyle.italic = true;
+		if (style.bold) tokenStyle.bold = true;
+		if (style.underline) tokenStyle.underline = true;
+		return Object.keys(tokenStyle).length > 0 ? tokenStyle : void 0;
+	};
+	var pushSegment = (segments, text, style) => {
+		if (!text) return;
+		const tokenStyle = toTokenStyle(style);
+		const previous = segments.at(-1);
+		if (previous && subtitleStylesEqual(previous.style, tokenStyle)) {
+			previous.text += text;
+			return;
+		}
+		segments.push({
+			text,
+			style: tokenStyle
+		});
+	};
+	var applyAssStyleDirective = (directive, style) => {
+		const match = /^\\([ibu])([01])$/u.exec(directive.trim());
+		if (!match) return;
+		const enabled = match[2] === "1";
+		if (match[1] === "i") {
+			style.italic = enabled;
+			return;
+		}
+		if (match[1] === "b") {
+			style.bold = enabled;
+			return;
+		}
+		if (match[1] === "u") style.underline = enabled;
+	};
+	var normalizeLeadingSpeakerMarker = (segments) => {
+		for (const segment of segments) {
+			if (!segment.text) continue;
+			const normalized = segment.text.replace(LEADING_SPEAKER_MARKER_RE, "$1");
+			segment.text = normalized;
+			if (normalized.length > 0) break;
+		}
+		while (segments[0]?.text === "") segments.shift();
+	};
+	var buildStyledDisplayModel = (rawText) => {
+		const segments = [];
+		const activeStyle = {
+			italic: false,
+			bold: false,
+			underline: false
+		};
+		let cursor = 0;
+		while (cursor < rawText.length) {
+			const remainder = rawText.slice(cursor);
+			if (remainder.startsWith("\\N") || remainder.startsWith("\\n")) {
+				pushSegment(segments, "\n", activeStyle);
+				cursor += 2;
+				continue;
+			}
+			if (remainder.startsWith("\\h")) {
+				pushSegment(segments, " ", activeStyle);
+				cursor += 2;
+				continue;
+			}
+			if (remainder[0] === "\n") {
+				pushSegment(segments, "\n", activeStyle);
+				cursor += 1;
+				continue;
+			}
+			const assMatch = ASS_OVERRIDE_RE.exec(remainder);
+			if (assMatch) {
+				const directives = assMatch[1].match(/\\[ibu][01]/gu) ?? [];
+				for (const directive of directives) applyAssStyleDirective(directive, activeStyle);
+				cursor += assMatch[0].length;
+				continue;
+			}
+			const htmlMatch = HTML_TAG_RE.exec(remainder);
+			if (htmlMatch) {
+				const isClosing = htmlMatch[1] === "/";
+				const tagName = htmlMatch[2].toLowerCase();
+				if (tagName === "br") pushSegment(segments, "\n", activeStyle);
+				else if (tagName === "i") activeStyle.italic = !isClosing;
+				else if (tagName === "b") activeStyle.bold = !isClosing;
+				else if (tagName === "u") activeStyle.underline = !isClosing;
+				cursor += htmlMatch[0].length;
+				continue;
+			}
+			pushSegment(segments, remainder[0], activeStyle);
+			cursor += 1;
+		}
+		normalizeLeadingSpeakerMarker(segments);
+		const styledSpans = [];
+		let text = "";
+		for (const segment of segments) {
+			if (!segment.text) continue;
+			const start = text.length;
+			text += segment.text;
+			const end = text.length;
+			styledSpans.push({
+				start,
+				end,
+				style: segment.style
+			});
+		}
+		const normalizedText = text.replaceAll("\xA0", " ");
+		const leadingTrim = /^\s*/u.exec(normalizedText)?.[0].length ?? 0;
+		const trailingTrim = /\s*$/u.exec(normalizedText)?.[0].length ?? 0;
+		const trimmedEnd = Math.max(leadingTrim, normalizedText.length - trailingTrim);
+		const finalText = normalizedText.slice(leadingTrim, trimmedEnd);
+		return {
+			text: finalText,
+			styledSpans: styledSpans.map((span) => ({
+				start: Math.max(0, span.start - leadingTrim),
+				end: Math.max(0, span.end - leadingTrim),
+				style: span.style
+			})).filter((span) => span.end > span.start && span.start < finalText.length).map((span) => ({
+				...span,
+				end: Math.min(span.end, finalText.length)
+			}))
+		};
+	};
+	var getStyleForRange = (styledSpans, start, end) => {
+		if (!styledSpans?.length || end <= start) return;
+		return styledSpans.find((span) => start < span.end && end > span.start && span.style)?.style;
+	};
+	var BOM = "﻿";
+	var ASS_OVERRIDE_TAG_RE = /\{[^}]*\}/gu;
+	var SRT_TIMING_RE = /^\s*(?<start>\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(?<end>\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*$/u;
+	var VTT_TIMING_RE = /^(?<start>(?:\d{2}:)?\d{2}:\d{2}\.\d{3})\s+-->\s+(?<end>(?:\d{2}:)?\d{2}:\d{2}\.\d{3})(?<settings>(?:[ \t]+.+)?)$/u;
+	var normalizeNewlines = (value) => value.replace(BOM, "").replaceAll(/\r\n?/gu, "\n");
+	var padMilliseconds = (value) => value.length >= 3 ? value.slice(0, 3) : value.padEnd(3, "0");
+	var parseClockTime = (value, millisecondsLength) => {
+		const parts = value.trim().split(":");
+		if (parts.length < 2 || parts.length > 3) return null;
+		const [hoursRaw, minutesRaw, secondsRaw] = parts.length === 2 ? ["00", ...parts] : parts;
+		const [secondsPart, millisecondsPart = "0"] = secondsRaw.split(/[.,]/u);
+		if (!/^\d+$/u.test(hoursRaw) || !/^\d{2}$/u.test(minutesRaw) || !/^\d{2}$/u.test(secondsPart) || !/^\d+$/u.test(millisecondsPart)) return null;
+		const hours = Number(hoursRaw);
+		const minutes = Number(minutesRaw);
+		const seconds = Number(secondsPart);
+		const milliseconds = Number(padMilliseconds(millisecondsPart).slice(0, millisecondsLength));
+		if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds) || minutes > 59 || seconds > 59) return null;
+		return ((hours * 60 + minutes) * 60 + seconds) * 1e3 + milliseconds;
+	};
+	var formatClockTime = (totalMs, { delimiter, allowOptionalHours, fractionDigits }) => {
+		const safeMs = Math.max(0, Math.round(totalMs));
+		const hours = Math.floor(safeMs / 36e5);
+		const minutes = Math.floor(safeMs % 36e5 / 6e4);
+		const seconds = Math.floor(safeMs % 6e4 / 1e3);
+		const fraction = (safeMs % 1e3).toString().padStart(3, "0").slice(0, fractionDigits);
+		return `${allowOptionalHours && hours === 0 ? "" : `${hours.toString().padStart(2, "0")}:`}${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}${delimiter}${fraction}`;
+	};
+	var formatAssTime = (totalMs) => {
+		const safeMs = Math.max(0, Math.round(totalMs));
+		const hours = Math.floor(safeMs / 36e5);
+		const minutes = Math.floor(safeMs % 36e5 / 6e4);
+		const seconds = Math.floor(safeMs % 6e4 / 1e3);
+		const centiseconds = Math.floor(safeMs % 1e3 / 10);
+		return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}.${centiseconds.toString().padStart(2, "0")}`;
+	};
+	var parseAssTime = (value) => {
+		const match = /^(?<hours>\d+):(?<minutes>\d{2}):(?<seconds>\d{2})\.(?<centiseconds>\d{2})$/u.exec(value.trim());
+		if (!match?.groups) return null;
+		const hours = Number(match.groups.hours);
+		const minutes = Number(match.groups.minutes);
+		const seconds = Number(match.groups.seconds);
+		const centiseconds = Number(match.groups.centiseconds);
+		if (minutes > 59 || seconds > 59 || !Number.isFinite(hours) || !Number.isFinite(centiseconds)) return null;
+		return ((hours * 60 + minutes) * 60 + seconds) * 1e3 + centiseconds * 10;
+	};
+	var normalizeSubtitleTextForDisplay = (value) => buildStyledDisplayModel(value).text;
+	var toComparableSubtitleOrder = (subtitles) => subtitles.sort((left, right) => {
+		const startDiff = left.line.startMs - right.line.startMs;
+		if (startDiff !== 0) return startDiff;
+		const endDiff = left.line.startMs + Math.max(0, left.line.durationMs) - (right.line.startMs + Math.max(0, right.line.durationMs));
+		if (endDiff !== 0) return endDiff;
+		return left.index - right.index;
+	}).map(({ line }) => line);
+	var trimEmptyBoundaryLines = (lines) => {
+		let start = 0;
+		let end = lines.length;
+		while (start < end && lines[start] === "") start += 1;
+		while (end > start && lines[end - 1] === "") end -= 1;
+		return lines.slice(start, end);
+	};
+	var parseCueSettings = (rawSettings) => {
+		const raw = rawSettings.trim();
+		if (!raw) return void 0;
+		const values = {};
+		for (const token of raw.split(/\s+/u)) {
+			const separatorIndex = token.indexOf(":");
+			if (separatorIndex <= 0) continue;
+			values[token.slice(0, separatorIndex)] = token.slice(separatorIndex + 1);
+		}
+		return {
+			raw,
+			values
+		};
+	};
+	var extractVttVoice = (payload) => {
+		const voice = (/^\s*<v(?:\.[^ >]+)?(?:\s+([^>]*?))?>/iu.exec(payload) ?? /^\s*<v\s+([^>]*?)>/iu.exec(payload))?.[1]?.trim();
+		return voice ? voice : void 0;
+	};
+	var toSrtDisplayText = (payload) => normalizeSubtitleTextForDisplay(payload);
+	var toVttDisplayText = (payload) => normalizeSubtitleTextForDisplay(payload);
+	var toAssDisplayText = (rawText) => normalizeSubtitleTextForDisplay(rawText);
+	var parseSrt = (text) => {
+		const lines = normalizeNewlines(text).split("\n");
+		const cues = [];
+		const isSrtCueStart = (index) => {
+			const current = lines[index]?.trim() ?? "";
+			const next = lines[index + 1]?.trim() ?? "";
+			return SRT_TIMING_RE.test(current) || /^\d+$/u.test(current) && SRT_TIMING_RE.test(next);
+		};
+		let cursor = 0;
+		let cueIndex = 0;
+		while (cursor < lines.length) {
+			while (cursor < lines.length && lines[cursor].trim() === "") cursor += 1;
+			if (cursor >= lines.length) break;
+			let timingLineIndex = cursor;
+			if (/^\d+$/u.test(lines[cursor].trim()) && SRT_TIMING_RE.test(lines[cursor + 1]?.trim() ?? "")) timingLineIndex = cursor + 1;
+			const timingMatch = SRT_TIMING_RE.exec(lines[timingLineIndex]?.trim() ?? "");
+			if (!timingMatch?.groups) {
+				cursor += 1;
+				continue;
+			}
+			const startMs = parseClockTime(timingMatch.groups.start, 3);
+			const endMs = parseClockTime(timingMatch.groups.end, 3);
+			if (startMs == null || endMs == null || endMs < startMs) {
+				cursor = timingLineIndex + 1;
+				continue;
+			}
+			cursor = timingLineIndex + 1;
+			const payloadLines = [];
+			while (cursor < lines.length) {
+				if (lines[cursor].trim() === "") {
+					if (isSrtCueStart(cursor + 1)) break;
+					cursor += 1;
+					continue;
+				}
+				if (payloadLines.length > 0 && isSrtCueStart(cursor)) break;
+				payloadLines.push(lines[cursor]);
+				cursor += 1;
+			}
+			const rawText = trimEmptyBoundaryLines(payloadLines).join("\n");
+			const displayModel = buildStyledDisplayModel(rawText);
+			cues.push({
+				index: cueIndex,
+				line: {
+					text: toSrtDisplayText(rawText),
+					startMs,
+					durationMs: Math.max(0, endMs - startMs),
+					speakerId: "0",
+					tokens: [],
+					metadata: {
+						rawText,
+						styledSpans: displayModel.styledSpans
+					}
+				}
+			});
+			cueIndex += 1;
+		}
+		return {
+			format: "srt",
+			subtitles: toComparableSubtitleOrder(cues)
+		};
+	};
+	var resolveSerializedText = (processed, line, format) => {
+		if (processed.format === format) return line.metadata?.rawText ?? line.text;
+		if (format === "ass") return line.text.replaceAll("\n", "\\N");
+		return line.text;
+	};
+	var serializeSrt = (processed) => processed.subtitles.map((line, index) => {
+		const rawText = resolveSerializedText(processed, line, "srt");
+		const endMs = line.startMs + Math.max(0, line.durationMs);
+		return [
+			String(index + 1),
+			`${formatClockTime(line.startMs, {
+				delimiter: ",",
+				allowOptionalHours: false,
+				fractionDigits: 3
+			})} --> ${formatClockTime(endMs, {
+				delimiter: ",",
+				allowOptionalHours: false,
+				fractionDigits: 3
+			})}`,
+			rawText
+		].join("\n");
+	}).join("\n\n");
+	var pushWebVttBlock = (blocks, cueIndex, lines) => {
+		blocks.push({
+			cueIndex,
+			lines
+		});
+	};
+	var parseVtt = (text) => {
+		const lines = normalizeNewlines(text).split("\n");
+		const headerLine = lines[0] ?? "";
+		if (!headerLine.startsWith("WEBVTT")) return {
+			format: "vtt",
+			subtitles: [],
+			metadata: { vtt: {
+				headerText: "",
+				blocks: []
+			} }
+		};
+		const metadata = {
+			headerText: headerLine.slice(6).trim(),
+			blocks: []
+		};
+		const cues = [];
+		let cursor = 1;
+		while (cursor < lines.length) {
+			while (cursor < lines.length && lines[cursor].trim() === "") cursor += 1;
+			if (cursor >= lines.length) break;
+			if (lines[cursor].startsWith("NOTE") || lines[cursor] === "STYLE" || lines[cursor] === "REGION") {
+				const blockLines = [];
+				while (cursor < lines.length && lines[cursor].trim() !== "") {
+					blockLines.push(lines[cursor]);
+					cursor += 1;
+				}
+				pushWebVttBlock(metadata.blocks, cues.length, blockLines);
+				continue;
+			}
+			let cueId;
+			if (!VTT_TIMING_RE.test(lines[cursor] ?? "") && VTT_TIMING_RE.test(lines[cursor + 1] ?? "")) {
+				cueId = lines[cursor];
+				cursor += 1;
+			}
+			const timingMatch = VTT_TIMING_RE.exec(lines[cursor] ?? "");
+			if (!timingMatch?.groups) {
+				cursor += 1;
+				continue;
+			}
+			const startMs = parseClockTime(timingMatch.groups.start, 3);
+			const endMs = parseClockTime(timingMatch.groups.end, 3);
+			if (startMs == null || endMs == null || endMs < startMs) {
+				cursor += 1;
+				continue;
+			}
+			cursor += 1;
+			const payloadLines = [];
+			while (cursor < lines.length && lines[cursor].trim() !== "") {
+				payloadLines.push(lines[cursor]);
+				cursor += 1;
+			}
+			const rawText = payloadLines.join("\n");
+			const displayModel = buildStyledDisplayModel(rawText);
+			const voice = extractVttVoice(rawText);
+			cues.push({
+				index: cues.length,
+				line: {
+					text: toVttDisplayText(rawText),
+					startMs,
+					durationMs: Math.max(0, endMs - startMs),
+					speakerId: voice ?? "0",
+					tokens: [],
+					metadata: {
+						rawText,
+						styledSpans: displayModel.styledSpans,
+						vtt: {
+							cueId,
+							settings: parseCueSettings(timingMatch.groups.settings ?? ""),
+							voice,
+							rawPayload: payloadLines
+						}
+					}
+				}
+			});
+		}
+		return {
+			format: "vtt",
+			subtitles: toComparableSubtitleOrder(cues),
+			metadata: { vtt: metadata }
+		};
+	};
+	var serializeVttTiming = (line) => {
+		const endMs = line.startMs + Math.max(0, line.durationMs);
+		const settings = line.metadata?.vtt?.settings?.raw;
+		return `${formatClockTime(line.startMs, {
+			delimiter: ".",
+			allowOptionalHours: true,
+			fractionDigits: 3
+		})} --> ${formatClockTime(endMs, {
+			delimiter: ".",
+			allowOptionalHours: true,
+			fractionDigits: 3
+		})}${settings ? ` ${settings}` : ""}`;
+	};
+	var serializeVtt = (processed) => {
+		const metadata = processed.metadata?.vtt;
+		const sections = [`WEBVTT${metadata?.headerText ? ` ${metadata.headerText}` : ""}`];
+		const blocksByIndex = new Map();
+		for (const block of metadata?.blocks ?? []) {
+			const existing = blocksByIndex.get(block.cueIndex) ?? [];
+			existing.push(block.lines);
+			blocksByIndex.set(block.cueIndex, existing);
+		}
+		const emitBlocks = (cueIndex) => {
+			for (const lines of blocksByIndex.get(cueIndex) ?? []) sections.push(lines.join("\n"));
+		};
+		emitBlocks(0);
+		processed.subtitles.forEach((line, index) => {
+			const cueId = line.metadata?.vtt?.cueId;
+			const cueSections = [
+				...cueId ? [cueId] : [],
+				serializeVttTiming(line),
+				(processed.format === "vtt" ? line.metadata?.vtt?.rawPayload : line.text.split("\n"))?.join("\n") ?? line.text
+			];
+			sections.push(cueSections.join("\n"));
+			emitBlocks(index + 1);
+		});
+		return sections.filter(Boolean).join("\n\n");
+	};
+	var splitAssFields = (value, fieldCount) => {
+		if (fieldCount <= 1) return [value];
+		const fields = [];
+		let cursor = 0;
+		for (let i = 0; i < fieldCount - 1; i += 1) {
+			const separatorIndex = value.indexOf(",", cursor);
+			if (separatorIndex < 0) {
+				fields.push(value.slice(cursor).trim());
+				cursor = value.length;
+				break;
+			}
+			fields.push(value.slice(cursor, separatorIndex).trim());
+			cursor = separatorIndex + 1;
+		}
+		fields.push(value.slice(cursor).trim());
+		return fields;
+	};
+	var createEmptyAssMetadata = () => ({
+		scriptInfoLines: [],
+		styleFormat: "",
+		styleLines: [],
+		eventFormat: "",
+		preEventLines: [],
+		commentLines: []
+	});
+	var createDefaultAssMetadata = (title = "Exported subtitles") => ({
+		scriptInfoLines: [
+			`Title: ${title}`,
+			"ScriptType: v4.00+",
+			"WrapStyle: 0",
+			"ScaledBorderAndShadow: yes"
+		],
+		styleFormat: "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+		styleLines: ["Style: Default,Arial,42,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1"],
+		eventFormat: "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+		preEventLines: [],
+		commentLines: []
+	});
+	var parseAss = (text) => {
+		const lines = normalizeNewlines(text).split("\n");
+		const metadata = createEmptyAssMetadata();
+		const cues = [];
+		let currentSection = "";
+		let eventFields = [];
+		lines.forEach((line, index) => {
+			const trimmed = line.trim();
+			if (!trimmed) return;
+			const sectionMatch = /^\[(.+)\]$/u.exec(trimmed);
+			if (sectionMatch) {
+				currentSection = sectionMatch[1];
+				return;
+			}
+			if (currentSection === "Script Info") {
+				metadata.scriptInfoLines.push(line);
+				return;
+			}
+			if (currentSection === "V4+ Styles" || currentSection === "V4 Styles") {
+				if (line.startsWith("Format:")) {
+					metadata.styleFormat = line;
+					return;
+				}
+				if (line.startsWith("Style:")) {
+					metadata.styleLines.push(line);
+					return;
+				}
+				metadata.preEventLines.push(line);
+				return;
+			}
+			if (currentSection === "Events") {
+				if (line.startsWith("Format:")) {
+					metadata.eventFormat = line;
+					eventFields = line.slice(7).split(",").map((field) => field.trim());
+					return;
+				}
+				if (!line.includes(":")) {
+					metadata.preEventLines.push(line);
+					return;
+				}
+				const separatorIndex = line.indexOf(":");
+				const kind = line.slice(0, separatorIndex).trim();
+				const value = line.slice(separatorIndex + 1).trim();
+				if (!eventFields.length && metadata.eventFormat) eventFields = metadata.eventFormat.slice(7).split(",").map((field) => field.trim());
+				const values = splitAssFields(value, eventFields.length);
+				const event = Object.fromEntries(eventFields.map((field, fieldIndex) => [field, values[fieldIndex] ?? ""]));
+				if (kind === "Comment") {
+					metadata.commentLines.push(line);
+					return;
+				}
+				if (kind !== "Dialogue") {
+					metadata.preEventLines.push(line);
+					return;
+				}
+				const startMs = parseAssTime(event.Start ?? "");
+				const endMs = parseAssTime(event.End ?? "");
+				if (startMs == null || endMs == null || endMs < startMs) return;
+				const rawText = event.Text ?? "";
+				const displayModel = buildStyledDisplayModel(rawText);
+				const assMetadata = {
+					kind: "dialogue",
+					layer: event.Layer ?? "0",
+					style: event.Style ?? "Default",
+					name: event.Name ?? "",
+					marginL: event.MarginL ?? "0",
+					marginR: event.MarginR ?? "0",
+					marginV: event.MarginV ?? "0",
+					effect: event.Effect ?? "",
+					rawText,
+					overrideTags: rawText.match(ASS_OVERRIDE_TAG_RE) ?? []
+				};
+				cues.push({
+					index,
+					line: {
+						text: toAssDisplayText(rawText),
+						startMs,
+						durationMs: Math.max(0, endMs - startMs),
+						speakerId: assMetadata.name || "0",
+						tokens: [],
+						metadata: {
+							rawText,
+							styledSpans: displayModel.styledSpans,
+							ass: assMetadata
+						}
+					}
+				});
+			}
+		});
+		return {
+			format: "ass",
+			subtitles: toComparableSubtitleOrder(cues),
+			metadata: { ass: metadata }
+		};
+	};
+	var serializeAssDialogue = (line) => {
+		const ass = line.metadata?.ass;
+		const endMs = line.startMs + Math.max(0, line.durationMs);
+		const rawText = ass?.rawText ?? line.metadata?.rawText ?? line.text.replaceAll("\n", "\\N");
+		return [
+			ass?.kind === "comment" ? "Comment" : "Dialogue",
+			": ",
+			[
+				ass?.layer ?? "0",
+				formatAssTime(line.startMs),
+				formatAssTime(endMs),
+				ass?.style ?? "Default",
+				ass?.name ?? "",
+				ass?.marginL ?? "0",
+				ass?.marginR ?? "0",
+				ass?.marginV ?? "0",
+				ass?.effect ?? "",
+				rawText
+			].join(",")
+		].join("");
+	};
+	var withAssTitle = (metadata, assTitle) => {
+		if (!assTitle) return metadata;
+		const titleLine = `Title: ${assTitle}`;
+		const scriptInfoLines = [...metadata.scriptInfoLines];
+		const existingIndex = scriptInfoLines.findIndex((line) => line.startsWith("Title:"));
+		if (existingIndex >= 0) {
+			if (scriptInfoLines[existingIndex] === "Title: Exported subtitles") scriptInfoLines[existingIndex] = titleLine;
+		} else scriptInfoLines.unshift(titleLine);
+		return {
+			...metadata,
+			scriptInfoLines
+		};
+	};
+	var serializeAss = (processed, options) => {
+		const sourceMetadata = processed.metadata?.ass;
+		const metadata = withAssTitle(sourceMetadata && sourceMetadata.scriptInfoLines.length > 0 && sourceMetadata.styleFormat && sourceMetadata.styleLines.length > 0 && sourceMetadata.eventFormat ? sourceMetadata : createDefaultAssMetadata(options?.assTitle), options?.assTitle);
+		return [
+			"[Script Info]",
+			...metadata.scriptInfoLines,
+			"",
+			"[V4+ Styles]",
+			metadata.styleFormat,
+			...metadata.styleLines,
+			...metadata.preEventLines,
+			"",
+			"[Events]",
+			metadata.eventFormat,
+			...metadata.commentLines,
+			...processed.subtitles.map((line) => serializeAssDialogue({
+				...line,
+				metadata: processed.format === "ass" ? line.metadata : {
+					...line.metadata,
+					rawText: resolveSerializedText(processed, line, "ass")
+				}
+			}))
+		].join("\n").trim();
+	};
+	var parseSubtitleText = (text, format) => {
+		if (format === "srt") return parseSrt(text);
+		if (format === "vtt") return parseVtt(text);
+		return parseAss(text);
+	};
+	var sortProcessedSubtitles = (processed) => ({
+		...processed,
+		subtitles: toComparableSubtitleOrder(processed.subtitles.map((line, index) => ({
+			index,
+			line
+		})))
+	});
+	var toSubtitlesData = (processed) => {
+		const subtitles = processed.subtitles.map((line) => ({
+			text: line.text,
+			startMs: line.startMs,
+			durationMs: line.durationMs,
+			speakerId: line.speakerId,
+			tokens: line.tokens.map((token) => ({
+				text: token.text,
+				startMs: token.startMs,
+				durationMs: token.durationMs
+			}))
+		}));
+		return {
+			containsTokens: subtitles.some((line) => line.tokens.length > 0),
+			subtitles
+		};
+	};
+	var serializeProcessedSubtitles = (processed, format, options) => {
+		if (format === "json") return toSubtitlesData(processed);
+		if (format === "srt") return serializeSrt(processed);
+		if (format === "vtt") return serializeVtt(processed);
+		return serializeAss(processed, options);
+	};
+	var isSubtitleFormat = (value) => value === "json" || value === "srt" || value === "vtt" || value === "ass";
+	var isRecord$2 = (value) => Boolean(value && typeof value === "object");
+	var toFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value) ? value : 0;
+	var toNonNegativeNumber = (value) => Math.max(0, toFiniteNumber(value));
+	var isSubtitleDescriptor = (arg) => {
+		if (!isRecord$2(arg)) return false;
+		return typeof arg.source === "string" && isSubtitleFormat(arg.format) && typeof arg.language === "string" && typeof arg.url === "string" && (arg.translatedFromLanguage === void 0 || typeof arg.translatedFromLanguage === "string") && (arg.isAutoGenerated === void 0 || typeof arg.isAutoGenerated === "boolean");
+	};
+	var pickDescriptorFromVideoData = (videoData, requestLang, spokenLang) => {
+		const list = videoData.subtitles;
+		if (!Array.isArray(list) || list.length === 0) return null;
+		const desiredLang = requestLang ?? spokenLang;
+		if (desiredLang) {
+			const translated = list.find((subtitle) => subtitle.language === desiredLang && typeof subtitle.translatedFromLanguage === "string");
+			if (translated) return translated;
+			const original = list.find((subtitle) => subtitle.language === desiredLang);
+			if (original) return original;
+		}
+		return list[0] ?? null;
+	};
+	var normalizeSubtitlesVideoUrl = (rawUrl) => {
+		try {
+			return new URL(rawUrl, globalThis.location.href).toString();
+		} catch {
+			return String(rawUrl || "");
+		}
+	};
+	var isCrossOriginDirectMediaUrl = (client, rawUrl) => {
+		const normalizedUrl = normalizeSubtitlesVideoUrl(rawUrl);
+		if (!normalizedUrl) return false;
+		try {
+			if (typeof client.isDirectMediaUrl === "function") {
+				if (!client.isDirectMediaUrl(normalizedUrl)) return false;
+			} else return false;
+			return new URL(normalizedUrl).hostname !== globalThis.location.hostname;
+		} catch {
+			return false;
+		}
+	};
+	var shouldPreferYandexSubtitlesFlow = (client, videoData) => {
+		try {
+			if (String(videoData?.host || globalThis.location?.hostname || "") === "custom") return true;
+			return isCrossOriginDirectMediaUrl(client, videoData?.url);
+		} catch {
+			return true;
+		}
+	};
+	var appendYoutubePoTokenParams = (inputUrl) => {
+		const poToken = YoutubeHelper$1.getPoToken();
+		if (!poToken) return inputUrl;
+		let normalizedPoToken = poToken;
+		for (let i = 0; i < 10; i += 1) {
+			let nextValue;
+			try {
+				nextValue = decodeURIComponent(normalizedPoToken);
+			} catch {
+				break;
+			}
+			if (nextValue === normalizedPoToken) break;
+			normalizedPoToken = nextValue;
+		}
+		const deviceParamsRaw = YoutubeHelper$1.getDeviceParams();
+		const normalizedDeviceParams = typeof deviceParamsRaw === "string" ? deviceParamsRaw.replace(/^[?&]+/u, "") : "";
+		try {
+			const parsed = new URL(inputUrl);
+			parsed.searchParams.set("potc", "1");
+			parsed.searchParams.set("pot", normalizedPoToken);
+			if (normalizedDeviceParams) {
+				const deviceParams = new URLSearchParams(normalizedDeviceParams);
+				for (const [key, value] of deviceParams.entries()) parsed.searchParams.set(key, value);
+			}
+			return parsed.toString();
+		} catch {
+			const separator = inputUrl.includes("?") ? "&" : "?";
+			const serializedDeviceParams = normalizedDeviceParams ? `&${normalizedDeviceParams}` : "";
+			return `${inputUrl}${separator}potc=1&pot=${encodeURIComponent(normalizedPoToken)}${serializedDeviceParams}`;
+		}
+	};
+	var compareNumbers = (left, right) => left - right;
+	var compareStrings = (left, right) => {
+		if (left < right) return -1;
+		if (left > right) return 1;
+		return 0;
+	};
+	var compareRankArrays = (left, right) => {
+		const length = Math.min(left.length, right.length);
+		for (let i = 0; i < length; i += 1) {
+			const diff = left[i] - right[i];
+			if (diff !== 0) return diff;
+		}
+		if (left.length !== right.length) return left.length - right.length;
+		return 0;
+	};
+	var getYandexTranslationKindRank = (isYandex, requestLanguageRank, isTranslated) => {
+		if (!isYandex) return 0;
+		if (requestLanguageRank === 0) return isTranslated ? 1 : 0;
+		return isTranslated ? 0 : 1;
+	};
+	var getTranslatedFromRequestRank = (isYandex, isTranslated, translatedFromLanguage, requestLang) => {
+		if (!isYandex || !isTranslated) return 0;
+		return translatedFromLanguage === requestLang ? 0 : 1;
+	};
+	var buildSubtitleRank = (descriptor, requestLang) => {
+		const isYandex = descriptor.source === "yandex";
+		const sourceRank = isYandex ? 0 : 1;
+		const uiLanguageRank = descriptor.language === lang ? 0 : 1;
+		const isTranslated = Boolean(descriptor.translatedFromLanguage);
+		const requestLanguageRank = requestLang && descriptor.language === requestLang ? 0 : 1;
+		return [
+			sourceRank,
+			uiLanguageRank,
+			getYandexTranslationKindRank(isYandex, requestLanguageRank, isTranslated),
+			getTranslatedFromRequestRank(isYandex, isTranslated, descriptor.translatedFromLanguage, requestLang),
+			isYandex && !isTranslated ? requestLanguageRank : 0,
+			isYandex ? 0 : Number(Boolean(descriptor.isAutoGenerated))
+		];
+	};
+	var rankSubtitle = (descriptor, index, requestLang) => ({
+		descriptor,
+		index,
+		rank: buildSubtitleRank(descriptor, requestLang),
+		language: descriptor.language,
+		translatedFromLanguage: descriptor.translatedFromLanguage ?? "",
+		source: descriptor.source,
+		url: descriptor.url,
+		isAutoGenerated: Number(Boolean(descriptor.isAutoGenerated))
+	});
+	var sortSubtitles = (subtitles, requestLang) => {
+		const ranked = subtitles.map((descriptor, index) => rankSubtitle(descriptor, index, requestLang));
+		ranked.sort((left, right) => {
+			const rankDiff = compareRankArrays(left.rank, right.rank);
+			if (rankDiff !== 0) return rankDiff;
+			const descriptorOrder = compareStrings(left.language, right.language) || compareStrings(left.translatedFromLanguage, right.translatedFromLanguage) || compareStrings(left.source, right.source) || compareStrings(left.url, right.url) || compareNumbers(left.isAutoGenerated, right.isAutoGenerated);
+			if (descriptorOrder !== 0) return descriptorOrder;
+			return compareNumbers(left.index, right.index);
+		});
+		return ranked.map((entry) => entry.descriptor);
+	};
+	var resolveTokenWordLike = (value, text) => {
+		if (typeof value === "boolean") return value;
+		return Boolean(text.trim());
+	};
+	var sanitizeToken = (token) => {
+		if (!token || typeof token !== "object") return {
+			text: "",
+			startMs: 0,
+			durationMs: 0,
+			isWordLike: false
+		};
+		const raw = token;
+		const text = typeof raw.text === "string" ? raw.text : "";
+		return {
+			text,
+			startMs: toNonNegativeNumber(raw.startMs),
+			durationMs: toNonNegativeNumber(raw.durationMs),
+			isWordLike: resolveTokenWordLike(raw.isWordLike, text)
+		};
+	};
+	var sanitizeLine = (line) => {
+		if (!line || typeof line !== "object") return {
+			text: "",
+			startMs: 0,
+			durationMs: 0,
+			speakerId: "0",
+			tokens: []
+		};
+		const raw = line;
+		const tokens = Array.isArray(raw.tokens) ? raw.tokens.map(sanitizeToken) : [];
+		return {
+			text: typeof raw.text === "string" ? raw.text : "",
+			startMs: toNonNegativeNumber(raw.startMs),
+			durationMs: toNonNegativeNumber(raw.durationMs),
+			speakerId: typeof raw.speakerId === "string" ? raw.speakerId : "0",
+			tokens
+		};
+	};
+	var ensureProcessedSubtitles = (input) => {
+		if (!input || typeof input !== "object") return {
+			format: "json",
+			subtitles: []
+		};
+		const payload = input;
+		const subtitles = Array.isArray(payload.subtitles) ? payload.subtitles.map(sanitizeLine) : [];
+		return {
+			format: payload.format ?? "json",
+			subtitles
+		};
+	};
+	var VK_INLINE_TIMESTAMP_RE = /<(?:\d{1,2}:)?\d{2}:\d{2}(?:[.,]\d{1,3})?>/gu;
+	var VK_DUPLICATE_MAX_GAP_MS = 120;
+	var VK_PUNCTUATION_SPACING_RE = /\s+([,.:;!?])/gu;
+	var VK_AROUND_NEWLINE_SPACING_RE = /[ \t]*\n[ \t]*/gu;
+	var VK_MULTIPLE_SPACES_RE = /[ \t]{2,}/gu;
+	var VK_EXCESS_NEWLINES_RE = /\n{3,}/gu;
+	var VK_COMPARABLE_SPACING_RE = /\s+/gu;
+	var stripHtmlToText = (value) => {
+		if (!value.includes("<")) return value;
+		if (typeof DOMParser !== "undefined") return new DOMParser().parseFromString(value, "text/html").body.textContent ?? "";
+		return value.replaceAll(/<\/?[^>]+>/gu, "");
+	};
+	var normalizeSubtitleText = (value) => {
+		let normalized = value;
+		if (normalized.includes("<")) normalized = stripHtmlToText(normalized.replaceAll(VK_INLINE_TIMESTAMP_RE, ""));
+		return normalized.replaceAll(VK_PUNCTUATION_SPACING_RE, "$1").replaceAll(VK_AROUND_NEWLINE_SPACING_RE, "\n").replaceAll(VK_MULTIPLE_SPACES_RE, " ").replaceAll(VK_EXCESS_NEWLINES_RE, "\n\n").trim();
+	};
+	var normalizeComparableText = (value) => value.toLowerCase().replaceAll(VK_COMPARABLE_SPACING_RE, " ").trim();
+	var getYoutubeEventDurationMs = (event, nextEvent) => {
+		if (!nextEvent) return Math.max(0, event.dDurationMs);
+		if (event.tStartMs + event.dDurationMs <= nextEvent.tStartMs) return Math.max(0, event.dDurationMs);
+		return Math.max(0, nextEvent.tStartMs - event.tStartMs);
+	};
+	var buildYoutubeSourceTokens = (event, segs, durationMs) => {
+		const sourceTokens = [];
+		let text = "";
+		let remainingDuration = durationMs;
+		for (let j = 0; j < segs.length; j += 1) {
+			const segment = segs[j];
+			const rawText = typeof segment.utf8 === "string" ? segment.utf8 : "";
+			if (!rawText) continue;
+			const offset = Math.max(0, segment.tOffsetMs ?? 0);
+			let segmentDuration = durationMs;
+			const nextSegment = segs[j + 1];
+			if (nextSegment?.tOffsetMs !== void 0) {
+				const nextOffset = Math.max(offset, nextSegment.tOffsetMs);
+				segmentDuration = Math.max(0, nextOffset - offset);
+				remainingDuration = Math.max(remainingDuration - segmentDuration, 0);
+			}
+			let tokenDuration = Math.max(0, remainingDuration);
+			if (nextSegment) tokenDuration = Math.max(0, segmentDuration);
+			sourceTokens.push({
+				text: rawText,
+				startMs: event.tStartMs + offset,
+				durationMs: tokenDuration,
+				isWordLike: Boolean(rawText.trim())
+			});
+			text += rawText;
+		}
+		return {
+			text,
+			sourceTokens
+		};
+	};
+	var hasPositiveDuration = (token) => token.durationMs > 0;
+	var normalizeLineText = (line) => {
+		if (line.text) return normalizeSubtitleTextForDisplay(line.text);
+		if (!line.tokens.length) return "";
+		return normalizeSubtitleTextForDisplay(line.tokens.map((token) => token.text).join(""));
+	};
+	var allocateTimingsByLength = (texts, startMs, durationMs) => {
+		if (!texts.length) return [];
+		const safeDuration = Math.max(0, durationMs);
+		const weights = texts.map((text) => Math.max(text.length, 1));
+		const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+		const prefixWeights = new Array(weights.length + 1).fill(0);
+		for (let i = 0; i < weights.length; i += 1) prefixWeights[i + 1] = prefixWeights[i] + weights[i];
+		const timings = [];
+		for (let i = 0; i < texts.length; i += 1) {
+			const from = Math.round(safeDuration * prefixWeights[i] / totalWeight);
+			const to = i === texts.length - 1 ? safeDuration : Math.round(safeDuration * prefixWeights[i + 1] / totalWeight);
+			timings.push({
+				startMs: startMs + from,
+				durationMs: Math.max(0, to - from)
+			});
+		}
+		return timings;
+	};
+	var splitSegmentText = (text) => {
+		const slices = [];
+		let sliceStart = 0;
+		for (let index = 0; index < text.length; index += 1) {
+			if (text[index] !== "\n") continue;
+			if (sliceStart < index) slices.push({
+				text: text.slice(sliceStart, index),
+				startOffset: sliceStart,
+				endOffset: index
+			});
+			slices.push({
+				text: "\n",
+				startOffset: index,
+				endOffset: index + 1
+			});
+			sliceStart = index + 1;
+		}
+		if (sliceStart < text.length) slices.push({
+			text: text.slice(sliceStart),
+			startOffset: sliceStart,
+			endOffset: text.length
+		});
+		return slices.length ? slices : [{
+			text,
+			startOffset: 0,
+			endOffset: text.length
+		}];
+	};
+	var collectSourceTimedWords = (sourceTokens, locale) => {
+		const timedWords = [];
+		for (const token of sourceTokens) {
+			const normalizedTokenText = normalizeSubtitleTextForDisplay(token.text);
+			if (!normalizedTokenText || !hasPositiveDuration(token)) continue;
+			const segmentedWords = segmentText(normalizedTokenText, locale).filter((segment) => segment.isWordLike && segment.text.trim());
+			if (!segmentedWords.length) continue;
+			const segmentTimings = allocateTimingsByLength(segmentedWords.map((segment) => segment.text), token.startMs, token.durationMs);
+			timedWords.push(...segmentTimings);
+		}
+		return timedWords;
+	};
+	var buildLineTokens = (line, descriptor, lineText) => {
+		if (!lineText) return [];
+		const locale = descriptor.language;
+		const styledSpans = line.metadata?.styledSpans ?? buildStyledDisplayModel(line.metadata?.rawText ?? line.text ?? lineText).styledSpans;
+		const segments = segmentText(lineText, locale);
+		if (!segments.length) return [];
+		const baseTimings = allocateTimingsByLength(segments.map((segment) => segment.text), line.startMs, line.durationMs);
+		const nextTokens = [];
+		for (let index = 0; index < segments.length; index += 1) {
+			const segment = segments[index];
+			const segmentStartMs = baseTimings[index]?.startMs ?? line.startMs;
+			const segmentDurationMs = baseTimings[index]?.durationMs ?? 0;
+			const slices = splitSegmentText(segment.text);
+			if (slices.length === 1 && slices[0].text === segment.text) {
+				nextTokens.push({
+					text: segment.text,
+					startMs: segmentStartMs,
+					durationMs: segmentDurationMs,
+					isWordLike: segment.isWordLike,
+					style: getStyleForRange(styledSpans, segment.index, segment.index + segment.text.length)
+				});
+				continue;
+			}
+			const sliceTimings = allocateTimingsByLength(slices.map((slice) => slice.text === "\n" ? "" : slice.text), segmentStartMs, segmentDurationMs);
+			for (let sliceIndex = 0; sliceIndex < slices.length; sliceIndex += 1) {
+				const slice = slices[sliceIndex];
+				const isLineBreak = slice.text === "\n";
+				nextTokens.push({
+					text: slice.text,
+					startMs: sliceTimings[sliceIndex]?.startMs ?? segmentStartMs,
+					durationMs: isLineBreak ? 0 : sliceTimings[sliceIndex]?.durationMs ?? 0,
+					isWordLike: !isLineBreak && segment.isWordLike,
+					style: isLineBreak ? void 0 : getStyleForRange(styledSpans, segment.index + slice.startOffset, segment.index + slice.endOffset)
+				});
+			}
+		}
+		const sourceTimedWords = collectSourceTimedWords(line.tokens, locale);
+		if (!sourceTimedWords.length) return nextTokens;
+		const wordIndices = nextTokens.reduce((indices, token, index) => {
+			if (token.isWordLike && token.text.trim()) indices.push(index);
+			return indices;
+		}, []);
+		if (!wordIndices.length) return nextTokens;
+		const totalTargetWords = wordIndices.length;
+		for (let i = 0; i < totalTargetWords; i += 1) {
+			const targetIndex = wordIndices[i];
+			const sourceIndex = Math.floor(i * sourceTimedWords.length / totalTargetWords);
+			const sourceTiming = sourceTimedWords[Math.min(sourceIndex, sourceTimedWords.length - 1)];
+			nextTokens[targetIndex] = {
+				...nextTokens[targetIndex],
+				startMs: sourceTiming.startMs,
+				durationMs: sourceTiming.durationMs
+			};
+		}
+		return nextTokens;
+	};
+	var fetchRawSubtitles = async (url, format) => {
+		const response = await GM_fetch(url, { timeout: 7e3 });
+		if (format === "vtt" || format === "srt" || format === "ass") return parseSubtitleText(await response.text(), format);
+		return response.json();
+	};
+	var normalizeFetchedSubtitles = (rawSubtitles, descriptor) => {
+		if (descriptor.source === "youtube") return SubtitlesProcessor.formatYoutubeSubtitles(rawSubtitles, Boolean(descriptor.isAutoGenerated));
+		if (descriptor.format === "srt" || descriptor.format === "vtt" || descriptor.format === "ass") return sortProcessedSubtitles(ensureProcessedSubtitles(rawSubtitles));
+		const normalized = ensureProcessedSubtitles(rawSubtitles);
+		if (descriptor.source === "vk" && descriptor.format === "json") return SubtitlesProcessor.cleanJsonSubtitles(normalized);
+		return sortProcessedSubtitles(normalized);
+	};
+	var processFetchedSubtitles = (subtitles, descriptor) => {
+		const maybeMerged = SubtitlesProcessor.autoMerge(subtitles, descriptor);
+		return {
+			...maybeMerged,
+			subtitles: SubtitlesProcessor.processTokens(maybeMerged, descriptor)
+		};
+	};
+	var buildYandexSubtitles = (response) => {
+		const subtitles = [];
+		const seenOriginal = new Set();
+		for (const subtitle of response.subtitles ?? []) {
+			if (subtitle.language && !seenOriginal.has(subtitle.language)) {
+				seenOriginal.add(subtitle.language);
+				subtitles.push({
+					source: "yandex",
+					format: "json",
+					language: subtitle.language,
+					url: subtitle.url
+				});
+			}
+			if (!subtitle.translatedLanguage) continue;
+			subtitles.push({
+				source: "yandex",
+				format: "json",
+				language: subtitle.translatedLanguage,
+				translatedFromLanguage: subtitle.language,
+				url: subtitle.translatedUrl ?? subtitle.url
+			});
+		}
+		return subtitles;
+	};
+	var SubtitlesProcessor = {
+		processTokens(subtitles, descriptor) {
+			const lines = [];
+			for (const line of subtitles.subtitles) {
+				const text = normalizeLineText(line);
+				const tokens = buildLineTokens(line, descriptor, text);
+				lines.push({
+					...line,
+					text,
+					tokens
+				});
+			}
+			return lines;
+		},
+		formatYoutubeSubtitles(subtitles, isAsr = false) {
+			const events = subtitles.events ?? [];
+			if (!events.length) {
+				console.error("[FORK] Invalid YouTube subtitles format:", subtitles);
+				return {
+					format: "json",
+					subtitles: []
+				};
+			}
+			const processed = [];
+			for (let i = 0; i < events.length; i += 1) {
+				const event = events[i];
+				const segs = event.segs;
+				if (!segs?.length) continue;
+				const nextEvent = events[i + 1];
+				const durationMs = getYoutubeEventDurationMs(event, nextEvent);
+				const { text, sourceTokens } = buildYoutubeSourceTokens(event, segs, durationMs);
+				const normalizedText = text.trim();
+				if (!normalizedText) continue;
+				processed.push({
+					text: normalizedText,
+					startMs: event.tStartMs,
+					durationMs,
+					speakerId: "0",
+					tokens: isAsr ? sourceTokens : []
+				});
+			}
+			return {
+				format: "json",
+				subtitles: processed
+			};
+		},
+		autoMerge(subtitles, descriptor) {
+			if (!descriptor.isAutoGenerated) return subtitles;
+			if (subtitles.subtitles.length < 2 || !subtitles.subtitles.some((line) => line.tokens.length > 0)) return subtitles;
+			return {
+				...subtitles,
+				subtitles: mergeAutoGeneratedSubtitleLines(subtitles.subtitles, descriptor.language)
+			};
+		},
+		cleanJsonSubtitles(subtitles) {
+			const lineEndMs = (line) => line.startMs + Math.max(0, line.durationMs);
+			const tokensTextLength = (tokens) => {
+				let totalLength = 0;
+				for (const token of tokens) totalLength += token.text.length;
+				return totalLength;
+			};
+			const cleanedEntries = [];
+			for (const line of subtitles.subtitles) {
+				const normalizedLineText = normalizeSubtitleText(line.text);
+				if (!normalizedLineText) continue;
+				const normalizedTokens = [];
+				for (const token of line.tokens) {
+					const normalizedTokenText = normalizeSubtitleText(token.text);
+					if (!normalizedTokenText) continue;
+					normalizedTokens.push({
+						...token,
+						text: normalizedTokenText
+					});
+				}
+				cleanedEntries.push({
+					line: {
+						...line,
+						text: normalizedLineText,
+						tokens: normalizedTokens
+					},
+					comparableText: normalizeComparableText(normalizedLineText),
+					tokensTextLength: tokensTextLength(normalizedTokens)
+				});
+			}
+			const mergedEntries = [];
+			for (const entry of cleanedEntries) {
+				const { line, comparableText: currentComparable, tokensTextLength: currentTokensLength } = entry;
+				if (!currentComparable) continue;
+				const previous = mergedEntries.at(-1);
+				if (!previous) {
+					mergedEntries.push(entry);
+					continue;
+				}
+				const previousEnd = lineEndMs(previous.line);
+				const currentEnd = lineEndMs(line);
+				const isDuplicateText = previous.comparableText === currentComparable;
+				const isNearPrevious = line.startMs <= previousEnd + VK_DUPLICATE_MAX_GAP_MS;
+				if (!isDuplicateText || !isNearPrevious) {
+					mergedEntries.push(entry);
+					continue;
+				}
+				const mergedStart = Math.min(previous.line.startMs, line.startMs);
+				const mergedEnd = Math.max(previousEnd, currentEnd);
+				const mergedTokens = currentTokensLength >= previous.tokensTextLength ? line.tokens : previous.line.tokens;
+				previous.line = {
+					...previous.line,
+					startMs: mergedStart,
+					durationMs: Math.max(0, mergedEnd - mergedStart),
+					tokens: mergedTokens
+				};
+				previous.tokensTextLength = Math.max(previous.tokensTextLength, currentTokensLength);
+			}
+			return {
+				...subtitles,
+				subtitles: mergedEntries.map(({ line }) => line)
+			};
+		},
+		async fetchSubtitles(descriptorOrVideoData, requestLang, spokenLang) {
+			const descriptor = isSubtitleDescriptor(descriptorOrVideoData) ? descriptorOrVideoData : pickDescriptorFromVideoData(descriptorOrVideoData, requestLang, spokenLang);
+			if (!descriptor) return {
+				format: "json",
+				subtitles: []
+			};
+			const { source, format } = descriptor;
+			let { url } = descriptor;
+			if (source === "youtube") url = appendYoutubePoTokenParams(url);
+			try {
+				const subtitlesWithTokens = processFetchedSubtitles(normalizeFetchedSubtitles(await fetchRawSubtitles(url, format), descriptor), descriptor);
+				debug.log("[FORK] Processed subtitles:", subtitlesWithTokens);
+				return subtitlesWithTokens;
+			} catch (error) {
+				console.error("[FORK] Failed to process subtitles:", error);
+				return {
+					format: "json",
+					subtitles: []
+				};
+			}
+		},
+		async getSubtitles(client, videoData, { getRequestData = () => videoData, isCurrent = () => true } = {}) {
+			const extendedClient = client;
+			{
+				if (!isCurrent()) return [];
+				const data = await getRequestData();
+				if (!isCurrent()) return [];
+				const { host, url, videoId, duration, detectedLanguage: requestLang } = data;
+				const requestPayload = {
+					videoData: {
+						host,
+						url,
+						videoId,
+						duration
+					},
+					requestLang
+				};
+				debug.log("[FORK][subtitles] request source", {
+					url,
+					host,
+					videoId,
+					requestLang
+				});
+				const useYA = shouldPreferYandexSubtitlesFlow(extendedClient, data) && typeof extendedClient.getSubtitlesYAImpl === "function";
+				debug.log("[FORK][subtitles] request route", {
+					method: useYA ? "getSubtitlesYAImpl" : "getSubtitles",
+					client: client.constructor.name,
+					targetLanguage: data.responseLanguage
+				});
+				let timer;
+				let res;
+				try {
+					const request = useYA && typeof extendedClient.getSubtitlesYAImpl === "function" ? extendedClient.getSubtitlesYAImpl({
+						videoData: {
+							...data,
+							url: normalizeSubtitlesVideoUrl(url)
+						},
+						requestLang,
+						headers: {}
+					}) : client.getSubtitles(requestPayload);
+					res = await Promise.race([request, new Promise((_, reject) => {
+						timer = setTimeout(() => reject(new Error("Subtitles request timeout")), 15e3);
+					})]);
+				} finally {
+					clearTimeout(timer);
+				}
+				if (!isCurrent()) return [];
+				const latest = await getRequestData();
+				if (!isCurrent()) return [];
+				const changed = latest.url !== url || latest.detectedLanguage !== requestLang || latest.host !== host || latest.videoId !== videoId || latest.exactTranslationSource !== data.exactTranslationSource;
+				debug.log("[FORK][subtitles] poll", {
+					waiting: res.waiting,
+					count: res.subtitles?.length ?? 0,
+					exactTranslationSource: Boolean(data.exactTranslationSource),
+					sourceChanged: changed,
+					languages: (res.subtitles ?? []).map((s) => ({
+						original: s.language,
+						translated: s.translatedLanguage
+					}))
+				});
+				return changed ? [] : sortSubtitles(buildYandexSubtitles(res), videoData.detectedLanguage);
+			}
+		}
+	};
+	var AUDIO_SOURCE_PREFIX = "https://vtrans.s3-private.mds.yandex.net/tts/prod/";
+	var AUDIO_PROXY_PATH_PREFIX = "/video-translation/audio-proxy/";
+	var SUBTITLE_SOURCE_PREFIX = "https://brosubs.s3-private.mds.yandex.net/vtrans/";
+	var SUBTITLE_PROXY_PATH_PREFIX = "/video-subtitles/subtitles-proxy/";
+	function getProxyHost(host, preset) {
+		if (preset === "builtin" || !preset) return proxyWorkerHost;
+		if (preset === "ump-media") return umpMediaHost;
+		if (preset === "ump-protobuf") return umpApiHost;
+		return (host || umpApiHost).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+	}
+	function isProxyRoutingEnabled(config) {
+		return config.translateProxyEnabled === 2;
+	}
+	function proxifyYandexAudioUrl(audioUrl, config) {
+		if (!isProxyRoutingEnabled(config) || !audioUrl.startsWith(AUDIO_SOURCE_PREFIX)) return audioUrl;
+		return audioUrl.replace(AUDIO_SOURCE_PREFIX, `https://${getProxyHost(config.proxyWorkerHost, config.proxyServerPreset)}${AUDIO_PROXY_PATH_PREFIX}`);
+	}
+	function unproxifyYandexAudioUrl(audioUrl) {
+		const str = String(audioUrl || "");
+		if (!str) return str;
+		try {
+			const url = new URL(str);
+			const marker = `/vot${AUDIO_PROXY_PATH_PREFIX}`;
+			if (!url.pathname.startsWith(AUDIO_PROXY_PATH_PREFIX) && !url.pathname.startsWith(marker)) return str;
+			url.host = "vtrans.s3-private.mds.yandex.net";
+			url.pathname = `/tts/prod/${url.pathname.slice(url.pathname.startsWith(marker) ? marker.length : 31).replace(/^\/+/, "")}`;
+			url.protocol = "https:";
+			return url.toString();
+		} catch {
+			return str;
+		}
+	}
+	function isYandexAudioUrlOrProxy(url, config) {
+		return url.startsWith(AUDIO_SOURCE_PREFIX) || url.startsWith(`https://${getProxyHost(config.proxyWorkerHost, config.proxyServerPreset)}${AUDIO_PROXY_PATH_PREFIX}`);
+	}
+	function proxifyYandexSubtitlesUrl(subtitlesUrl, config) {
+		if (!isProxyRoutingEnabled(config) || !subtitlesUrl.startsWith(SUBTITLE_SOURCE_PREFIX)) return subtitlesUrl;
+		const subtitlesPath = subtitlesUrl.slice(49);
+		return `https://${getProxyHost(config.proxyWorkerHost, config.proxyServerPreset)}${SUBTITLE_PROXY_PATH_PREFIX}${subtitlesPath}`;
+	}
+	var DISABLED_SUBTITLES_VALUE = "disabled";
+	var VALID_SUBTITLE_FORMATS = new Set([
+		"srt",
+		"vtt",
+		"ass",
+		"json"
+	]);
+	var SUBTITLES_INDEX_OPTION_PATTERN = /^\d+$/u;
+	var subtitlesSelectionRequestVersion = new WeakMap();
+	var subtitlesListLogKey = new WeakMap();
+	var RETRY_MS = 6e4;
+	var watches = new WeakMap();
+	function currentWatch(handler, watch) {
+		return watches.get(handler) === watch && getCurrentSubtitlesCacheKey(handler) === watch.key && handler.videoData?.url === watch.url;
+	}
+	function stopSubtitlesWatch(handler) {
+		const watch = watches.get(handler);
+		if (watch) clearTimeout(watch.timer);
+		watches.delete(handler);
+		nextSubtitlesSelectionRequestVersion(handler);
+	}
+	function watchFor(handler) {
+		const key = getCurrentSubtitlesCacheKey(handler);
+		if (!key || !handler.videoData) return;
+		const old = watches.get(handler);
+		if (old && currentWatch(handler, old)) return old;
+		stopSubtitlesWatch(handler);
+		const watch = {
+			key,
+			url: handler.videoData.url,
+			enabled: false
+		};
+		watches.set(handler, watch);
+		return watch;
+	}
+	function scheduleCheck(handler, watch) {
+		clearTimeout(watch.timer);
+		if (!watch.enabled || !currentWatch(handler, watch)) return;
+		watch.timer = setTimeout(() => {
+			watch.timer = void 0;
+			if (watch.enabled && currentWatch(handler, watch)) refreshWatchedSubtitles(handler, watch);
+		}, RETRY_MS);
+	}
+	async function selectBest(handler, watch) {
+		if (!watch.enabled || !currentWatch(handler, watch)) return;
+		const to = getPreferredSubtitlesLanguage(handler);
+		if (!to) return;
+		const best = pickBestSubtitlesIndex(getIndexedSubtitleDescriptors(handler.subtitles), getCacheDetectedLanguage(handler) ?? handler.translateFromLang, to);
+		if (best == null) return;
+		const select = handler.uiManager.votOverlayView?.subtitlesSelect;
+		if (select && getSelectedSubtitlesValue(select.selectedValues) === String(best) && handler.yandexSubtitles?.subtitles.length) return;
+		await changeSubtitlesLang.call(handler, String(best), true);
+	}
+	async function refreshWatchedSubtitles(handler, watch, prepare = false) {
+		if (!currentWatch(handler, watch) || !watch.enabled && !prepare) return;
+		if (watch.running) return watch.running;
+		clearTimeout(watch.timer);
+		watch.timer = void 0;
+		const task = (async () => {
+			try {
+				await handler.loadSubtitles(prepare);
+				await selectBest(handler, watch);
+			} catch (error) {
+				debug.log("[FORK][subtitles] background check failed", error);
+			} finally {
+				if (currentWatch(handler, watch) && watch.enabled && !handler.subtitles.some((s) => s.source === "yandex" && langMatches(s.language, getPreferredSubtitlesLanguage(handler)))) scheduleCheck(handler, watch);
+			}
+		})();
+		watch.running = task;
+		try {
+			await task;
+		} finally {
+			if (watch.running === task) watch.running = void 0;
+			if (watch.preparationPending && currentWatch(handler, watch)) {
+				watch.preparationPending = false;
+				watch.audioPending = false;
+				refreshWatchedSubtitles(handler, watch, true);
+			} else if (watch.audioPending && currentWatch(handler, watch)) {
+				watch.audioPending = false;
+				if (!handler.subtitles.some((s) => s.source === "yandex" && langMatches(s.language, getPreferredSubtitlesLanguage(handler)))) refreshWatchedSubtitles(handler, watch, !watch.enabled);
+			}
+		}
+	}
+	function subtitlesTranslationRequested(handler) {
+		const source = handler.translationHandler.subtitleTranslationSource;
+		if (!source || source.id !== handler.videoData?.videoId || source.originalUrl !== handler.videoData?.url) return;
+		const watch = watchFor(handler);
+		if (!watch) return;
+		const key = JSON.stringify([source.videoData.url, source.requestLang]);
+		if (watch.translationKey === key) return;
+		watch.translationKey = key;
+		if (watch.running) {
+			watch.preparationPending = true;
+			return;
+		}
+		refreshWatchedSubtitles(handler, watch, true);
+	}
+	function subtitlesAudioReady(handler, audioUrl) {
+		const watch = watches.get(handler);
+		if (!watch || !watch.enabled && !watch.translationKey || !currentWatch(handler, watch) || watch.lastAudio === audioUrl) return;
+		watch.lastAudio = audioUrl;
+		if (handler.subtitles.some((s) => s.source === "yandex" && langMatches(s.language, getPreferredSubtitlesLanguage(handler)))) return;
+		if (watch.running) {
+			watch.audioPending = true;
+			return;
+		}
+		refreshWatchedSubtitles(handler, watch, !watch.enabled);
+	}
+	function getCurrentSubtitlesCacheKey(handler) {
+		const videoData = handler.videoData;
+		if (!videoData?.videoId) return null;
+		const detectedLanguage = getCacheDetectedLanguage(handler);
+		if (!detectedLanguage) return null;
+		const subtitleLanguage = getPreferredSubtitlesLanguage(handler);
+		if (!subtitleLanguage) return null;
+		return handler.getSubtitlesCacheKey(videoData.videoId, detectedLanguage, subtitleLanguage);
+	}
+	function getPreferredSubtitlesLanguage(handler) {
+		const videoData = handler.videoData;
+		return handler.getPreferredSubtitlesLanguage(videoData?.detectedLanguage, videoData?.responseLanguage) ?? videoData?.responseLanguage ?? handler.translateToLang;
+	}
+	function getCacheDetectedLanguage(handler) {
+		const detectedLanguage = String(handler.videoData?.detectedLanguage || "").trim().toLowerCase();
+		if (detectedLanguage && detectedLanguage !== "auto") return detectedLanguage;
+		const translateFromLang = String(handler.translateFromLang || "").trim().toLowerCase();
+		if (translateFromLang && translateFromLang !== "auto") return translateFromLang;
+		return "auto";
+	}
+	function isRecord$1(value) {
+		return value !== null && typeof value === "object";
+	}
+	function asSubtitleDescriptor(value) {
+		if (!isRecord$1(value)) return null;
+		const descriptor = value;
+		const format = descriptor.format;
+		if (typeof descriptor.source !== "string" || typeof descriptor.language !== "string" || typeof descriptor.url !== "string" || typeof format !== "string" || !VALID_SUBTITLE_FORMATS.has(format)) return null;
+		return {
+			source: descriptor.source,
+			format,
+			language: descriptor.language,
+			url: descriptor.url,
+			translatedFromLanguage: typeof descriptor.translatedFromLanguage === "string" ? descriptor.translatedFromLanguage : void 0,
+			isAutoGenerated: typeof descriptor.isAutoGenerated === "boolean" ? descriptor.isAutoGenerated : void 0
+		};
+	}
+	function getIndexedSubtitleDescriptors(subtitles) {
+		const descriptors = [];
+		for (let index = 0; index < subtitles.length; index += 1) {
+			const descriptor = asSubtitleDescriptor(subtitles[index]);
+			if (!descriptor) continue;
+			descriptors.push({
+				descriptor,
+				index
+			});
+		}
+		return descriptors;
+	}
+	function toSubtitleConsoleEntry(item) {
+		return {
+			index: item.index,
+			language: item.descriptor.language,
+			translatedFromLanguage: item.descriptor.translatedFromLanguage ?? "",
+			source: item.descriptor.source,
+			isAutoGenerated: Boolean(item.descriptor.isAutoGenerated),
+			url: item.descriptor.url
+		};
+	}
+	function setSubtitleConsoleGlobals(payload) {
+		const scope = globalThis;
+		if (payload.tracks) scope.__VOT_SUBTITLE_TRACKS__ = payload.tracks;
+		if ("selected" in payload) {
+			scope.__VOT_LAST_SUBTITLE_TRACK__ = payload.selected;
+			const pvlSelectedUrl = typeof payload.selected?.effectiveUrl === "string" ? payload.selected.effectiveUrl : null;
+			scope.__PVL_LAST_TRANSLATED_SUBTITLES_URL = pvlSelectedUrl;
+			scope.__VOT_LAST_EXTERNAL_SUBTITLE_URL__ = pvlSelectedUrl;
+		}
+	}
+	function logAvailableSubtitleDescriptors(handler, subtitleDescriptors) {
+		const entries = subtitleDescriptors.map(toSubtitleConsoleEntry);
+		setSubtitleConsoleGlobals({ tracks: entries });
+		const logKey = entries.map((entry) => [
+			entry.index,
+			entry.language,
+			entry.translatedFromLanguage,
+			entry.source,
+			entry.isAutoGenerated ? "1" : "0",
+			entry.url
+		].join("|")).join("||");
+		if (subtitlesListLogKey.get(handler) === logKey) return;
+		subtitlesListLogKey.set(handler, logKey);
+	}
+	function mergeUniqueSubtitleDescriptors(...lists) {
+		const merged = [];
+		const seen = new Set();
+		for (const list of lists) for (const item of list) {
+			const descriptor = asSubtitleDescriptor(item);
+			if (!descriptor) continue;
+			const key = [
+				descriptor.source,
+				descriptor.language,
+				descriptor.translatedFromLanguage ?? "",
+				descriptor.url
+			].join("|");
+			if (seen.has(key)) continue;
+			seen.add(key);
+			merged.push(descriptor);
+		}
+		return merged;
+	}
+	function parseSubtitlesOptionIndex(value) {
+		if (!SUBTITLES_INDEX_OPTION_PATTERN.test(value)) return null;
+		const parsed = Number(value);
+		if (!Number.isSafeInteger(parsed)) return null;
+		return parsed;
+	}
+	function getSubtitleDescriptorAtIndex(subtitles, index) {
+		if (!Number.isInteger(index) || index < 0 || index >= subtitles.length) return null;
+		return asSubtitleDescriptor(subtitles[index]);
+	}
+	function nextSubtitlesSelectionRequestVersion(handler) {
+		const nextVersion = (subtitlesSelectionRequestVersion.get(handler) ?? 0) + 1;
+		subtitlesSelectionRequestVersion.set(handler, nextVersion);
+		return nextVersion;
+	}
+	function isCurrentSubtitlesSelectionRequest(handler, requestVersion) {
+		return subtitlesSelectionRequestVersion.get(handler) === requestVersion;
+	}
+	function createDisabledSubtitlesOption() {
+		return {
+			label: localizationProvider.get("VOTSubtitlesDisabled"),
+			value: DISABLED_SUBTITLES_VALUE,
+			selected: true,
+			disabled: false
+		};
+	}
+	function buildSubtitlesSelectOptions(subtitleDescriptors, selectedValue = DISABLED_SUBTITLES_VALUE) {
+		const options = [{
+			...createDisabledSubtitlesOption(),
+			selected: selectedValue === DISABLED_SUBTITLES_VALUE
+		}];
+		for (const { descriptor, index } of subtitleDescriptors) options.push({
+			label: buildSubtitleLabel(descriptor),
+			value: String(index),
+			selected: String(index) === selectedValue,
+			disabled: false
+		});
+		return options;
+	}
+	function getSelectedSubtitlesValue(selectedValues) {
+		const first = selectedValues[Symbol.iterator]().next();
+		return first.done ? void 0 : first.value;
+	}
+	function buildSubtitleLabel(subtitle) {
+		return `${localizationProvider.getLangLabel(subtitle.language)}${subtitle.translatedFromLanguage ? ` ${localizationProvider.get("VOTTranslatedFrom")} ${localizationProvider.getLangLabel(subtitle.translatedFromLanguage)}` : ""}${subtitle.source === "yandex" ? "" : `, ${globalThis.location.hostname}`}${subtitle.isAutoGenerated ? ` (${localizationProvider.get("VOTAutogenerated")})` : ""}`;
+	}
+	function normalizeLang(lang) {
+		return (lang ?? "").toLowerCase();
+	}
+	function baseLang(lang) {
+		return normalizeLang(lang).split(/[-_]/)[0];
+	}
+	function langMatches(candidate, desired) {
+		if (!candidate || !desired) return false;
+		const cand = normalizeLang(candidate);
+		const want = normalizeLang(desired);
+		return cand === want || baseLang(cand) === baseLang(want);
+	}
+	function pickBestSubtitlesIndex(subtitles, fromLang, toLang) {
+		if (!subtitles.length) return null;
+		const from = normalizeLang(fromLang);
+		const to = normalizeLang(toLang);
+		const fromIsAuto = from === "auto" || from === "";
+		const fromBase = baseLang(from);
+		const toBase = baseLang(to);
+		const isYandex = (s) => s.source === "yandex";
+		const isAutoGenerated = (s) => Boolean(s.isAutoGenerated);
+		const matchesPair = (s, wantFrom, wantTo) => {
+			if (!langMatches(s.language, wantTo)) return false;
+			if (fromIsAuto) return true;
+			return langMatches(s.translatedFromLanguage, wantFrom);
+		};
+		const isSameLangOriginal = (s, lang) => {
+			if (!langMatches(s.language, lang)) return false;
+			if (!s.translatedFromLanguage) return true;
+			return langMatches(s.translatedFromLanguage, lang);
+		};
+		const find = (predicate) => subtitles.find(({ descriptor }) => predicate(descriptor))?.index ?? null;
+		const findOtherTarget = () => {
+			const otherTargetManual = find((s) => !isYandex(s) && langMatches(s.language, to) && !isAutoGenerated(s));
+			if (otherTargetManual != null) return otherTargetManual;
+			return find((s) => !isYandex(s) && langMatches(s.language, to) && isAutoGenerated(s));
+		};
+		const yandexPair = find((s) => isYandex(s) && matchesPair(s, from, to));
+		if (yandexPair != null) return yandexPair;
+		if (!fromIsAuto && fromBase && toBase && fromBase === toBase) {
+			const nativeManual = find((s) => isSameLangOriginal(s, to) && !isAutoGenerated(s));
+			if (nativeManual != null) return nativeManual;
+			const nativeAuto = find((s) => isSameLangOriginal(s, to) && isAutoGenerated(s));
+			if (nativeAuto != null) return nativeAuto;
+			const otherTarget = findOtherTarget();
+			if (otherTarget != null) return otherTarget;
+			const yandexTargetSameLang = find((s) => isYandex(s) && langMatches(s.language, to));
+			if (yandexTargetSameLang != null) return yandexTargetSameLang;
+		}
+		const yandexTarget = find((s) => isYandex(s) && langMatches(s.language, to));
+		if (yandexTarget != null) return yandexTarget;
+		const otherPair = find((s) => !isYandex(s) && matchesPair(s, from, to));
+		if (otherPair != null) return otherPair;
+		const otherTarget = findOtherTarget();
+		if (otherTarget != null) return otherTarget;
+		return null;
+	}
+	function clearSubtitleContent(handler, overlayView) {
+		if (handler.hasSubtitlesWidget()) handler.subtitlesWidget?.setContent(null);
+		overlayView.downloadSubtitlesButton.hidden = true;
+		handler.yandexSubtitles = null;
+		overlayView.syncSubtitlesButtonUi();
+	}
+	async function changeSubtitlesLang(subs, automatic = false) {
+		debug.log("[onchange] subtitles", subs);
+		const requestVersion = nextSubtitlesSelectionRequestVersion(this);
+		const overlayView = this.uiManager.votOverlayView;
+		if (!overlayView?.subtitlesSelect || !overlayView.downloadSubtitlesButton) return this;
+		overlayView.subtitlesSelect.setSelectedValue(subs);
+		if (subs === DISABLED_SUBTITLES_VALUE) {
+			const watch = watchFor(this);
+			if (watch) {
+				watch.enabled = false;
+				clearTimeout(watch.timer);
+				watch.timer = void 0;
+			}
+			clearSubtitleContent(this, overlayView);
+			setSubtitleConsoleGlobals({ selected: null });
+			return this;
+		}
+		if (!automatic) {
+			const watch = watches.get(this);
+			if (watch) {
+				watch.enabled = false;
+				clearTimeout(watch.timer);
+				watch.timer = void 0;
+			}
+		}
+		const subtitlesIndex = parseSubtitlesOptionIndex(subs);
+		if (subtitlesIndex == null) {
+			clearSubtitleContent(this, overlayView);
+			return this;
+		}
+		const descriptor = getSubtitleDescriptorAtIndex(this.subtitles, subtitlesIndex);
+		if (!descriptor) {
+			clearSubtitleContent(this, overlayView);
+			setSubtitleConsoleGlobals({ selected: null });
+			return this;
+		}
+		let subtitlesObj = { ...descriptor };
+		const proxiedSubtitlesUrl = proxifyYandexSubtitlesUrl(subtitlesObj.url, {
+			translateProxyEnabled: this.data?.translateProxyEnabled,
+			proxyWorkerHost: this.data?.proxyWorkerHost,
+			proxyServerPreset: this.data?.proxyServerPreset
+		});
+		if (proxiedSubtitlesUrl !== subtitlesObj.url) {
+			subtitlesObj = {
+				...subtitlesObj,
+				url: proxiedSubtitlesUrl
+			};
+			console.log(`[FORK] Subs proxied via ${subtitlesObj.url}`);
+		}
+		setSubtitleConsoleGlobals({ selected: {
+			index: subtitlesIndex,
+			language: descriptor.language,
+			translatedFromLanguage: descriptor.translatedFromLanguage ?? "",
+			source: descriptor.source,
+			isAutoGenerated: Boolean(descriptor.isAutoGenerated),
+			originalUrl: descriptor.url,
+			effectiveUrl: subtitlesObj.url
+		} });
+		let fetchedSubtitles;
+		overlayView.syncSubtitlesButtonUi(true);
+		try {
+			fetchedSubtitles = await SubtitlesProcessor.fetchSubtitles(subtitlesObj);
+		} catch (error) {
+			console.error("[FORK][subtitles][fetch failed]", subtitlesObj, error);
+			if (isCurrentSubtitlesSelectionRequest(this, requestVersion)) overlayView.syncSubtitlesButtonUi();
+			return this;
+		}
+		if (!isCurrentSubtitlesSelectionRequest(this, requestVersion)) return this;
+		if (!(Array.isArray(fetchedSubtitles.subtitles) && fetchedSubtitles.subtitles.length > 0)) {
+			debug.log("[subtitles] fetched subtitles are empty", subtitlesObj);
+			if (this.hasSubtitlesWidget()) this.subtitlesWidget?.setContent(null);
+			overlayView.subtitlesSelect.setSelectedValue(DISABLED_SUBTITLES_VALUE);
+			overlayView.downloadSubtitlesButton.hidden = true;
+			this.yandexSubtitles = null;
+			overlayView.syncSubtitlesButtonUi();
+			return this;
+		}
+		this.yandexSubtitles = fetchedSubtitles;
+		this.getSubtitlesWidget().setContent(this.yandexSubtitles, subtitlesObj.language);
+		overlayView.downloadSubtitlesButton.hidden = false;
+		overlayView.syncSubtitlesButtonUi();
+		return this;
+	}
+	async function updateSubtitlesLangSelect() {
+		const overlayView = this.uiManager.votOverlayView;
+		if (!overlayView?.subtitlesSelect) return;
+		const subtitleDescriptors = getIndexedSubtitleDescriptors(this.subtitles);
+		logAvailableSubtitleDescriptors(this, subtitleDescriptors);
+		const currentValue = getSelectedSubtitlesValue(overlayView.subtitlesSelect.selectedValues) ?? DISABLED_SUBTITLES_VALUE;
+		const canPreserveCurrentSelection = currentValue !== DISABLED_SUBTITLES_VALUE && this.hasSubtitlesWidget();
+		const hasCurrentOption = currentValue === DISABLED_SUBTITLES_VALUE || subtitleDescriptors.some(({ index }) => String(index) === currentValue);
+		const nextValue = canPreserveCurrentSelection && hasCurrentOption ? currentValue : DISABLED_SUBTITLES_VALUE;
+		const updatedOptions = buildSubtitlesSelectOptions(subtitleDescriptors, nextValue);
+		overlayView.subtitlesSelect.updateItems(updatedOptions);
+		overlayView.subtitlesSelect.setSelectedValue(nextValue);
+		overlayView.syncSubtitlesButtonUi?.();
+		if (nextValue !== DISABLED_SUBTITLES_VALUE) return;
+		if (currentValue !== DISABLED_SUBTITLES_VALUE) {
+			clearSubtitleContent(this, overlayView);
+			setSubtitleConsoleGlobals({ selected: null });
+		}
+	}
+	async function ensureSubtitlesForCurrentLangPair() {
+		const cacheKey = getCurrentSubtitlesCacheKey(this);
+		if (!cacheKey) {
+			if (this.subtitlesCacheKey !== null || this.subtitles.length > 0) {
+				this.subtitles = [];
+				this.subtitlesCacheKey = null;
+				await this.updateSubtitlesLangSelect();
+			}
+			return this;
+		}
+		if (this.subtitlesCacheKey === cacheKey && this.subtitles.some((s) => s.source === "yandex" && langMatches(s.language, getPreferredSubtitlesLanguage(this)))) return this;
+		const siteSubtitles = Array.isArray(this.videoData?.subtitles) ? this.videoData.subtitles : [];
+		const cachedSubs = this.cacheManager.getSubtitles(cacheKey);
+		if (cachedSubs?.some((s) => s.source === "yandex" && langMatches(s.language, getPreferredSubtitlesLanguage(this)))) {
+			this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles, Array.isArray(cachedSubs) ? cachedSubs : []);
+			this.subtitlesCacheKey = cacheKey;
+			await this.updateSubtitlesLangSelect();
+			return this;
+		}
+		await this.loadSubtitles();
+		return this;
+	}
+	async function enableSubtitlesForCurrentLangPair() {
+		if (!this.uiManager.votOverlayView?.subtitlesSelect) return this;
+		const watch = watchFor(this);
+		if (!watch) return this;
+		if (watch.enabled && (watch.running || watch.timer)) return this;
+		watch.enabled = true;
+		const site = this.videoData?.subtitles ?? [];
+		const cached = this.cacheManager.getSubtitles(watch.key) ?? [];
+		this.subtitles = mergeUniqueSubtitleDescriptors(site, cached);
+		this.subtitlesCacheKey = watch.key;
+		await this.updateSubtitlesLangSelect();
+		await selectBest(this, watch);
+		if (watch.enabled && currentWatch(this, watch)) refreshWatchedSubtitles(this, watch);
+		return this;
+	}
+	async function toggleSubtitlesForCurrentLangPair() {
+		const overlayView = this.uiManager.votOverlayView;
+		if (!overlayView?.subtitlesSelect) return this;
+		const currentValue = getSelectedSubtitlesValue(overlayView.subtitlesSelect.selectedValues);
+		const hasRenderedSubtitles = Array.isArray(this.yandexSubtitles?.subtitles) && this.yandexSubtitles.subtitles.length > 0;
+		const hasActiveSelection = Boolean(currentValue) && currentValue !== DISABLED_SUBTITLES_VALUE;
+		if (watches.get(this)?.enabled || hasActiveSelection && hasRenderedSubtitles) {
+			await this.changeSubtitlesLang(DISABLED_SUBTITLES_VALUE);
+			return this;
+		}
+		if (hasActiveSelection && currentValue) {
+			await this.changeSubtitlesLang(currentValue);
+			return this;
+		}
+		await this.enableSubtitlesForCurrentLangPair();
+		return this;
+	}
+	async function loadSubtitles(prepare = false) {
+		if (!this.videoData?.videoId) {
+			console.error(`[FORK] ${localizationProvider.getDefault("VOTNoVideoIDFound")}`);
+			this.subtitles = [];
+			this.subtitlesCacheKey = null;
+			return;
+		}
+		const subtitleLanguage = getPreferredSubtitlesLanguage(this);
+		if (!subtitleLanguage) {
+			this.subtitles = [];
+			this.subtitlesCacheKey = null;
+			await this.updateSubtitlesLangSelect();
+			return;
+		}
+		const detectedLanguage = getCacheDetectedLanguage(this);
+		if (!detectedLanguage) {
+			this.subtitles = [];
+			this.subtitlesCacheKey = null;
+			await this.updateSubtitlesLangSelect();
+			return;
+		}
+		const cacheKey = this.getSubtitlesCacheKey(this.videoData.videoId, detectedLanguage, subtitleLanguage);
+		const siteSubtitles = Array.isArray(this.videoData.subtitles) ? this.videoData.subtitles : [];
+		const originalVideo = this.videoData;
+		const requestWatch = watches.get(this);
+		const originalId = originalVideo.videoId;
+		const originalUrl = originalVideo.url;
+		const isCurrent = () => (!requestWatch || watches.get(this) === requestWatch) && this.videoData?.videoId === originalId && this.videoData?.url === originalUrl && getCurrentSubtitlesCacheKey(this) === cacheKey;
+		let preparedUrl;
+		const getRequestData = async () => {
+			const source = this.translationHandler?.subtitleTranslationSource;
+			const matched = source?.id === originalId && source.originalUrl === originalUrl && source.videoData.url ? source : void 0;
+			const url = matched?.videoData.url ?? await (preparedUrl ??= this.translationHandler.prepareSubtitlesSource(originalVideo));
+			if (!url) throw new Error("Missing prepared subtitles URL");
+			return {
+				...originalVideo,
+				url,
+				detectedLanguage: matched?.requestLang ?? this.getRequestLangForTranslation(detectedLanguage, subtitleLanguage),
+				responseLanguage: subtitleLanguage,
+				exactTranslationSource: true
+			};
+		};
+		try {
+			let cachedSubs = this.cacheManager.getSubtitles(cacheKey);
+			if (prepare || !cachedSubs?.some((s) => s.source === "yandex" && langMatches(s.language, subtitleLanguage))) {
+				let inflight = this.subtitlesLoadPromises.get(cacheKey);
+				if (inflight === void 0) {
+					inflight = SubtitlesProcessor.getSubtitles(this.votClient, {
+						...this.videoData,
+						detectedLanguage,
+						responseLanguage: subtitleLanguage
+					}, {
+						getRequestData,
+						isCurrent
+					});
+					this.subtitlesLoadPromises.set(cacheKey, inflight);
+					if (!prepare || requestWatch?.enabled) this.uiManager.votOverlayView?.syncSubtitlesButtonUi(true);
+				}
+				try {
+					cachedSubs = await inflight;
+					if (!isCurrent()) return;
+					cachedSubs = mergeUniqueSubtitleDescriptors(this.cacheManager.getSubtitles(cacheKey) ?? [], Array.isArray(cachedSubs) ? cachedSubs : []).filter((s) => s.source === "yandex");
+					if (cachedSubs.some((s) => s.source === "yandex")) this.cacheManager.setSubtitles(cacheKey, cachedSubs);
+					else this.cacheManager.deleteSubtitles?.(cacheKey);
+				} finally {
+					if (this.subtitlesLoadPromises.get(cacheKey) === inflight) this.subtitlesLoadPromises.delete(cacheKey);
+				}
+			}
+			if (!isCurrent()) return;
+			const apiSubtitles = Array.isArray(cachedSubs) ? cachedSubs : [];
+			this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles, apiSubtitles);
+			this.subtitlesCacheKey = cacheKey;
+		} catch (error) {
+			if (!isCurrent()) return;
+			console.error("[FORK] Failed to load subtitles:", error);
+			this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles, this.cacheManager.getSubtitles(cacheKey) ?? []);
+			this.subtitlesCacheKey = null;
+		}
+		await this.updateSubtitlesLangSelect();
+	}
 	function asVotClientErrorShape(value) {
 		if (!value || typeof value !== "object") return null;
 		const candidate = value;
@@ -58451,6 +61911,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		fullSequenceRecoveryUsed = false;
 		confirmedAudioUpload;
 		activeTranslationUrl;
+		subtitleTranslationSource;
 		activeAudioUploadUrl;
 		translationRequestStateUrl;
 		translationRequestStateLangKey;
@@ -58727,7 +62188,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			this.youtubeServerPollLastTranslationId = response.translationId === void 0 || response.translationId === null ? void 0 : String(response.translationId);
 		}
 		getYouTubeServerPollDelayMs(remainingTimeSeconds) {
-			return YOUTUBE_SERVER_POLL_RETRY_INTERVAL_MS;
+			return this.youtubeServerPollRetryAttempt < 3 ? 0 : 5e3;
 		}
 		normalizeTikTokVideoId(videoData) {
 			if (videoData.host !== "tiktok" && this.videoHandler.site.host !== "tiktok") return videoData;
@@ -59804,9 +63265,8 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 				if (timeoutId !== null) this.videoHandler.autoRetry = timeoutId;
 			});
 		}
-		async translateVideoYDImpl(videoData, requestLang, responseLang, translationHelp = null, signal = NEVER_ABORTED_SIGNAL, disableLivelyVoice = false) {
+		async prepareUploadTranslationSource(videoData, useTranslationCache = false) {
 			let normalizedVideoData;
-			this.updateAudioDownloaderStrategy(videoData);
 			if ((this.videoHandler.site.host === "okru" || videoData.host === "okru") && videoData.host !== "custom") videoData = {
 				...videoData,
 				host: "custom"
@@ -59817,7 +63277,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			if (canUseLocalFileWorkflow) normalizedVideoData = this.buildLocalFileWorkflowVideoData(videoData);
 			else if (canUseCustomLinkWorkflow) normalizedVideoData = this.buildCustomLinkWorkflowVideoData(videoData);
 			else {
-				const cachedVideoData = this.activeYandexDiskResolvedVideoData && this.isDirectResolvedUploadVideoData(this.activeYandexDiskResolvedVideoData) ? this.activeYandexDiskResolvedVideoData : void 0;
+				const cachedVideoData = useTranslationCache && this.activeYandexDiskResolvedVideoData && this.isDirectResolvedUploadVideoData(this.activeYandexDiskResolvedVideoData) ? this.activeYandexDiskResolvedVideoData : void 0;
 				const currentVideoData = this.isDirectResolvedUploadVideoData(videoData) ? videoData : void 0;
 				const resolvedVideoData = cachedVideoData || currentVideoData || await this.buildYandexDiskVideoData(videoData);
 				normalizedVideoData = {
@@ -59836,6 +63296,37 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 					url: this.normalizeUrlForRequest(normalizedVideoData.url)
 				};
 			}
+			return {
+				normalizedVideoData,
+				canUseLocalFileWorkflow
+			};
+		}
+		prepareRegularTranslationSource(videoData) {
+			let requestVideoData = this.normalizeTikTokVideoId(videoData);
+			if (this.videoHandler.site.host === "odysee" && typeof videoData.url === "string") {
+				const normalizedUrl = this.normalizeUrlForRequest(videoData.url);
+				const rewrittenUrl = this.normalizeOdyseeDirectUrl(normalizedUrl);
+				requestVideoData = rewrittenUrl !== normalizedUrl ? {
+					...videoData,
+					url: rewrittenUrl,
+					host: "custom"
+				} : {
+					...videoData,
+					url: normalizedUrl
+				};
+			}
+			if (this.shouldUseCustomLinkWorkflow(requestVideoData)) requestVideoData = this.buildCustomLinkWorkflowVideoData(requestVideoData);
+			return requestVideoData;
+		}
+		async prepareSubtitlesSource(videoData) {
+			if (this.videoHandler.site.host === "yandexdisk" || this.videoHandler.site.host === "custom" || videoData.host === "custom" || this.shouldUseLocalFileWorkflow(videoData)) return (await this.prepareUploadTranslationSource(videoData)).normalizedVideoData.url;
+			return this.prepareRegularTranslationSource(videoData).url;
+		}
+		async translateVideoYDImpl(videoData, requestLang, responseLang, translationHelp = null, signal = NEVER_ABORTED_SIGNAL, disableLivelyVoice = false) {
+			const subtitleSourceId = this.videoHandler.videoData?.videoId;
+			const subtitleSourceUrl = this.videoHandler.videoData?.url;
+			this.updateAudioDownloaderStrategy(videoData);
+			const { normalizedVideoData, canUseLocalFileWorkflow } = await this.prepareUploadTranslationSource(videoData, true);
 			if (normalizedVideoData && typeof normalizedVideoData.url === "string" && normalizedVideoData.url && !/\/frame\/?$/i.test(normalizedVideoData.url) && !/blob:/i.test(normalizedVideoData.url)) this.activeYandexDiskResolvedVideoData = normalizedVideoData;
 			this.activeTranslationUrl = normalizedVideoData.url;
 			console.log("[FORK][upload] translateVideoYDImpl input", {
@@ -59845,8 +63336,14 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			});
 			try {
 				throwIfAborted(signal);
+				if (subtitleSourceId && subtitleSourceUrl && this.videoHandler.videoData?.videoId === subtitleSourceId && this.videoHandler.videoData?.url === subtitleSourceUrl) this.subtitleTranslationSource = {
+					id: subtitleSourceId,
+					originalUrl: subtitleSourceUrl,
+					videoData: getTranslationRequestVideoData(normalizedVideoData),
+					requestLang
+				};
 				const useLivelyVoice = !disableLivelyVoice && this.videoHandler.isLivelyVoiceAllowed(requestLang, responseLang) && Boolean(this.videoHandler.data?.useLivelyVoice);
-				const res = await this.videoHandler.votClient.translateVideo({
+				const translationPromise = this.videoHandler.votClient.translateVideo({
 					videoData: getTranslationRequestVideoData(normalizedVideoData),
 					requestLang,
 					responseLang,
@@ -59857,6 +63354,8 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 					},
 					shouldSendFailedAudio: true
 				});
+				if (!signal.aborted && this.videoHandler.videoData?.videoId === subtitleSourceId && this.videoHandler.videoData?.url === subtitleSourceUrl) subtitlesTranslationRequested(this.videoHandler);
+				const res = await translationPromise;
 				if (!res) throw new Error("Failed to get translation response");
 				console.log("[FORK][upload] translate response", {
 					translated: res.translated,
@@ -59909,6 +63408,8 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			}
 		}
 		async translateVideoImpl(videoData, requestLang, responseLang, translationHelp = null, shouldSendFailedAudio = false, signal = NEVER_ABORTED_SIGNAL, disableLivelyVoice = false) {
+			const subtitleSourceId = this.videoHandler.videoData?.videoId;
+			const subtitleSourceUrl = this.videoHandler.videoData?.url;
 			clearTimeout(this.videoHandler.autoRetry);
 			this.finishDownloadSuccess();
 			if (this.isYouTubeTranslationRequest(videoData)) {
@@ -59932,20 +63433,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			const useLocalFileWorkflow = this.shouldUseLocalFileWorkflow(videoData);
 			this.updateAudioDownloaderStrategy(videoData);
 			if (this.videoHandler.site.host === "yandexdisk" || this.videoHandler.site.host === "custom" || videoData.host === "custom" || useLocalFileWorkflow) return await this.translateVideoYDImpl(videoData, requestLangForApi, responseLang, translationHelp, signal);
-			let requestVideoData = this.normalizeTikTokVideoId(videoData);
-			if (this.videoHandler.site.host === "odysee" && typeof videoData.url === "string") {
-				const normalizedUrl = this.normalizeUrlForRequest(videoData.url);
-				const rewrittenUrl = this.normalizeOdyseeDirectUrl(normalizedUrl);
-				requestVideoData = rewrittenUrl !== normalizedUrl ? {
-					...videoData,
-					url: rewrittenUrl,
-					host: "custom"
-				} : {
-					...videoData,
-					url: normalizedUrl
-				};
-			}
-			if (this.shouldUseCustomLinkWorkflow(requestVideoData)) requestVideoData = this.buildCustomLinkWorkflowVideoData(requestVideoData);
+			let requestVideoData = this.prepareRegularTranslationSource(videoData);
 			const reprocessCurrentYouTube = this.isYouTubeTranslationRequest(requestVideoData) && this.isYouTubeReprocessActive(requestVideoData.videoId);
 			const reprocessStrategy = reprocessCurrentYouTube ? this.getYouTubeReprocessStrategy() : void 0;
 			if (reprocessStrategy) {
@@ -60017,7 +63505,13 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 							useMinimalYouTubePollingPayload,
 							videoTitle: requestVideoData.title ?? this.videoHandler.videoData?.title ?? ""
 						});
-						res = await this.videoHandler.votClient.translateVideo({
+						if (subtitleSourceId && subtitleSourceUrl && this.videoHandler.videoData?.videoId === subtitleSourceId && this.videoHandler.videoData?.url === subtitleSourceUrl) this.subtitleTranslationSource = {
+							id: subtitleSourceId,
+							originalUrl: subtitleSourceUrl,
+							videoData: getTranslationRequestVideoData(requestVideoData),
+							requestLang: requestLangForApi
+						};
+						const translationPromise = this.videoHandler.votClient.translateVideo({
 							videoData: getTranslationRequestVideoData(requestVideoData),
 							requestLang: requestLangForApi,
 							responseLang,
@@ -60025,6 +63519,8 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 							extraOpts,
 							shouldSendFailedAudio: allowFailedAudioSignal
 						});
+						if (!signal.aborted && this.videoHandler.videoData?.videoId === subtitleSourceId && this.videoHandler.videoData?.url === subtitleSourceUrl) subtitlesTranslationRequested(this.videoHandler);
+						res = await translationPromise;
 						this.translationRequestStarted = true;
 						this.postAudioTranslateRetryCount = 0;
 						console.log("[FORK][translate] translate response", {
@@ -60526,7 +64022,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 				this.runAutoStartupSequence(sessionId, "deferred").catch((err) => {
 					debug.log(`[VideoLifecycle][session:${sessionId}] deferred auto startup failed`, err);
 				});
-			}, 800);
+			}, 0);
 		}
 		getCurrentSourceKey() {
 			const hasSrcObject = this.host.video.srcObject ? "1" : "0";
@@ -60762,7 +64258,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			return;
 		}
 	}
-	function isRecord$2(value) {
+	function isRecord(value) {
 		return value !== null && typeof value === "object";
 	}
 	function pickString(record, keys) {
@@ -60862,7 +64358,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			for (const item of value.slice(0, 400)) collectDescriptors(item, context, collected, visited, depth + 1);
 			return;
 		}
-		if (!isRecord$2(value) || visited.has(value)) return;
+		if (!isRecord(value) || visited.has(value)) return;
 		visited.add(value);
 		const record = value;
 		const nextVideoId = context.videoId ?? extractVideoIdFromRecord(record);
@@ -62126,6 +65622,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 				}
 			}
 			const videoData = {
+				helperVideoUrl: !rawVideoDataError && /^https?:\/\//i.test(String(rawVideoData.url || "")) ? rawVideoData.url : void 0,
 				translationHelp,
 				isStream,
 				duration: Math.round(duration || this.videoHandler.video?.duration || config.defaultDuration),
@@ -64256,647 +67753,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			this.insetCacheReady = false;
 		}
 	};
-	var HTML_TAG_RE = /^<\s*(\/?)\s*([a-z0-9]+)(?:[.\s][^>]*)?>/iu;
-	var ASS_OVERRIDE_RE = /^\{([^}]*)\}/u;
-	var LEADING_SPEAKER_MARKER_RE = /^(\s*)>>\s*/u;
-	var toTokenStyle = (style) => {
-		const tokenStyle = {};
-		if (style.italic) tokenStyle.italic = true;
-		if (style.bold) tokenStyle.bold = true;
-		if (style.underline) tokenStyle.underline = true;
-		return Object.keys(tokenStyle).length > 0 ? tokenStyle : void 0;
-	};
-	var pushSegment = (segments, text, style) => {
-		if (!text) return;
-		const tokenStyle = toTokenStyle(style);
-		const previous = segments.at(-1);
-		if (previous && subtitleStylesEqual(previous.style, tokenStyle)) {
-			previous.text += text;
-			return;
-		}
-		segments.push({
-			text,
-			style: tokenStyle
-		});
-	};
-	var applyAssStyleDirective = (directive, style) => {
-		const match = /^\\([ibu])([01])$/u.exec(directive.trim());
-		if (!match) return;
-		const enabled = match[2] === "1";
-		if (match[1] === "i") {
-			style.italic = enabled;
-			return;
-		}
-		if (match[1] === "b") {
-			style.bold = enabled;
-			return;
-		}
-		if (match[1] === "u") style.underline = enabled;
-	};
-	var normalizeLeadingSpeakerMarker = (segments) => {
-		for (const segment of segments) {
-			if (!segment.text) continue;
-			const normalized = segment.text.replace(LEADING_SPEAKER_MARKER_RE, "$1");
-			segment.text = normalized;
-			if (normalized.length > 0) break;
-		}
-		while (segments[0]?.text === "") segments.shift();
-	};
-	var buildStyledDisplayModel = (rawText) => {
-		const segments = [];
-		const activeStyle = {
-			italic: false,
-			bold: false,
-			underline: false
-		};
-		let cursor = 0;
-		while (cursor < rawText.length) {
-			const remainder = rawText.slice(cursor);
-			if (remainder.startsWith("\\N") || remainder.startsWith("\\n")) {
-				pushSegment(segments, "\n", activeStyle);
-				cursor += 2;
-				continue;
-			}
-			if (remainder.startsWith("\\h")) {
-				pushSegment(segments, " ", activeStyle);
-				cursor += 2;
-				continue;
-			}
-			if (remainder[0] === "\n") {
-				pushSegment(segments, "\n", activeStyle);
-				cursor += 1;
-				continue;
-			}
-			const assMatch = ASS_OVERRIDE_RE.exec(remainder);
-			if (assMatch) {
-				const directives = assMatch[1].match(/\\[ibu][01]/gu) ?? [];
-				for (const directive of directives) applyAssStyleDirective(directive, activeStyle);
-				cursor += assMatch[0].length;
-				continue;
-			}
-			const htmlMatch = HTML_TAG_RE.exec(remainder);
-			if (htmlMatch) {
-				const isClosing = htmlMatch[1] === "/";
-				const tagName = htmlMatch[2].toLowerCase();
-				if (tagName === "br") pushSegment(segments, "\n", activeStyle);
-				else if (tagName === "i") activeStyle.italic = !isClosing;
-				else if (tagName === "b") activeStyle.bold = !isClosing;
-				else if (tagName === "u") activeStyle.underline = !isClosing;
-				cursor += htmlMatch[0].length;
-				continue;
-			}
-			pushSegment(segments, remainder[0], activeStyle);
-			cursor += 1;
-		}
-		normalizeLeadingSpeakerMarker(segments);
-		const styledSpans = [];
-		let text = "";
-		for (const segment of segments) {
-			if (!segment.text) continue;
-			const start = text.length;
-			text += segment.text;
-			const end = text.length;
-			styledSpans.push({
-				start,
-				end,
-				style: segment.style
-			});
-		}
-		const normalizedText = text.replaceAll("\xA0", " ");
-		const leadingTrim = /^\s*/u.exec(normalizedText)?.[0].length ?? 0;
-		const trailingTrim = /\s*$/u.exec(normalizedText)?.[0].length ?? 0;
-		const trimmedEnd = Math.max(leadingTrim, normalizedText.length - trailingTrim);
-		const finalText = normalizedText.slice(leadingTrim, trimmedEnd);
-		return {
-			text: finalText,
-			styledSpans: styledSpans.map((span) => ({
-				start: Math.max(0, span.start - leadingTrim),
-				end: Math.max(0, span.end - leadingTrim),
-				style: span.style
-			})).filter((span) => span.end > span.start && span.start < finalText.length).map((span) => ({
-				...span,
-				end: Math.min(span.end, finalText.length)
-			}))
-		};
-	};
-	var getStyleForRange = (styledSpans, start, end) => {
-		if (!styledSpans?.length || end <= start) return;
-		return styledSpans.find((span) => start < span.end && end > span.start && span.style)?.style;
-	};
-	var BOM = "﻿";
-	var ASS_OVERRIDE_TAG_RE = /\{[^}]*\}/gu;
-	var SRT_TIMING_RE = /^\s*(?<start>\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(?<end>\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*$/u;
-	var VTT_TIMING_RE = /^(?<start>(?:\d{2}:)?\d{2}:\d{2}\.\d{3})\s+-->\s+(?<end>(?:\d{2}:)?\d{2}:\d{2}\.\d{3})(?<settings>(?:[ \t]+.+)?)$/u;
-	var normalizeNewlines = (value) => value.replace(BOM, "").replaceAll(/\r\n?/gu, "\n");
-	var padMilliseconds = (value) => value.length >= 3 ? value.slice(0, 3) : value.padEnd(3, "0");
-	var parseClockTime = (value, millisecondsLength) => {
-		const parts = value.trim().split(":");
-		if (parts.length < 2 || parts.length > 3) return null;
-		const [hoursRaw, minutesRaw, secondsRaw] = parts.length === 2 ? ["00", ...parts] : parts;
-		const [secondsPart, millisecondsPart = "0"] = secondsRaw.split(/[.,]/u);
-		if (!/^\d+$/u.test(hoursRaw) || !/^\d{2}$/u.test(minutesRaw) || !/^\d{2}$/u.test(secondsPart) || !/^\d+$/u.test(millisecondsPart)) return null;
-		const hours = Number(hoursRaw);
-		const minutes = Number(minutesRaw);
-		const seconds = Number(secondsPart);
-		const milliseconds = Number(padMilliseconds(millisecondsPart).slice(0, millisecondsLength));
-		if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds) || minutes > 59 || seconds > 59) return null;
-		return ((hours * 60 + minutes) * 60 + seconds) * 1e3 + milliseconds;
-	};
-	var formatClockTime = (totalMs, { delimiter, allowOptionalHours, fractionDigits }) => {
-		const safeMs = Math.max(0, Math.round(totalMs));
-		const hours = Math.floor(safeMs / 36e5);
-		const minutes = Math.floor(safeMs % 36e5 / 6e4);
-		const seconds = Math.floor(safeMs % 6e4 / 1e3);
-		const fraction = (safeMs % 1e3).toString().padStart(3, "0").slice(0, fractionDigits);
-		return `${allowOptionalHours && hours === 0 ? "" : `${hours.toString().padStart(2, "0")}:`}${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}${delimiter}${fraction}`;
-	};
-	var formatAssTime = (totalMs) => {
-		const safeMs = Math.max(0, Math.round(totalMs));
-		const hours = Math.floor(safeMs / 36e5);
-		const minutes = Math.floor(safeMs % 36e5 / 6e4);
-		const seconds = Math.floor(safeMs % 6e4 / 1e3);
-		const centiseconds = Math.floor(safeMs % 1e3 / 10);
-		return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}.${centiseconds.toString().padStart(2, "0")}`;
-	};
-	var parseAssTime = (value) => {
-		const match = /^(?<hours>\d+):(?<minutes>\d{2}):(?<seconds>\d{2})\.(?<centiseconds>\d{2})$/u.exec(value.trim());
-		if (!match?.groups) return null;
-		const hours = Number(match.groups.hours);
-		const minutes = Number(match.groups.minutes);
-		const seconds = Number(match.groups.seconds);
-		const centiseconds = Number(match.groups.centiseconds);
-		if (minutes > 59 || seconds > 59 || !Number.isFinite(hours) || !Number.isFinite(centiseconds)) return null;
-		return ((hours * 60 + minutes) * 60 + seconds) * 1e3 + centiseconds * 10;
-	};
-	var normalizeSubtitleTextForDisplay = (value) => buildStyledDisplayModel(value).text;
-	var toComparableSubtitleOrder = (subtitles) => subtitles.sort((left, right) => {
-		const startDiff = left.line.startMs - right.line.startMs;
-		if (startDiff !== 0) return startDiff;
-		const endDiff = left.line.startMs + Math.max(0, left.line.durationMs) - (right.line.startMs + Math.max(0, right.line.durationMs));
-		if (endDiff !== 0) return endDiff;
-		return left.index - right.index;
-	}).map(({ line }) => line);
-	var trimEmptyBoundaryLines = (lines) => {
-		let start = 0;
-		let end = lines.length;
-		while (start < end && lines[start] === "") start += 1;
-		while (end > start && lines[end - 1] === "") end -= 1;
-		return lines.slice(start, end);
-	};
-	var parseCueSettings = (rawSettings) => {
-		const raw = rawSettings.trim();
-		if (!raw) return void 0;
-		const values = {};
-		for (const token of raw.split(/\s+/u)) {
-			const separatorIndex = token.indexOf(":");
-			if (separatorIndex <= 0) continue;
-			values[token.slice(0, separatorIndex)] = token.slice(separatorIndex + 1);
-		}
-		return {
-			raw,
-			values
-		};
-	};
-	var extractVttVoice = (payload) => {
-		const voice = (/^\s*<v(?:\.[^ >]+)?(?:\s+([^>]*?))?>/iu.exec(payload) ?? /^\s*<v\s+([^>]*?)>/iu.exec(payload))?.[1]?.trim();
-		return voice ? voice : void 0;
-	};
-	var toSrtDisplayText = (payload) => normalizeSubtitleTextForDisplay(payload);
-	var toVttDisplayText = (payload) => normalizeSubtitleTextForDisplay(payload);
-	var toAssDisplayText = (rawText) => normalizeSubtitleTextForDisplay(rawText);
-	var parseSrt = (text) => {
-		const lines = normalizeNewlines(text).split("\n");
-		const cues = [];
-		const isSrtCueStart = (index) => {
-			const current = lines[index]?.trim() ?? "";
-			const next = lines[index + 1]?.trim() ?? "";
-			return SRT_TIMING_RE.test(current) || /^\d+$/u.test(current) && SRT_TIMING_RE.test(next);
-		};
-		let cursor = 0;
-		let cueIndex = 0;
-		while (cursor < lines.length) {
-			while (cursor < lines.length && lines[cursor].trim() === "") cursor += 1;
-			if (cursor >= lines.length) break;
-			let timingLineIndex = cursor;
-			if (/^\d+$/u.test(lines[cursor].trim()) && SRT_TIMING_RE.test(lines[cursor + 1]?.trim() ?? "")) timingLineIndex = cursor + 1;
-			const timingMatch = SRT_TIMING_RE.exec(lines[timingLineIndex]?.trim() ?? "");
-			if (!timingMatch?.groups) {
-				cursor += 1;
-				continue;
-			}
-			const startMs = parseClockTime(timingMatch.groups.start, 3);
-			const endMs = parseClockTime(timingMatch.groups.end, 3);
-			if (startMs == null || endMs == null || endMs < startMs) {
-				cursor = timingLineIndex + 1;
-				continue;
-			}
-			cursor = timingLineIndex + 1;
-			const payloadLines = [];
-			while (cursor < lines.length) {
-				if (lines[cursor].trim() === "") {
-					if (isSrtCueStart(cursor + 1)) break;
-					cursor += 1;
-					continue;
-				}
-				if (payloadLines.length > 0 && isSrtCueStart(cursor)) break;
-				payloadLines.push(lines[cursor]);
-				cursor += 1;
-			}
-			const rawText = trimEmptyBoundaryLines(payloadLines).join("\n");
-			const displayModel = buildStyledDisplayModel(rawText);
-			cues.push({
-				index: cueIndex,
-				line: {
-					text: toSrtDisplayText(rawText),
-					startMs,
-					durationMs: Math.max(0, endMs - startMs),
-					speakerId: "0",
-					tokens: [],
-					metadata: {
-						rawText,
-						styledSpans: displayModel.styledSpans
-					}
-				}
-			});
-			cueIndex += 1;
-		}
-		return {
-			format: "srt",
-			subtitles: toComparableSubtitleOrder(cues)
-		};
-	};
-	var resolveSerializedText = (processed, line, format) => {
-		if (processed.format === format) return line.metadata?.rawText ?? line.text;
-		if (format === "ass") return line.text.replaceAll("\n", "\\N");
-		return line.text;
-	};
-	var serializeSrt = (processed) => processed.subtitles.map((line, index) => {
-		const rawText = resolveSerializedText(processed, line, "srt");
-		const endMs = line.startMs + Math.max(0, line.durationMs);
-		return [
-			String(index + 1),
-			`${formatClockTime(line.startMs, {
-				delimiter: ",",
-				allowOptionalHours: false,
-				fractionDigits: 3
-			})} --> ${formatClockTime(endMs, {
-				delimiter: ",",
-				allowOptionalHours: false,
-				fractionDigits: 3
-			})}`,
-			rawText
-		].join("\n");
-	}).join("\n\n");
-	var pushWebVttBlock = (blocks, cueIndex, lines) => {
-		blocks.push({
-			cueIndex,
-			lines
-		});
-	};
-	var parseVtt = (text) => {
-		const lines = normalizeNewlines(text).split("\n");
-		const headerLine = lines[0] ?? "";
-		if (!headerLine.startsWith("WEBVTT")) return {
-			format: "vtt",
-			subtitles: [],
-			metadata: { vtt: {
-				headerText: "",
-				blocks: []
-			} }
-		};
-		const metadata = {
-			headerText: headerLine.slice(6).trim(),
-			blocks: []
-		};
-		const cues = [];
-		let cursor = 1;
-		while (cursor < lines.length) {
-			while (cursor < lines.length && lines[cursor].trim() === "") cursor += 1;
-			if (cursor >= lines.length) break;
-			if (lines[cursor].startsWith("NOTE") || lines[cursor] === "STYLE" || lines[cursor] === "REGION") {
-				const blockLines = [];
-				while (cursor < lines.length && lines[cursor].trim() !== "") {
-					blockLines.push(lines[cursor]);
-					cursor += 1;
-				}
-				pushWebVttBlock(metadata.blocks, cues.length, blockLines);
-				continue;
-			}
-			let cueId;
-			if (!VTT_TIMING_RE.test(lines[cursor] ?? "") && VTT_TIMING_RE.test(lines[cursor + 1] ?? "")) {
-				cueId = lines[cursor];
-				cursor += 1;
-			}
-			const timingMatch = VTT_TIMING_RE.exec(lines[cursor] ?? "");
-			if (!timingMatch?.groups) {
-				cursor += 1;
-				continue;
-			}
-			const startMs = parseClockTime(timingMatch.groups.start, 3);
-			const endMs = parseClockTime(timingMatch.groups.end, 3);
-			if (startMs == null || endMs == null || endMs < startMs) {
-				cursor += 1;
-				continue;
-			}
-			cursor += 1;
-			const payloadLines = [];
-			while (cursor < lines.length && lines[cursor].trim() !== "") {
-				payloadLines.push(lines[cursor]);
-				cursor += 1;
-			}
-			const rawText = payloadLines.join("\n");
-			const displayModel = buildStyledDisplayModel(rawText);
-			const voice = extractVttVoice(rawText);
-			cues.push({
-				index: cues.length,
-				line: {
-					text: toVttDisplayText(rawText),
-					startMs,
-					durationMs: Math.max(0, endMs - startMs),
-					speakerId: voice ?? "0",
-					tokens: [],
-					metadata: {
-						rawText,
-						styledSpans: displayModel.styledSpans,
-						vtt: {
-							cueId,
-							settings: parseCueSettings(timingMatch.groups.settings ?? ""),
-							voice,
-							rawPayload: payloadLines
-						}
-					}
-				}
-			});
-		}
-		return {
-			format: "vtt",
-			subtitles: toComparableSubtitleOrder(cues),
-			metadata: { vtt: metadata }
-		};
-	};
-	var serializeVttTiming = (line) => {
-		const endMs = line.startMs + Math.max(0, line.durationMs);
-		const settings = line.metadata?.vtt?.settings?.raw;
-		return `${formatClockTime(line.startMs, {
-			delimiter: ".",
-			allowOptionalHours: true,
-			fractionDigits: 3
-		})} --> ${formatClockTime(endMs, {
-			delimiter: ".",
-			allowOptionalHours: true,
-			fractionDigits: 3
-		})}${settings ? ` ${settings}` : ""}`;
-	};
-	var serializeVtt = (processed) => {
-		const metadata = processed.metadata?.vtt;
-		const sections = [`WEBVTT${metadata?.headerText ? ` ${metadata.headerText}` : ""}`];
-		const blocksByIndex = new Map();
-		for (const block of metadata?.blocks ?? []) {
-			const existing = blocksByIndex.get(block.cueIndex) ?? [];
-			existing.push(block.lines);
-			blocksByIndex.set(block.cueIndex, existing);
-		}
-		const emitBlocks = (cueIndex) => {
-			for (const lines of blocksByIndex.get(cueIndex) ?? []) sections.push(lines.join("\n"));
-		};
-		emitBlocks(0);
-		processed.subtitles.forEach((line, index) => {
-			const cueId = line.metadata?.vtt?.cueId;
-			const cueSections = [
-				...cueId ? [cueId] : [],
-				serializeVttTiming(line),
-				(processed.format === "vtt" ? line.metadata?.vtt?.rawPayload : line.text.split("\n"))?.join("\n") ?? line.text
-			];
-			sections.push(cueSections.join("\n"));
-			emitBlocks(index + 1);
-		});
-		return sections.filter(Boolean).join("\n\n");
-	};
-	var splitAssFields = (value, fieldCount) => {
-		if (fieldCount <= 1) return [value];
-		const fields = [];
-		let cursor = 0;
-		for (let i = 0; i < fieldCount - 1; i += 1) {
-			const separatorIndex = value.indexOf(",", cursor);
-			if (separatorIndex < 0) {
-				fields.push(value.slice(cursor).trim());
-				cursor = value.length;
-				break;
-			}
-			fields.push(value.slice(cursor, separatorIndex).trim());
-			cursor = separatorIndex + 1;
-		}
-		fields.push(value.slice(cursor).trim());
-		return fields;
-	};
-	var createEmptyAssMetadata = () => ({
-		scriptInfoLines: [],
-		styleFormat: "",
-		styleLines: [],
-		eventFormat: "",
-		preEventLines: [],
-		commentLines: []
-	});
-	var createDefaultAssMetadata = (title = "Exported subtitles") => ({
-		scriptInfoLines: [
-			`Title: ${title}`,
-			"ScriptType: v4.00+",
-			"WrapStyle: 0",
-			"ScaledBorderAndShadow: yes"
-		],
-		styleFormat: "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-		styleLines: ["Style: Default,Arial,42,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1"],
-		eventFormat: "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-		preEventLines: [],
-		commentLines: []
-	});
-	var parseAss = (text) => {
-		const lines = normalizeNewlines(text).split("\n");
-		const metadata = createEmptyAssMetadata();
-		const cues = [];
-		let currentSection = "";
-		let eventFields = [];
-		lines.forEach((line, index) => {
-			const trimmed = line.trim();
-			if (!trimmed) return;
-			const sectionMatch = /^\[(.+)\]$/u.exec(trimmed);
-			if (sectionMatch) {
-				currentSection = sectionMatch[1];
-				return;
-			}
-			if (currentSection === "Script Info") {
-				metadata.scriptInfoLines.push(line);
-				return;
-			}
-			if (currentSection === "V4+ Styles" || currentSection === "V4 Styles") {
-				if (line.startsWith("Format:")) {
-					metadata.styleFormat = line;
-					return;
-				}
-				if (line.startsWith("Style:")) {
-					metadata.styleLines.push(line);
-					return;
-				}
-				metadata.preEventLines.push(line);
-				return;
-			}
-			if (currentSection === "Events") {
-				if (line.startsWith("Format:")) {
-					metadata.eventFormat = line;
-					eventFields = line.slice(7).split(",").map((field) => field.trim());
-					return;
-				}
-				if (!line.includes(":")) {
-					metadata.preEventLines.push(line);
-					return;
-				}
-				const separatorIndex = line.indexOf(":");
-				const kind = line.slice(0, separatorIndex).trim();
-				const value = line.slice(separatorIndex + 1).trim();
-				if (!eventFields.length && metadata.eventFormat) eventFields = metadata.eventFormat.slice(7).split(",").map((field) => field.trim());
-				const values = splitAssFields(value, eventFields.length);
-				const event = Object.fromEntries(eventFields.map((field, fieldIndex) => [field, values[fieldIndex] ?? ""]));
-				if (kind === "Comment") {
-					metadata.commentLines.push(line);
-					return;
-				}
-				if (kind !== "Dialogue") {
-					metadata.preEventLines.push(line);
-					return;
-				}
-				const startMs = parseAssTime(event.Start ?? "");
-				const endMs = parseAssTime(event.End ?? "");
-				if (startMs == null || endMs == null || endMs < startMs) return;
-				const rawText = event.Text ?? "";
-				const displayModel = buildStyledDisplayModel(rawText);
-				const assMetadata = {
-					kind: "dialogue",
-					layer: event.Layer ?? "0",
-					style: event.Style ?? "Default",
-					name: event.Name ?? "",
-					marginL: event.MarginL ?? "0",
-					marginR: event.MarginR ?? "0",
-					marginV: event.MarginV ?? "0",
-					effect: event.Effect ?? "",
-					rawText,
-					overrideTags: rawText.match(ASS_OVERRIDE_TAG_RE) ?? []
-				};
-				cues.push({
-					index,
-					line: {
-						text: toAssDisplayText(rawText),
-						startMs,
-						durationMs: Math.max(0, endMs - startMs),
-						speakerId: assMetadata.name || "0",
-						tokens: [],
-						metadata: {
-							rawText,
-							styledSpans: displayModel.styledSpans,
-							ass: assMetadata
-						}
-					}
-				});
-			}
-		});
-		return {
-			format: "ass",
-			subtitles: toComparableSubtitleOrder(cues),
-			metadata: { ass: metadata }
-		};
-	};
-	var serializeAssDialogue = (line) => {
-		const ass = line.metadata?.ass;
-		const endMs = line.startMs + Math.max(0, line.durationMs);
-		const rawText = ass?.rawText ?? line.metadata?.rawText ?? line.text.replaceAll("\n", "\\N");
-		return [
-			ass?.kind === "comment" ? "Comment" : "Dialogue",
-			": ",
-			[
-				ass?.layer ?? "0",
-				formatAssTime(line.startMs),
-				formatAssTime(endMs),
-				ass?.style ?? "Default",
-				ass?.name ?? "",
-				ass?.marginL ?? "0",
-				ass?.marginR ?? "0",
-				ass?.marginV ?? "0",
-				ass?.effect ?? "",
-				rawText
-			].join(",")
-		].join("");
-	};
-	var withAssTitle = (metadata, assTitle) => {
-		if (!assTitle) return metadata;
-		const titleLine = `Title: ${assTitle}`;
-		const scriptInfoLines = [...metadata.scriptInfoLines];
-		const existingIndex = scriptInfoLines.findIndex((line) => line.startsWith("Title:"));
-		if (existingIndex >= 0) {
-			if (scriptInfoLines[existingIndex] === "Title: Exported subtitles") scriptInfoLines[existingIndex] = titleLine;
-		} else scriptInfoLines.unshift(titleLine);
-		return {
-			...metadata,
-			scriptInfoLines
-		};
-	};
-	var serializeAss = (processed, options) => {
-		const sourceMetadata = processed.metadata?.ass;
-		const metadata = withAssTitle(sourceMetadata && sourceMetadata.scriptInfoLines.length > 0 && sourceMetadata.styleFormat && sourceMetadata.styleLines.length > 0 && sourceMetadata.eventFormat ? sourceMetadata : createDefaultAssMetadata(options?.assTitle), options?.assTitle);
-		return [
-			"[Script Info]",
-			...metadata.scriptInfoLines,
-			"",
-			"[V4+ Styles]",
-			metadata.styleFormat,
-			...metadata.styleLines,
-			...metadata.preEventLines,
-			"",
-			"[Events]",
-			metadata.eventFormat,
-			...metadata.commentLines,
-			...processed.subtitles.map((line) => serializeAssDialogue({
-				...line,
-				metadata: processed.format === "ass" ? line.metadata : {
-					...line.metadata,
-					rawText: resolveSerializedText(processed, line, "ass")
-				}
-			}))
-		].join("\n").trim();
-	};
-	var parseSubtitleText = (text, format) => {
-		if (format === "srt") return parseSrt(text);
-		if (format === "vtt") return parseVtt(text);
-		return parseAss(text);
-	};
-	var sortProcessedSubtitles = (processed) => ({
-		...processed,
-		subtitles: toComparableSubtitleOrder(processed.subtitles.map((line, index) => ({
-			index,
-			line
-		})))
-	});
-	var toSubtitlesData = (processed) => {
-		const subtitles = processed.subtitles.map((line) => ({
-			text: line.text,
-			startMs: line.startMs,
-			durationMs: line.durationMs,
-			speakerId: line.speakerId,
-			tokens: line.tokens.map((token) => ({
-				text: token.text,
-				startMs: token.startMs,
-				durationMs: token.durationMs
-			}))
-		}));
-		return {
-			containsTokens: subtitles.some((line) => line.tokens.length > 0),
-			subtitles
-		};
-	};
-	var serializeProcessedSubtitles = (processed, format, options) => {
-		if (format === "json") return toSubtitlesData(processed);
-		if (format === "srt") return serializeSrt(processed);
-		if (format === "vtt") return serializeVtt(processed);
-		return serializeAss(processed, options);
-	};
 	function toUint32BE(value) {
 		return new Uint8Array([
 			value >>> 24 & 255,
@@ -65426,9 +68282,11 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 					break;
 			}
 		}
-		syncSubtitlesButtonUi() {
+		syncSubtitlesButtonUi(loading = false) {
 			if (!this.useRailLayout || !(this.votButton instanceof VOTRail) || !this.subtitlesSelect) return this;
 			this.votButton.showSubtitlesButton(true);
+			const active = Boolean(this.videoHandler?.hasSubtitlesWidget() && this.videoHandler.yandexSubtitles?.subtitles.length);
+			this.votButton.setSubtitlesState(loading ? "loading" : active ? "on" : "off");
 			return this;
 		}
 		setVoiceModeMenuOpen(open) {
@@ -65731,7 +68589,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			this.subtitlesSelect.addEventListener("beforeOpen", async (dialog) => {
 				if (!this.videoHandler?.videoData) return;
 				const cacheKey = this.videoHandler.getSubtitlesCacheKey(this.videoHandler.videoData.videoId, this.videoHandler.videoData.detectedLanguage, this.videoHandler.videoData.responseLanguage);
-				if (this.videoHandler.subtitlesCacheKey === cacheKey) return;
 				if (this.videoHandler.cacheManager.getSubtitles(cacheKey) !== void 0) {
 					await this.videoHandler.ensureSubtitlesForCurrentLangPair();
 					return;
@@ -66512,7 +69369,11 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 				const videoHandler = this.videoHandler;
 				if (checked && videoHandler && !videoHandler.hasActiveSource()) await this.handleTranslationBtnClick();
 			}).addEventListener("change:autoSubtitles", async (checked) => {
-				if (!checked || !this.videoHandler?.videoData?.videoId) return;
+				if (!this.videoHandler?.videoData?.videoId) return;
+				if (!checked) {
+					await this.videoHandler.changeSubtitlesLang("disabled");
+					return;
+				}
 				await this.videoHandler.enableSubtitlesForCurrentLangPair();
 			}).addEventListener("change:showVideoVolume", () => {
 				this.updateVideoSliderVisibility();
@@ -68531,1187 +71392,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			return super.request(path, envelope, { "Content-Type": "application/x-vot-envelope+protobuf" }, method);
 		}
 	};
-	function timeout(ms, message = "Operation timed out") {
-		return new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms));
-	}
-	var DEFAULT_CACHE_LOCALE = "und";
-	var wordSegmenterCache = new Map();
-	var sentenceSegmenterCache = new Map();
-	var canonicalizeLocale = (locale) => {
-		if (!locale) return void 0;
-		try {
-			return Intl.getCanonicalLocales(locale)[0];
-		} catch {
-			return;
-		}
-	};
-	var resolveSegmenterLocale = (locale) => {
-		const canonicalLocale = canonicalizeLocale(locale);
-		if (!canonicalLocale) return void 0;
-		return Intl.Segmenter.supportedLocalesOf([canonicalLocale])[0];
-	};
-	var getSegmenter = (locale, granularity) => {
-		const resolvedLocale = resolveSegmenterLocale(locale);
-		const cacheKey = `${granularity}:${resolvedLocale ?? DEFAULT_CACHE_LOCALE}`;
-		const segmenterCache = granularity === "sentence" ? sentenceSegmenterCache : wordSegmenterCache;
-		const cached = segmenterCache.get(cacheKey);
-		if (cached) return cached;
-		const segmenter = new Intl.Segmenter(resolvedLocale, { granularity });
-		segmenterCache.set(cacheKey, segmenter);
-		return segmenter;
-	};
-	var segmentText = (text, locale) => {
-		if (!text) return [];
-		return Array.from(getSegmenter(locale, "word").segment(text), (part) => ({
-			text: part.segment,
-			index: part.index,
-			isWordLike: Boolean(part.isWordLike)
-		}));
-	};
-	var segmentSentences = (text, locale) => {
-		if (!text) return [];
-		return Array.from(getSegmenter(locale, "sentence").segment(text), (part) => ({
-			text: part.segment,
-			index: part.index
-		}));
-	};
-	var WHITESPACE_RE = /\s/u;
-	var NO_SPACE_BEFORE_RE = /^[,.:;!?%)\]}>В»]/u;
-	var NO_SPACE_AFTER_RE = /[([{'"В«вЂћ-]$/u;
-	var CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-	var hasVisibleText = (value) => Boolean(value.trim());
-	var shouldInsertSpaceBetween = (leftText, rightText) => {
-		const leftLastChar = leftText.at(-1) ?? "";
-		const rightFirstChar = rightText[0] ?? "";
-		if (!leftLastChar || !rightFirstChar) return false;
-		if (WHITESPACE_RE.test(leftLastChar) || WHITESPACE_RE.test(rightFirstChar)) return false;
-		if (NO_SPACE_AFTER_RE.test(leftText) || NO_SPACE_BEFORE_RE.test(rightText)) return false;
-		if (CJK_CHAR_RE.test(leftLastChar) && CJK_CHAR_RE.test(rightFirstChar)) return false;
-		return true;
-	};
-	var buildNormalizedLineSpans = (lines) => {
-		let streamText = "";
-		let previousText = "";
-		const spans = [];
-		for (const line of lines) {
-			const normalizedText = line.text.trim();
-			if (!normalizedText) continue;
-			if (streamText && shouldInsertSpaceBetween(previousText, normalizedText)) streamText += " ";
-			const start = streamText.length;
-			streamText += normalizedText;
-			const end = streamText.length;
-			spans.push({
-				line: {
-					...line,
-					text: normalizedText
-				},
-				text: normalizedText,
-				start,
-				end
-			});
-			previousText = normalizedText;
-		}
-		return {
-			streamText,
-			spans
-		};
-	};
-	var trimSentenceRange = (streamText, start, end) => {
-		let trimmedStart = start;
-		let trimmedEnd = end;
-		while (trimmedStart < trimmedEnd && WHITESPACE_RE.test(streamText[trimmedStart] ?? "")) trimmedStart += 1;
-		while (trimmedEnd > trimmedStart && WHITESPACE_RE.test(streamText[trimmedEnd - 1] ?? "")) trimmedEnd -= 1;
-		if (trimmedStart >= trimmedEnd) return null;
-		return {
-			start: trimmedStart,
-			end: trimmedEnd
-		};
-	};
-	var sliceLineToken = (span, rangeStart, rangeEnd) => {
-		const overlapStart = Math.max(rangeStart, span.start);
-		const overlapEnd = Math.min(rangeEnd, span.end);
-		if (overlapStart >= overlapEnd) return null;
-		const localStart = overlapStart - span.start;
-		const localEnd = overlapEnd - span.start;
-		const text = span.text.slice(localStart, localEnd);
-		if (!text) return null;
-		const textLength = Math.max(span.text.length, 1);
-		const startMs = span.line.startMs + Math.round(span.line.durationMs * localStart / textLength);
-		const endMs = span.line.startMs + Math.round(span.line.durationMs * localEnd / textLength);
-		return {
-			text,
-			startMs,
-			durationMs: Math.max(0, endMs - startMs),
-			isWordLike: hasVisibleText(text)
-		};
-	};
-	var buildSentenceLine = (streamText, spans, segment) => {
-		const rawStart = segment.index;
-		const trimmedRange = trimSentenceRange(streamText, rawStart, rawStart + segment.text.length);
-		if (!trimmedRange) return null;
-		const text = streamText.slice(trimmedRange.start, trimmedRange.end);
-		if (!hasVisibleText(text)) return null;
-		const tokens = [];
-		let speakerId = "0";
-		for (const span of spans) {
-			const token = sliceLineToken(span, trimmedRange.start, trimmedRange.end);
-			if (!token) continue;
-			if (tokens.length === 0) speakerId = span.line.speakerId;
-			tokens.push(token);
-		}
-		if (!tokens.length) return null;
-		const startMs = Math.min(...tokens.map((token) => token.startMs));
-		const endMs = Math.max(...tokens.map((token) => token.startMs + Math.max(0, token.durationMs)));
-		return {
-			text,
-			startMs,
-			durationMs: Math.max(0, endMs - startMs),
-			speakerId,
-			tokens
-		};
-	};
-	var mergeAutoGeneratedSubtitleLines = (lines, locale) => {
-		const { streamText, spans } = buildNormalizedLineSpans(lines);
-		if (!streamText || !spans.length) return [];
-		const sentenceLines = segmentSentences(streamText, locale).map((segment) => buildSentenceLine(streamText, spans, segment)).filter((line) => line !== null);
-		return sentenceLines.length ? sentenceLines : spans.map(({ line }) => line);
-	};
-	var isSubtitleFormat = (value) => value === "json" || value === "srt" || value === "vtt" || value === "ass";
-	var isRecord$1 = (value) => Boolean(value && typeof value === "object");
-	var toFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value) ? value : 0;
-	var toNonNegativeNumber = (value) => Math.max(0, toFiniteNumber(value));
-	var isSubtitleDescriptor = (arg) => {
-		if (!isRecord$1(arg)) return false;
-		return typeof arg.source === "string" && isSubtitleFormat(arg.format) && typeof arg.language === "string" && typeof arg.url === "string" && (arg.translatedFromLanguage === void 0 || typeof arg.translatedFromLanguage === "string") && (arg.isAutoGenerated === void 0 || typeof arg.isAutoGenerated === "boolean");
-	};
-	var pickDescriptorFromVideoData = (videoData, requestLang, spokenLang) => {
-		const list = videoData.subtitles;
-		if (!Array.isArray(list) || list.length === 0) return null;
-		const desiredLang = requestLang ?? spokenLang;
-		if (desiredLang) {
-			const translated = list.find((subtitle) => subtitle.language === desiredLang && typeof subtitle.translatedFromLanguage === "string");
-			if (translated) return translated;
-			const original = list.find((subtitle) => subtitle.language === desiredLang);
-			if (original) return original;
-		}
-		return list[0] ?? null;
-	};
-	var normalizeSubtitlesVideoUrl = (rawUrl) => {
-		try {
-			return new URL(rawUrl, globalThis.location.href).toString();
-		} catch {
-			return String(rawUrl || "");
-		}
-	};
-	var isCrossOriginDirectMediaUrl = (client, rawUrl) => {
-		const normalizedUrl = normalizeSubtitlesVideoUrl(rawUrl);
-		if (!normalizedUrl) return false;
-		try {
-			if (typeof client.isDirectMediaUrl === "function") {
-				if (!client.isDirectMediaUrl(normalizedUrl)) return false;
-			} else return false;
-			return new URL(normalizedUrl).hostname !== globalThis.location.hostname;
-		} catch {
-			return false;
-		}
-	};
-	var shouldPreferYandexSubtitlesFlow = (client, videoData) => {
-		try {
-			if (String(videoData?.host || globalThis.location?.hostname || "") === "custom") return true;
-			return isCrossOriginDirectMediaUrl(client, videoData?.url);
-		} catch {
-			return true;
-		}
-	};
-	var appendYoutubePoTokenParams = (inputUrl) => {
-		const poToken = YoutubeHelper$1.getPoToken();
-		if (!poToken) return inputUrl;
-		let normalizedPoToken = poToken;
-		for (let i = 0; i < 10; i += 1) {
-			let nextValue;
-			try {
-				nextValue = decodeURIComponent(normalizedPoToken);
-			} catch {
-				break;
-			}
-			if (nextValue === normalizedPoToken) break;
-			normalizedPoToken = nextValue;
-		}
-		const deviceParamsRaw = YoutubeHelper$1.getDeviceParams();
-		const normalizedDeviceParams = typeof deviceParamsRaw === "string" ? deviceParamsRaw.replace(/^[?&]+/u, "") : "";
-		try {
-			const parsed = new URL(inputUrl);
-			parsed.searchParams.set("potc", "1");
-			parsed.searchParams.set("pot", normalizedPoToken);
-			if (normalizedDeviceParams) {
-				const deviceParams = new URLSearchParams(normalizedDeviceParams);
-				for (const [key, value] of deviceParams.entries()) parsed.searchParams.set(key, value);
-			}
-			return parsed.toString();
-		} catch {
-			const separator = inputUrl.includes("?") ? "&" : "?";
-			const serializedDeviceParams = normalizedDeviceParams ? `&${normalizedDeviceParams}` : "";
-			return `${inputUrl}${separator}potc=1&pot=${encodeURIComponent(normalizedPoToken)}${serializedDeviceParams}`;
-		}
-	};
-	var compareNumbers = (left, right) => left - right;
-	var compareStrings = (left, right) => {
-		if (left < right) return -1;
-		if (left > right) return 1;
-		return 0;
-	};
-	var compareRankArrays = (left, right) => {
-		const length = Math.min(left.length, right.length);
-		for (let i = 0; i < length; i += 1) {
-			const diff = left[i] - right[i];
-			if (diff !== 0) return diff;
-		}
-		if (left.length !== right.length) return left.length - right.length;
-		return 0;
-	};
-	var getYandexTranslationKindRank = (isYandex, requestLanguageRank, isTranslated) => {
-		if (!isYandex) return 0;
-		if (requestLanguageRank === 0) return isTranslated ? 1 : 0;
-		return isTranslated ? 0 : 1;
-	};
-	var getTranslatedFromRequestRank = (isYandex, isTranslated, translatedFromLanguage, requestLang) => {
-		if (!isYandex || !isTranslated) return 0;
-		return translatedFromLanguage === requestLang ? 0 : 1;
-	};
-	var buildSubtitleRank = (descriptor, requestLang) => {
-		const isYandex = descriptor.source === "yandex";
-		const sourceRank = isYandex ? 0 : 1;
-		const uiLanguageRank = descriptor.language === lang ? 0 : 1;
-		const isTranslated = Boolean(descriptor.translatedFromLanguage);
-		const requestLanguageRank = requestLang && descriptor.language === requestLang ? 0 : 1;
-		return [
-			sourceRank,
-			uiLanguageRank,
-			getYandexTranslationKindRank(isYandex, requestLanguageRank, isTranslated),
-			getTranslatedFromRequestRank(isYandex, isTranslated, descriptor.translatedFromLanguage, requestLang),
-			isYandex && !isTranslated ? requestLanguageRank : 0,
-			isYandex ? 0 : Number(Boolean(descriptor.isAutoGenerated))
-		];
-	};
-	var rankSubtitle = (descriptor, index, requestLang) => ({
-		descriptor,
-		index,
-		rank: buildSubtitleRank(descriptor, requestLang),
-		language: descriptor.language,
-		translatedFromLanguage: descriptor.translatedFromLanguage ?? "",
-		source: descriptor.source,
-		url: descriptor.url,
-		isAutoGenerated: Number(Boolean(descriptor.isAutoGenerated))
-	});
-	var sortSubtitles = (subtitles, requestLang) => {
-		const ranked = subtitles.map((descriptor, index) => rankSubtitle(descriptor, index, requestLang));
-		ranked.sort((left, right) => {
-			const rankDiff = compareRankArrays(left.rank, right.rank);
-			if (rankDiff !== 0) return rankDiff;
-			const descriptorOrder = compareStrings(left.language, right.language) || compareStrings(left.translatedFromLanguage, right.translatedFromLanguage) || compareStrings(left.source, right.source) || compareStrings(left.url, right.url) || compareNumbers(left.isAutoGenerated, right.isAutoGenerated);
-			if (descriptorOrder !== 0) return descriptorOrder;
-			return compareNumbers(left.index, right.index);
-		});
-		return ranked.map((entry) => entry.descriptor);
-	};
-	var resolveTokenWordLike = (value, text) => {
-		if (typeof value === "boolean") return value;
-		return Boolean(text.trim());
-	};
-	var sanitizeToken = (token) => {
-		if (!token || typeof token !== "object") return {
-			text: "",
-			startMs: 0,
-			durationMs: 0,
-			isWordLike: false
-		};
-		const raw = token;
-		const text = typeof raw.text === "string" ? raw.text : "";
-		return {
-			text,
-			startMs: toNonNegativeNumber(raw.startMs),
-			durationMs: toNonNegativeNumber(raw.durationMs),
-			isWordLike: resolveTokenWordLike(raw.isWordLike, text)
-		};
-	};
-	var sanitizeLine = (line) => {
-		if (!line || typeof line !== "object") return {
-			text: "",
-			startMs: 0,
-			durationMs: 0,
-			speakerId: "0",
-			tokens: []
-		};
-		const raw = line;
-		const tokens = Array.isArray(raw.tokens) ? raw.tokens.map(sanitizeToken) : [];
-		return {
-			text: typeof raw.text === "string" ? raw.text : "",
-			startMs: toNonNegativeNumber(raw.startMs),
-			durationMs: toNonNegativeNumber(raw.durationMs),
-			speakerId: typeof raw.speakerId === "string" ? raw.speakerId : "0",
-			tokens
-		};
-	};
-	var ensureProcessedSubtitles = (input) => {
-		if (!input || typeof input !== "object") return {
-			format: "json",
-			subtitles: []
-		};
-		const payload = input;
-		const subtitles = Array.isArray(payload.subtitles) ? payload.subtitles.map(sanitizeLine) : [];
-		return {
-			format: payload.format ?? "json",
-			subtitles
-		};
-	};
-	var VK_INLINE_TIMESTAMP_RE = /<(?:\d{1,2}:)?\d{2}:\d{2}(?:[.,]\d{1,3})?>/gu;
-	var VK_DUPLICATE_MAX_GAP_MS = 120;
-	var VK_PUNCTUATION_SPACING_RE = /\s+([,.:;!?])/gu;
-	var VK_AROUND_NEWLINE_SPACING_RE = /[ \t]*\n[ \t]*/gu;
-	var VK_MULTIPLE_SPACES_RE = /[ \t]{2,}/gu;
-	var VK_EXCESS_NEWLINES_RE = /\n{3,}/gu;
-	var VK_COMPARABLE_SPACING_RE = /\s+/gu;
-	var stripHtmlToText = (value) => {
-		if (!value.includes("<")) return value;
-		if (typeof DOMParser !== "undefined") return new DOMParser().parseFromString(value, "text/html").body.textContent ?? "";
-		return value.replaceAll(/<\/?[^>]+>/gu, "");
-	};
-	var normalizeSubtitleText = (value) => {
-		let normalized = value;
-		if (normalized.includes("<")) normalized = stripHtmlToText(normalized.replaceAll(VK_INLINE_TIMESTAMP_RE, ""));
-		return normalized.replaceAll(VK_PUNCTUATION_SPACING_RE, "$1").replaceAll(VK_AROUND_NEWLINE_SPACING_RE, "\n").replaceAll(VK_MULTIPLE_SPACES_RE, " ").replaceAll(VK_EXCESS_NEWLINES_RE, "\n\n").trim();
-	};
-	var normalizeComparableText = (value) => value.toLowerCase().replaceAll(VK_COMPARABLE_SPACING_RE, " ").trim();
-	var getYoutubeEventDurationMs = (event, nextEvent) => {
-		if (!nextEvent) return Math.max(0, event.dDurationMs);
-		if (event.tStartMs + event.dDurationMs <= nextEvent.tStartMs) return Math.max(0, event.dDurationMs);
-		return Math.max(0, nextEvent.tStartMs - event.tStartMs);
-	};
-	var buildYoutubeSourceTokens = (event, segs, durationMs) => {
-		const sourceTokens = [];
-		let text = "";
-		let remainingDuration = durationMs;
-		for (let j = 0; j < segs.length; j += 1) {
-			const segment = segs[j];
-			const rawText = typeof segment.utf8 === "string" ? segment.utf8 : "";
-			if (!rawText) continue;
-			const offset = Math.max(0, segment.tOffsetMs ?? 0);
-			let segmentDuration = durationMs;
-			const nextSegment = segs[j + 1];
-			if (nextSegment?.tOffsetMs !== void 0) {
-				const nextOffset = Math.max(offset, nextSegment.tOffsetMs);
-				segmentDuration = Math.max(0, nextOffset - offset);
-				remainingDuration = Math.max(remainingDuration - segmentDuration, 0);
-			}
-			let tokenDuration = Math.max(0, remainingDuration);
-			if (nextSegment) tokenDuration = Math.max(0, segmentDuration);
-			sourceTokens.push({
-				text: rawText,
-				startMs: event.tStartMs + offset,
-				durationMs: tokenDuration,
-				isWordLike: Boolean(rawText.trim())
-			});
-			text += rawText;
-		}
-		return {
-			text,
-			sourceTokens
-		};
-	};
-	var hasPositiveDuration = (token) => token.durationMs > 0;
-	var normalizeLineText = (line) => {
-		if (line.text) return normalizeSubtitleTextForDisplay(line.text);
-		if (!line.tokens.length) return "";
-		return normalizeSubtitleTextForDisplay(line.tokens.map((token) => token.text).join(""));
-	};
-	var allocateTimingsByLength = (texts, startMs, durationMs) => {
-		if (!texts.length) return [];
-		const safeDuration = Math.max(0, durationMs);
-		const weights = texts.map((text) => Math.max(text.length, 1));
-		const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-		const prefixWeights = new Array(weights.length + 1).fill(0);
-		for (let i = 0; i < weights.length; i += 1) prefixWeights[i + 1] = prefixWeights[i] + weights[i];
-		const timings = [];
-		for (let i = 0; i < texts.length; i += 1) {
-			const from = Math.round(safeDuration * prefixWeights[i] / totalWeight);
-			const to = i === texts.length - 1 ? safeDuration : Math.round(safeDuration * prefixWeights[i + 1] / totalWeight);
-			timings.push({
-				startMs: startMs + from,
-				durationMs: Math.max(0, to - from)
-			});
-		}
-		return timings;
-	};
-	var splitSegmentText = (text) => {
-		const slices = [];
-		let sliceStart = 0;
-		for (let index = 0; index < text.length; index += 1) {
-			if (text[index] !== "\n") continue;
-			if (sliceStart < index) slices.push({
-				text: text.slice(sliceStart, index),
-				startOffset: sliceStart,
-				endOffset: index
-			});
-			slices.push({
-				text: "\n",
-				startOffset: index,
-				endOffset: index + 1
-			});
-			sliceStart = index + 1;
-		}
-		if (sliceStart < text.length) slices.push({
-			text: text.slice(sliceStart),
-			startOffset: sliceStart,
-			endOffset: text.length
-		});
-		return slices.length ? slices : [{
-			text,
-			startOffset: 0,
-			endOffset: text.length
-		}];
-	};
-	var collectSourceTimedWords = (sourceTokens, locale) => {
-		const timedWords = [];
-		for (const token of sourceTokens) {
-			const normalizedTokenText = normalizeSubtitleTextForDisplay(token.text);
-			if (!normalizedTokenText || !hasPositiveDuration(token)) continue;
-			const segmentedWords = segmentText(normalizedTokenText, locale).filter((segment) => segment.isWordLike && segment.text.trim());
-			if (!segmentedWords.length) continue;
-			const segmentTimings = allocateTimingsByLength(segmentedWords.map((segment) => segment.text), token.startMs, token.durationMs);
-			timedWords.push(...segmentTimings);
-		}
-		return timedWords;
-	};
-	var buildLineTokens = (line, descriptor, lineText) => {
-		if (!lineText) return [];
-		const locale = descriptor.language;
-		const styledSpans = line.metadata?.styledSpans ?? buildStyledDisplayModel(line.metadata?.rawText ?? line.text ?? lineText).styledSpans;
-		const segments = segmentText(lineText, locale);
-		if (!segments.length) return [];
-		const baseTimings = allocateTimingsByLength(segments.map((segment) => segment.text), line.startMs, line.durationMs);
-		const nextTokens = [];
-		for (let index = 0; index < segments.length; index += 1) {
-			const segment = segments[index];
-			const segmentStartMs = baseTimings[index]?.startMs ?? line.startMs;
-			const segmentDurationMs = baseTimings[index]?.durationMs ?? 0;
-			const slices = splitSegmentText(segment.text);
-			if (slices.length === 1 && slices[0].text === segment.text) {
-				nextTokens.push({
-					text: segment.text,
-					startMs: segmentStartMs,
-					durationMs: segmentDurationMs,
-					isWordLike: segment.isWordLike,
-					style: getStyleForRange(styledSpans, segment.index, segment.index + segment.text.length)
-				});
-				continue;
-			}
-			const sliceTimings = allocateTimingsByLength(slices.map((slice) => slice.text === "\n" ? "" : slice.text), segmentStartMs, segmentDurationMs);
-			for (let sliceIndex = 0; sliceIndex < slices.length; sliceIndex += 1) {
-				const slice = slices[sliceIndex];
-				const isLineBreak = slice.text === "\n";
-				nextTokens.push({
-					text: slice.text,
-					startMs: sliceTimings[sliceIndex]?.startMs ?? segmentStartMs,
-					durationMs: isLineBreak ? 0 : sliceTimings[sliceIndex]?.durationMs ?? 0,
-					isWordLike: !isLineBreak && segment.isWordLike,
-					style: isLineBreak ? void 0 : getStyleForRange(styledSpans, segment.index + slice.startOffset, segment.index + slice.endOffset)
-				});
-			}
-		}
-		const sourceTimedWords = collectSourceTimedWords(line.tokens, locale);
-		if (!sourceTimedWords.length) return nextTokens;
-		const wordIndices = nextTokens.reduce((indices, token, index) => {
-			if (token.isWordLike && token.text.trim()) indices.push(index);
-			return indices;
-		}, []);
-		if (!wordIndices.length) return nextTokens;
-		const totalTargetWords = wordIndices.length;
-		for (let i = 0; i < totalTargetWords; i += 1) {
-			const targetIndex = wordIndices[i];
-			const sourceIndex = Math.floor(i * sourceTimedWords.length / totalTargetWords);
-			const sourceTiming = sourceTimedWords[Math.min(sourceIndex, sourceTimedWords.length - 1)];
-			nextTokens[targetIndex] = {
-				...nextTokens[targetIndex],
-				startMs: sourceTiming.startMs,
-				durationMs: sourceTiming.durationMs
-			};
-		}
-		return nextTokens;
-	};
-	var fetchRawSubtitles = async (url, format) => {
-		const response = await GM_fetch(url, { timeout: 7e3 });
-		if (format === "vtt" || format === "srt" || format === "ass") return parseSubtitleText(await response.text(), format);
-		return response.json();
-	};
-	var normalizeFetchedSubtitles = (rawSubtitles, descriptor) => {
-		if (descriptor.source === "youtube") return SubtitlesProcessor.formatYoutubeSubtitles(rawSubtitles, Boolean(descriptor.isAutoGenerated));
-		if (descriptor.format === "srt" || descriptor.format === "vtt" || descriptor.format === "ass") return sortProcessedSubtitles(ensureProcessedSubtitles(rawSubtitles));
-		const normalized = ensureProcessedSubtitles(rawSubtitles);
-		if (descriptor.source === "vk" && descriptor.format === "json") return SubtitlesProcessor.cleanJsonSubtitles(normalized);
-		return sortProcessedSubtitles(normalized);
-	};
-	var processFetchedSubtitles = (subtitles, descriptor) => {
-		const maybeMerged = SubtitlesProcessor.autoMerge(subtitles, descriptor);
-		return {
-			...maybeMerged,
-			subtitles: SubtitlesProcessor.processTokens(maybeMerged, descriptor)
-		};
-	};
-	var buildYandexSubtitles = (response) => {
-		const subtitles = [];
-		const seenOriginal = new Set();
-		for (const subtitle of response.subtitles ?? []) {
-			if (subtitle.language && !seenOriginal.has(subtitle.language)) {
-				seenOriginal.add(subtitle.language);
-				subtitles.push({
-					source: "yandex",
-					format: "json",
-					language: subtitle.language,
-					url: subtitle.url
-				});
-			}
-			if (!subtitle.translatedLanguage) continue;
-			subtitles.push({
-				source: "yandex",
-				format: "json",
-				language: subtitle.translatedLanguage,
-				translatedFromLanguage: subtitle.language,
-				url: subtitle.translatedUrl ?? subtitle.url
-			});
-		}
-		return subtitles;
-	};
-	var SubtitlesProcessor = {
-		processTokens(subtitles, descriptor) {
-			const lines = [];
-			for (const line of subtitles.subtitles) {
-				const text = normalizeLineText(line);
-				const tokens = buildLineTokens(line, descriptor, text);
-				lines.push({
-					...line,
-					text,
-					tokens
-				});
-			}
-			return lines;
-		},
-		formatYoutubeSubtitles(subtitles, isAsr = false) {
-			const events = subtitles.events ?? [];
-			if (!events.length) {
-				console.error("[FORK] Invalid YouTube subtitles format:", subtitles);
-				return {
-					format: "json",
-					subtitles: []
-				};
-			}
-			const processed = [];
-			for (let i = 0; i < events.length; i += 1) {
-				const event = events[i];
-				const segs = event.segs;
-				if (!segs?.length) continue;
-				const nextEvent = events[i + 1];
-				const durationMs = getYoutubeEventDurationMs(event, nextEvent);
-				const { text, sourceTokens } = buildYoutubeSourceTokens(event, segs, durationMs);
-				const normalizedText = text.trim();
-				if (!normalizedText) continue;
-				processed.push({
-					text: normalizedText,
-					startMs: event.tStartMs,
-					durationMs,
-					speakerId: "0",
-					tokens: isAsr ? sourceTokens : []
-				});
-			}
-			return {
-				format: "json",
-				subtitles: processed
-			};
-		},
-		autoMerge(subtitles, descriptor) {
-			if (!descriptor.isAutoGenerated) return subtitles;
-			if (subtitles.subtitles.length < 2 || !subtitles.subtitles.some((line) => line.tokens.length > 0)) return subtitles;
-			return {
-				...subtitles,
-				subtitles: mergeAutoGeneratedSubtitleLines(subtitles.subtitles, descriptor.language)
-			};
-		},
-		cleanJsonSubtitles(subtitles) {
-			const lineEndMs = (line) => line.startMs + Math.max(0, line.durationMs);
-			const tokensTextLength = (tokens) => {
-				let totalLength = 0;
-				for (const token of tokens) totalLength += token.text.length;
-				return totalLength;
-			};
-			const cleanedEntries = [];
-			for (const line of subtitles.subtitles) {
-				const normalizedLineText = normalizeSubtitleText(line.text);
-				if (!normalizedLineText) continue;
-				const normalizedTokens = [];
-				for (const token of line.tokens) {
-					const normalizedTokenText = normalizeSubtitleText(token.text);
-					if (!normalizedTokenText) continue;
-					normalizedTokens.push({
-						...token,
-						text: normalizedTokenText
-					});
-				}
-				cleanedEntries.push({
-					line: {
-						...line,
-						text: normalizedLineText,
-						tokens: normalizedTokens
-					},
-					comparableText: normalizeComparableText(normalizedLineText),
-					tokensTextLength: tokensTextLength(normalizedTokens)
-				});
-			}
-			const mergedEntries = [];
-			for (const entry of cleanedEntries) {
-				const { line, comparableText: currentComparable, tokensTextLength: currentTokensLength } = entry;
-				if (!currentComparable) continue;
-				const previous = mergedEntries.at(-1);
-				if (!previous) {
-					mergedEntries.push(entry);
-					continue;
-				}
-				const previousEnd = lineEndMs(previous.line);
-				const currentEnd = lineEndMs(line);
-				const isDuplicateText = previous.comparableText === currentComparable;
-				const isNearPrevious = line.startMs <= previousEnd + VK_DUPLICATE_MAX_GAP_MS;
-				if (!isDuplicateText || !isNearPrevious) {
-					mergedEntries.push(entry);
-					continue;
-				}
-				const mergedStart = Math.min(previous.line.startMs, line.startMs);
-				const mergedEnd = Math.max(previousEnd, currentEnd);
-				const mergedTokens = currentTokensLength >= previous.tokensTextLength ? line.tokens : previous.line.tokens;
-				previous.line = {
-					...previous.line,
-					startMs: mergedStart,
-					durationMs: Math.max(0, mergedEnd - mergedStart),
-					tokens: mergedTokens
-				};
-				previous.tokensTextLength = Math.max(previous.tokensTextLength, currentTokensLength);
-			}
-			return {
-				...subtitles,
-				subtitles: mergedEntries.map(({ line }) => line)
-			};
-		},
-		async fetchSubtitles(descriptorOrVideoData, requestLang, spokenLang) {
-			const descriptor = isSubtitleDescriptor(descriptorOrVideoData) ? descriptorOrVideoData : pickDescriptorFromVideoData(descriptorOrVideoData, requestLang, spokenLang);
-			if (!descriptor) return {
-				format: "json",
-				subtitles: []
-			};
-			const { source, format } = descriptor;
-			let { url } = descriptor;
-			if (source === "youtube") url = appendYoutubePoTokenParams(url);
-			try {
-				const subtitlesWithTokens = processFetchedSubtitles(normalizeFetchedSubtitles(await fetchRawSubtitles(url, format), descriptor), descriptor);
-				debug.log("[FORK] Processed subtitles:", subtitlesWithTokens);
-				return subtitlesWithTokens;
-			} catch (error) {
-				console.error("[FORK] Failed to process subtitles:", error);
-				return {
-					format: "json",
-					subtitles: []
-				};
-			}
-		},
-		async getSubtitles(client, videoData) {
-			const { host, url, detectedLanguage: requestLang, videoId, duration, subtitles: extraSubtitles = [] } = videoData;
-			try {
-				const requestPayload = {
-					videoData: {
-						host,
-						url,
-						videoId,
-						duration
-					},
-					requestLang
-				};
-				const extendedClient = client;
-				const subtitlesRequest = shouldPreferYandexSubtitlesFlow(extendedClient, videoData) && typeof extendedClient.getSubtitlesYAImpl === "function" ? extendedClient.getSubtitlesYAImpl({
-					videoData: {
-						...videoData,
-						url: normalizeSubtitlesVideoUrl(videoData.url)
-					},
-					requestLang,
-					headers: {}
-				}) : client.getSubtitles(requestPayload);
-				const res = await Promise.race([subtitlesRequest, timeout(5e3, "Timeout")]);
-				debug.log("[FORK] Subtitles response:", res);
-				if (res.waiting) console.error("[FORK] Failed to get Yandex subtitles");
-				return sortSubtitles([...buildYandexSubtitles(res), ...extraSubtitles], requestLang);
-			} catch (error) {
-				let message = "Error in getSubtitles function";
-				if (error instanceof Error && error.message === "Timeout") message = "Failed to get Yandex subtitles: timeout";
-				console.error(`[FORK] ${message}`, error);
-				throw error;
-			}
-		}
-	};
-	var AUDIO_SOURCE_PREFIX = "https://vtrans.s3-private.mds.yandex.net/tts/prod/";
-	var AUDIO_PROXY_PATH_PREFIX = "/video-translation/audio-proxy/";
-	var SUBTITLE_SOURCE_PREFIX = "https://brosubs.s3-private.mds.yandex.net/vtrans/";
-	var SUBTITLE_PROXY_PATH_PREFIX = "/video-subtitles/subtitles-proxy/";
-	function getProxyHost(host, preset) {
-		if (preset === "builtin" || !preset) return proxyWorkerHost;
-		if (preset === "ump-media") return umpMediaHost;
-		if (preset === "ump-protobuf") return umpApiHost;
-		return (host || umpApiHost).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-	}
-	function isProxyRoutingEnabled(config) {
-		return config.translateProxyEnabled === 2;
-	}
-	function proxifyYandexAudioUrl(audioUrl, config) {
-		if (!isProxyRoutingEnabled(config) || !audioUrl.startsWith(AUDIO_SOURCE_PREFIX)) return audioUrl;
-		return audioUrl.replace(AUDIO_SOURCE_PREFIX, `https://${getProxyHost(config.proxyWorkerHost, config.proxyServerPreset)}${AUDIO_PROXY_PATH_PREFIX}`);
-	}
-	function unproxifyYandexAudioUrl(audioUrl) {
-		const str = String(audioUrl || "");
-		if (!str) return str;
-		try {
-			const url = new URL(str);
-			const marker = `/vot${AUDIO_PROXY_PATH_PREFIX}`;
-			if (!url.pathname.startsWith(AUDIO_PROXY_PATH_PREFIX) && !url.pathname.startsWith(marker)) return str;
-			url.host = "vtrans.s3-private.mds.yandex.net";
-			url.pathname = `/tts/prod/${url.pathname.slice(url.pathname.startsWith(marker) ? marker.length : 31).replace(/^\/+/, "")}`;
-			url.protocol = "https:";
-			return url.toString();
-		} catch {
-			return str;
-		}
-	}
-	function isYandexAudioUrlOrProxy(url, config) {
-		return url.startsWith(AUDIO_SOURCE_PREFIX) || url.startsWith(`https://${getProxyHost(config.proxyWorkerHost, config.proxyServerPreset)}${AUDIO_PROXY_PATH_PREFIX}`);
-	}
-	function proxifyYandexSubtitlesUrl(subtitlesUrl, config) {
-		if (!isProxyRoutingEnabled(config) || !subtitlesUrl.startsWith(SUBTITLE_SOURCE_PREFIX)) return subtitlesUrl;
-		const subtitlesPath = subtitlesUrl.slice(49);
-		return `https://${getProxyHost(config.proxyWorkerHost, config.proxyServerPreset)}${SUBTITLE_PROXY_PATH_PREFIX}${subtitlesPath}`;
-	}
-	var DISABLED_SUBTITLES_VALUE = "disabled";
-	var VALID_SUBTITLE_FORMATS = new Set([
-		"srt",
-		"vtt",
-		"ass",
-		"json"
-	]);
-	var SUBTITLES_INDEX_OPTION_PATTERN = /^\d+$/u;
-	var subtitlesSelectionRequestVersion = new WeakMap();
-	var subtitlesListLogKey = new WeakMap();
-	function getCurrentSubtitlesCacheKey(handler) {
-		const videoData = handler.videoData;
-		if (!videoData?.videoId) return null;
-		const detectedLanguage = getCacheDetectedLanguage(handler);
-		if (!detectedLanguage) return null;
-		const subtitleLanguage = getPreferredSubtitlesLanguage(handler);
-		if (!subtitleLanguage) return null;
-		return handler.getSubtitlesCacheKey(videoData.videoId, detectedLanguage, subtitleLanguage);
-	}
-	function getPreferredSubtitlesLanguage(handler) {
-		const videoData = handler.videoData;
-		return handler.getPreferredSubtitlesLanguage(videoData?.detectedLanguage, videoData?.responseLanguage) ?? videoData?.responseLanguage ?? handler.translateToLang;
-	}
-	function getCacheDetectedLanguage(handler) {
-		const detectedLanguage = String(handler.videoData?.detectedLanguage || "").trim().toLowerCase();
-		if (detectedLanguage && detectedLanguage !== "auto") return detectedLanguage;
-		const translateFromLang = String(handler.translateFromLang || "").trim().toLowerCase();
-		if (translateFromLang && translateFromLang !== "auto") return translateFromLang;
-		return "auto";
-	}
-	function isRecord(value) {
-		return value !== null && typeof value === "object";
-	}
-	function asSubtitleDescriptor(value) {
-		if (!isRecord(value)) return null;
-		const descriptor = value;
-		const format = descriptor.format;
-		if (typeof descriptor.source !== "string" || typeof descriptor.language !== "string" || typeof descriptor.url !== "string" || typeof format !== "string" || !VALID_SUBTITLE_FORMATS.has(format)) return null;
-		return {
-			source: descriptor.source,
-			format,
-			language: descriptor.language,
-			url: descriptor.url,
-			translatedFromLanguage: typeof descriptor.translatedFromLanguage === "string" ? descriptor.translatedFromLanguage : void 0,
-			isAutoGenerated: typeof descriptor.isAutoGenerated === "boolean" ? descriptor.isAutoGenerated : void 0
-		};
-	}
-	function getIndexedSubtitleDescriptors(subtitles) {
-		const descriptors = [];
-		for (let index = 0; index < subtitles.length; index += 1) {
-			const descriptor = asSubtitleDescriptor(subtitles[index]);
-			if (!descriptor) continue;
-			descriptors.push({
-				descriptor,
-				index
-			});
-		}
-		return descriptors;
-	}
-	function toSubtitleConsoleEntry(item) {
-		return {
-			index: item.index,
-			language: item.descriptor.language,
-			translatedFromLanguage: item.descriptor.translatedFromLanguage ?? "",
-			source: item.descriptor.source,
-			isAutoGenerated: Boolean(item.descriptor.isAutoGenerated),
-			url: item.descriptor.url
-		};
-	}
-	function setSubtitleConsoleGlobals(payload) {
-		const scope = globalThis;
-		if (payload.tracks) scope.__VOT_SUBTITLE_TRACKS__ = payload.tracks;
-		if ("selected" in payload) {
-			scope.__VOT_LAST_SUBTITLE_TRACK__ = payload.selected;
-			const pvlSelectedUrl = typeof payload.selected?.effectiveUrl === "string" ? payload.selected.effectiveUrl : null;
-			scope.__PVL_LAST_TRANSLATED_SUBTITLES_URL = pvlSelectedUrl;
-			scope.__VOT_LAST_EXTERNAL_SUBTITLE_URL__ = pvlSelectedUrl;
-		}
-	}
-	function logAvailableSubtitleDescriptors(handler, subtitleDescriptors) {
-		const entries = subtitleDescriptors.map(toSubtitleConsoleEntry);
-		setSubtitleConsoleGlobals({ tracks: entries });
-		const logKey = entries.map((entry) => [
-			entry.index,
-			entry.language,
-			entry.translatedFromLanguage,
-			entry.source,
-			entry.isAutoGenerated ? "1" : "0",
-			entry.url
-		].join("|")).join("||");
-		if (subtitlesListLogKey.get(handler) === logKey) return;
-		subtitlesListLogKey.set(handler, logKey);
-	}
-	function mergeUniqueSubtitleDescriptors(...lists) {
-		const merged = [];
-		const seen = new Set();
-		for (const list of lists) for (const item of list) {
-			const descriptor = asSubtitleDescriptor(item);
-			if (!descriptor) continue;
-			const key = [
-				descriptor.source,
-				descriptor.language,
-				descriptor.translatedFromLanguage ?? "",
-				descriptor.url
-			].join("|");
-			if (seen.has(key)) continue;
-			seen.add(key);
-			merged.push(descriptor);
-		}
-		return merged;
-	}
-	function parseSubtitlesOptionIndex(value) {
-		if (!SUBTITLES_INDEX_OPTION_PATTERN.test(value)) return null;
-		const parsed = Number(value);
-		if (!Number.isSafeInteger(parsed)) return null;
-		return parsed;
-	}
-	function getSubtitleDescriptorAtIndex(subtitles, index) {
-		if (!Number.isInteger(index) || index < 0 || index >= subtitles.length) return null;
-		return asSubtitleDescriptor(subtitles[index]);
-	}
-	function nextSubtitlesSelectionRequestVersion(handler) {
-		const nextVersion = (subtitlesSelectionRequestVersion.get(handler) ?? 0) + 1;
-		subtitlesSelectionRequestVersion.set(handler, nextVersion);
-		return nextVersion;
-	}
-	function isCurrentSubtitlesSelectionRequest(handler, requestVersion) {
-		return subtitlesSelectionRequestVersion.get(handler) === requestVersion;
-	}
-	function createDisabledSubtitlesOption() {
-		return {
-			label: localizationProvider.get("VOTSubtitlesDisabled"),
-			value: DISABLED_SUBTITLES_VALUE,
-			selected: true,
-			disabled: false
-		};
-	}
-	function buildSubtitlesSelectOptions(subtitleDescriptors, selectedValue = DISABLED_SUBTITLES_VALUE) {
-		const options = [{
-			...createDisabledSubtitlesOption(),
-			selected: selectedValue === DISABLED_SUBTITLES_VALUE
-		}];
-		for (const { descriptor, index } of subtitleDescriptors) options.push({
-			label: buildSubtitleLabel(descriptor),
-			value: String(index),
-			selected: String(index) === selectedValue,
-			disabled: false
-		});
-		return options;
-	}
-	function getSelectedSubtitlesValue(selectedValues) {
-		const first = selectedValues[Symbol.iterator]().next();
-		return first.done ? void 0 : first.value;
-	}
-	function buildSubtitleLabel(subtitle) {
-		return `${localizationProvider.getLangLabel(subtitle.language)}${subtitle.translatedFromLanguage ? ` ${localizationProvider.get("VOTTranslatedFrom")} ${localizationProvider.getLangLabel(subtitle.translatedFromLanguage)}` : ""}${subtitle.source === "yandex" ? "" : `, ${globalThis.location.hostname}`}${subtitle.isAutoGenerated ? ` (${localizationProvider.get("VOTAutogenerated")})` : ""}`;
-	}
-	function normalizeLang(lang) {
-		return (lang ?? "").toLowerCase();
-	}
-	function baseLang(lang) {
-		return normalizeLang(lang).split(/[-_]/)[0];
-	}
-	function langMatches(candidate, desired) {
-		if (!candidate || !desired) return false;
-		const cand = normalizeLang(candidate);
-		const want = normalizeLang(desired);
-		return cand === want || baseLang(cand) === baseLang(want);
-	}
-	function pickBestSubtitlesIndex(subtitles, fromLang, toLang) {
-		if (!subtitles.length) return null;
-		const from = normalizeLang(fromLang);
-		const to = normalizeLang(toLang);
-		const fromIsAuto = from === "auto" || from === "";
-		const fromBase = baseLang(from);
-		const toBase = baseLang(to);
-		const isYandex = (s) => s.source === "yandex";
-		const isAutoGenerated = (s) => Boolean(s.isAutoGenerated);
-		const matchesPair = (s, wantFrom, wantTo) => {
-			if (!langMatches(s.language, wantTo)) return false;
-			if (fromIsAuto) return true;
-			return langMatches(s.translatedFromLanguage, wantFrom);
-		};
-		const isSameLangOriginal = (s, lang) => {
-			if (!langMatches(s.language, lang)) return false;
-			if (!s.translatedFromLanguage) return true;
-			return langMatches(s.translatedFromLanguage, lang);
-		};
-		const find = (predicate) => subtitles.find(({ descriptor }) => predicate(descriptor))?.index ?? null;
-		const findOtherTarget = () => {
-			const otherTargetManual = find((s) => !isYandex(s) && langMatches(s.language, to) && !isAutoGenerated(s));
-			if (otherTargetManual != null) return otherTargetManual;
-			return find((s) => !isYandex(s) && langMatches(s.language, to) && isAutoGenerated(s));
-		};
-		const yandexPair = find((s) => isYandex(s) && matchesPair(s, from, to));
-		if (yandexPair != null) return yandexPair;
-		if (!fromIsAuto && fromBase && toBase && fromBase === toBase) {
-			const nativeManual = find((s) => isSameLangOriginal(s, to) && !isAutoGenerated(s));
-			if (nativeManual != null) return nativeManual;
-			const nativeAuto = find((s) => isSameLangOriginal(s, to) && isAutoGenerated(s));
-			if (nativeAuto != null) return nativeAuto;
-			const otherTarget = findOtherTarget();
-			if (otherTarget != null) return otherTarget;
-			const yandexTargetSameLang = find((s) => isYandex(s) && langMatches(s.language, to));
-			if (yandexTargetSameLang != null) return yandexTargetSameLang;
-		}
-		const yandexTarget = find((s) => isYandex(s) && langMatches(s.language, to));
-		if (yandexTarget != null) return yandexTarget;
-		const otherPair = find((s) => !isYandex(s) && matchesPair(s, from, to));
-		if (otherPair != null) return otherPair;
-		const otherTarget = findOtherTarget();
-		if (otherTarget != null) return otherTarget;
-		return null;
-	}
-	function clearSubtitleContent(handler, overlayView) {
-		if (handler.hasSubtitlesWidget()) handler.subtitlesWidget?.setContent(null);
-		overlayView.downloadSubtitlesButton.hidden = true;
-		handler.yandexSubtitles = null;
-	}
-	async function changeSubtitlesLang(subs) {
-		debug.log("[onchange] subtitles", subs);
-		const requestVersion = nextSubtitlesSelectionRequestVersion(this);
-		const overlayView = this.uiManager.votOverlayView;
-		if (!overlayView?.subtitlesSelect || !overlayView.downloadSubtitlesButton) return this;
-		overlayView.subtitlesSelect.setSelectedValue(subs);
-		if (subs === DISABLED_SUBTITLES_VALUE) {
-			clearSubtitleContent(this, overlayView);
-			setSubtitleConsoleGlobals({ selected: null });
-			return this;
-		}
-		const subtitlesIndex = parseSubtitlesOptionIndex(subs);
-		if (subtitlesIndex == null) {
-			clearSubtitleContent(this, overlayView);
-			return this;
-		}
-		const descriptor = getSubtitleDescriptorAtIndex(this.subtitles, subtitlesIndex);
-		if (!descriptor) {
-			clearSubtitleContent(this, overlayView);
-			setSubtitleConsoleGlobals({ selected: null });
-			return this;
-		}
-		let subtitlesObj = { ...descriptor };
-		const proxiedSubtitlesUrl = proxifyYandexSubtitlesUrl(subtitlesObj.url, {
-			translateProxyEnabled: this.data?.translateProxyEnabled,
-			proxyWorkerHost: this.data?.proxyWorkerHost,
-			proxyServerPreset: this.data?.proxyServerPreset
-		});
-		if (proxiedSubtitlesUrl !== subtitlesObj.url) {
-			subtitlesObj = {
-				...subtitlesObj,
-				url: proxiedSubtitlesUrl
-			};
-			console.log(`[FORK] Subs proxied via ${subtitlesObj.url}`);
-		}
-		setSubtitleConsoleGlobals({ selected: {
-			index: subtitlesIndex,
-			language: descriptor.language,
-			translatedFromLanguage: descriptor.translatedFromLanguage ?? "",
-			source: descriptor.source,
-			isAutoGenerated: Boolean(descriptor.isAutoGenerated),
-			originalUrl: descriptor.url,
-			effectiveUrl: subtitlesObj.url
-		} });
-		let fetchedSubtitles;
-		try {
-			fetchedSubtitles = await SubtitlesProcessor.fetchSubtitles(subtitlesObj);
-		} catch (error) {
-			console.error("[FORK][subtitles][fetch failed]", subtitlesObj, error);
-			return this;
-		}
-		if (!isCurrentSubtitlesSelectionRequest(this, requestVersion)) return this;
-		if (!(Array.isArray(fetchedSubtitles.subtitles) && fetchedSubtitles.subtitles.length > 0)) {
-			debug.log("[subtitles] fetched subtitles are empty", subtitlesObj);
-			if (this.hasSubtitlesWidget()) this.subtitlesWidget?.setContent(null);
-			overlayView.subtitlesSelect.setSelectedValue(DISABLED_SUBTITLES_VALUE);
-			overlayView.downloadSubtitlesButton.hidden = true;
-			this.yandexSubtitles = null;
-			return this;
-		}
-		this.yandexSubtitles = fetchedSubtitles;
-		this.getSubtitlesWidget().setContent(this.yandexSubtitles, subtitlesObj.language);
-		overlayView.downloadSubtitlesButton.hidden = false;
-		return this;
-	}
-	async function updateSubtitlesLangSelect() {
-		const overlayView = this.uiManager.votOverlayView;
-		if (!overlayView?.subtitlesSelect) return;
-		const subtitleDescriptors = getIndexedSubtitleDescriptors(this.subtitles);
-		logAvailableSubtitleDescriptors(this, subtitleDescriptors);
-		const currentValue = getSelectedSubtitlesValue(overlayView.subtitlesSelect.selectedValues) ?? DISABLED_SUBTITLES_VALUE;
-		const canPreserveCurrentSelection = currentValue !== DISABLED_SUBTITLES_VALUE && this.hasSubtitlesWidget();
-		const hasCurrentOption = currentValue === DISABLED_SUBTITLES_VALUE || subtitleDescriptors.some(({ index }) => String(index) === currentValue);
-		const nextValue = canPreserveCurrentSelection && hasCurrentOption ? currentValue : DISABLED_SUBTITLES_VALUE;
-		const updatedOptions = buildSubtitlesSelectOptions(subtitleDescriptors, nextValue);
-		overlayView.subtitlesSelect.updateItems(updatedOptions);
-		overlayView.subtitlesSelect.setSelectedValue(nextValue);
-		overlayView.syncSubtitlesButtonUi?.();
-		if (nextValue !== DISABLED_SUBTITLES_VALUE) return;
-		if (currentValue !== DISABLED_SUBTITLES_VALUE) {
-			clearSubtitleContent(this, overlayView);
-			setSubtitleConsoleGlobals({ selected: null });
-		}
-	}
-	async function ensureSubtitlesForCurrentLangPair() {
-		const cacheKey = getCurrentSubtitlesCacheKey(this);
-		if (!cacheKey) {
-			if (this.subtitlesCacheKey !== null || this.subtitles.length > 0) {
-				this.subtitles = [];
-				this.subtitlesCacheKey = null;
-				await this.updateSubtitlesLangSelect();
-			}
-			return this;
-		}
-		if (this.subtitlesCacheKey === cacheKey && this.subtitles.length > 0) return this;
-		const siteSubtitles = Array.isArray(this.videoData?.subtitles) ? this.videoData.subtitles : [];
-		const cachedSubs = this.cacheManager.getSubtitles(cacheKey);
-		if (cachedSubs !== void 0 && cachedSubs.length > 0) {
-			this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles, Array.isArray(cachedSubs) ? cachedSubs : []);
-			this.subtitlesCacheKey = cacheKey;
-			await this.updateSubtitlesLangSelect();
-			return this;
-		}
-		await this.loadSubtitles();
-		return this;
-	}
-	async function enableSubtitlesForCurrentLangPair() {
-		if (!this.uiManager.votOverlayView?.subtitlesSelect) return this;
-		try {
-			await ensureSubtitlesForCurrentLangPair.call(this);
-		} catch (err) {
-			if (isVkPage()) console.warn("[FORK][VK probe] auto subtitles failed", err);
-			return this;
-		}
-		const fromLang = getCacheDetectedLanguage(this) ?? this.translateFromLang;
-		const toLang = getPreferredSubtitlesLanguage(this);
-		if (!toLang) return this;
-		const bestIdx = pickBestSubtitlesIndex(getIndexedSubtitleDescriptors(this.subtitles), fromLang, toLang);
-		if (bestIdx == null) {
-			if (isVkPage()) console.warn("[FORK][VK probe] no suitable subtitles after load", {
-				count: this.subtitles?.length || 0,
-				fromLang,
-				toLang,
-				subtitles: this.subtitles
-			});
-			return this;
-		}
-		await this.changeSubtitlesLang(String(bestIdx));
-		return this;
-	}
-	async function toggleSubtitlesForCurrentLangPair() {
-		const overlayView = this.uiManager.votOverlayView;
-		if (!overlayView?.subtitlesSelect) return this;
-		const currentValue = getSelectedSubtitlesValue(overlayView.subtitlesSelect.selectedValues);
-		const hasRenderedSubtitles = Array.isArray(this.yandexSubtitles?.subtitles) && this.yandexSubtitles.subtitles.length > 0;
-		const hasActiveSelection = Boolean(currentValue) && currentValue !== DISABLED_SUBTITLES_VALUE;
-		if (hasActiveSelection && hasRenderedSubtitles) {
-			await this.changeSubtitlesLang(DISABLED_SUBTITLES_VALUE);
-			return this;
-		}
-		if (hasActiveSelection && currentValue) {
-			await this.changeSubtitlesLang(currentValue);
-			return this;
-		}
-		await this.enableSubtitlesForCurrentLangPair();
-		return this;
-	}
-	async function loadSubtitles() {
-		if (!this.videoData?.videoId) {
-			console.error(`[FORK] ${localizationProvider.getDefault("VOTNoVideoIDFound")}`);
-			this.subtitles = [];
-			this.subtitlesCacheKey = null;
-			return;
-		}
-		const subtitleLanguage = getPreferredSubtitlesLanguage(this);
-		if (!subtitleLanguage) {
-			this.subtitles = [];
-			this.subtitlesCacheKey = null;
-			await this.updateSubtitlesLangSelect();
-			return;
-		}
-		const detectedLanguage = getCacheDetectedLanguage(this);
-		if (!detectedLanguage) {
-			this.subtitles = [];
-			this.subtitlesCacheKey = null;
-			await this.updateSubtitlesLangSelect();
-			return;
-		}
-		const cacheKey = this.getSubtitlesCacheKey(this.videoData.videoId, detectedLanguage, subtitleLanguage);
-		const siteSubtitles = Array.isArray(this.videoData.subtitles) ? this.videoData.subtitles : [];
-		try {
-			let cachedSubs = this.cacheManager.getSubtitles(cacheKey);
-			if (cachedSubs === void 0 || cachedSubs.length === 0) {
-				let inflight = this.subtitlesLoadPromises.get(cacheKey);
-				if (inflight === void 0) {
-					inflight = SubtitlesProcessor.getSubtitles(this.votClient, {
-						...this.videoData,
-						detectedLanguage,
-						responseLanguage: subtitleLanguage
-					});
-					this.subtitlesLoadPromises.set(cacheKey, inflight);
-				}
-				try {
-					cachedSubs = await inflight;
-					cachedSubs = Array.isArray(cachedSubs) ? cachedSubs : [];
-					if (cachedSubs.length > 0) this.cacheManager.setSubtitles(cacheKey, cachedSubs);
-					else this.cacheManager.deleteSubtitles?.(cacheKey);
-				} finally {
-					if (this.subtitlesLoadPromises.get(cacheKey) === inflight) this.subtitlesLoadPromises.delete(cacheKey);
-				}
-			}
-			const apiSubtitles = Array.isArray(cachedSubs) ? cachedSubs : [];
-			this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles, apiSubtitles);
-			this.subtitlesCacheKey = cacheKey;
-		} catch (error) {
-			console.error("[FORK] Failed to load subtitles:", error);
-			this.subtitles = mergeUniqueSubtitleDescriptors(siteSubtitles);
-			this.subtitlesCacheKey = cacheKey;
-		}
-		await this.updateSubtitlesLangSelect();
-	}
 	var VOLUME_MIN_01 = 0;
 	var VOLUME_MAX_01 = 1;
 	var SMART_DUCKING_DEFAULT_CONFIG = Object.freeze({
@@ -70052,9 +71732,13 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			debug.log("[updateTranslation] lipSync(play) failed", error);
 		}
 		try {
-			await player.play?.();
+			if (player.play) {
+				await player.play();
+				return;
+			}
 		} catch (error) {
 			debug.log("[updateTranslation] player.play() failed", error);
+			return;
 		}
 		if (!media) return;
 		try {
@@ -70112,7 +71796,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 	}
 	function getAutoVolumeMode(handler) {
 		if (handler.data?.syncVolume || !handler.data?.enabledAutoVolume) return "off";
-		return handler.data?.enabledSmartDucking ?? true ? "smart" : "classic";
+		return "classic";
 	}
 	async function resumePlayerAudioContextIfNeeded(handler) {
 		const ctx = handler.audioPlayer?.audioContext;
@@ -70432,6 +72116,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 	async function validateAudioUrl(audioUrl, actionContext) {
 		if (this.isActionStale(actionContext)) return audioUrl;
 		const rawUrl = String(audioUrl || "");
+		if (rawUrl.startsWith("blob:")) return audioUrl;
 		const directUrl = this.unproxifyAudio(rawUrl);
 		const normalizedInput = this.proxifyAudio(directUrl);
 		const currentSource = this.audioPlayer?.player?.currentSrc || this.audioPlayer?.player?.src || "";
@@ -70458,6 +72143,35 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		}, refreshDelayMs);
 	}
 	async function requestAndApplyTranslationWithoutCache(self, options) {
+		const alias = JSON.stringify([
+			options.videoData.host,
+			options.videoData.url,
+			self.getTranslationCacheKey(options.actionContext.videoId, options.requestLang, options.responseLang, options.translationHelp)
+		]);
+		const signal = self.actionsAbortController.signal;
+		let cachedApplied = false;
+		const cached = await lookupForkAudio(alias, signal, () => {
+			forgetForkAudio(alias);
+			if (cachedApplied && !self.isActionStale(options.actionContext)) self.refreshTranslationAudio().catch((error) => console.warn("[FORK][AudioCache] recovery failed", error));
+		});
+		if (cached) {
+			try {
+				if (self.isActionStale(options.actionContext)) return null;
+				await self.updateTranslation(cached.url, options.actionContext);
+				if (self.isActionStale(options.actionContext)) return null;
+				if (self.audioPlayer.player.hasLocalCache) {
+					cachedApplied = true;
+					return cached;
+				}
+			} catch (error) {
+				console.warn("[FORK][AudioCache] cached playback failed", error);
+			} finally {
+				discardForkAudio(cached.url);
+			}
+			forgetForkAudio(alias);
+		}
+		if (self.isActionStale(options.actionContext)) return null;
+		console.info("[FORK][AudioCache] no usable alias; requesting API");
 		const translateRes = await requestAndApplyTranslation({
 			requester: self.translationHandler,
 			request: {
@@ -70474,6 +72188,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			scheduleTranslationRefresh: () => self.scheduleTranslationRefresh()
 		});
 		if (!translateRes) return null;
+		if (!self.isActionStale(options.actionContext)) rememberForkAudio(alias, self.audioPlayer.player.src, translateRes.usedLivelyVoice);
 		const subsCacheKey = self.videoData ? self.getSubtitlesCacheKey(options.actionContext.videoId, self.videoData.detectedLanguage, self.videoData.responseLanguage) : null;
 		if (!(subsCacheKey ? self.cacheManager.getSubtitles(subsCacheKey) : null)?.some((item) => item.source === "yandex" && item.translatedFromLanguage === options.videoData.detectedLanguage && item.language === options.videoData.responseLanguage)) {
 			if (subsCacheKey) self.cacheManager.deleteSubtitles(subsCacheKey);
@@ -70483,6 +72198,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		return translateRes;
 	}
 	async function refreshTranslationAudio() {
+		if (this.audioPlayer?.player?.hasLocalCache) return;
 		if (!this.videoData || this.videoData.isStream) return;
 		if (!this.hasActiveSource()) return;
 		if (this.isRefreshingTranslation) return;
@@ -70685,14 +72401,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		handler.setupAudioSettings();
 		handler.transformBtn("success", localizationProvider.get("disableTranslate"));
 		handler.afterUpdateTranslation(sourceUrl);
-		if (this.data?.autoSubtitles) {
-			setTimeout(() => {
-				this.enableSubtitlesForCurrentLangPair();
-			}, 1500);
-			setTimeout(() => {
-				this.enableSubtitlesForCurrentLangPair();
-			}, 5e3);
-		}
 		return true;
 	}
 	async function fetchTikTokTranslationBlobUrl(remoteUrl) {
@@ -70714,11 +72422,11 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			debug.log("[updateTranslation] AudioContext is closed, recreating player");
 			this.createPlayer();
 		}
-		const normalizedTargetUrl = normalizeManagedAudioUrl(this, audioUrl);
+		const normalizedTargetUrl = audioUrl.startsWith("blob:") ? audioUrl : normalizeManagedAudioUrl(this, audioUrl);
 		const currentSource = this.audioPlayer.player.currentSrc || this.audioPlayer.player.src || "";
 		const normalizedCurrentUrl = normalizeManagedAudioUrl(this, currentSource);
 		let nextAudioUrl = normalizedTargetUrl;
-		if (normalizedTargetUrl !== normalizedCurrentUrl) nextAudioUrl = await this.validateAudioUrl(normalizedTargetUrl, actionContext);
+		if (!normalizedTargetUrl.startsWith("blob:") && normalizedTargetUrl !== normalizedCurrentUrl) nextAudioUrl = await this.validateAudioUrl(normalizedTargetUrl, actionContext);
 		if (this.isActionStale(actionContext)) return;
 		if ((location.hostname === "www.tiktok.com" || location.hostname === "m.tiktok.com") && /^https:\/\/vtrans\.s3-private\.mds\.yandex\.net\//i.test(this.unproxifyAudio(nextAudioUrl))) try {
 			const remoteUrl = this.unproxifyAudio(nextAudioUrl);
@@ -70796,14 +72504,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 					this.afterUpdateTranslation(nextAudioUrl);
 					markAutoplayRecoveryPending(this, nextAudioUrl, actionContext);
 					this.transformBtn("success", getAutoplayRecoveryButtonText());
-					if (this.data?.autoSubtitles) {
-						setTimeout(() => {
-							this.enableSubtitlesForCurrentLangPair();
-						}, 1500);
-						setTimeout(() => {
-							this.enableSubtitlesForCurrentLangPair();
-						}, 5e3);
-					}
 					return;
 				}
 				if (isLikelyAutoplayBlocked(this)) {
@@ -70815,14 +72515,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 					this.setupAudioSettings();
 					this.transformBtn("success", getAutoplayRecoveryButtonText());
 					this.afterUpdateTranslation(nextAudioUrl);
-					if (this.data?.autoSubtitles) {
-						setTimeout(() => {
-							this.enableSubtitlesForCurrentLangPair();
-						}, 1500);
-						setTimeout(() => {
-							this.enableSubtitlesForCurrentLangPair();
-						}, 5e3);
-					}
 					return;
 				}
 				if (await recoverAfterMediaAbort(this, nextAudioUrl, actionContext)) return;
@@ -71342,10 +73034,13 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			return Boolean(this.subtitlesWidget);
 		}
 		resetSubtitlesWidget() {
+			stopSubtitlesWatch(this);
+			this.yandexSubtitles = null;
 			if (this.hasSubtitlesWidget()) {
 				this.subtitlesWidget?.release();
 				this.subtitlesWidget = void 0;
 			}
+			this.uiManager.votOverlayView?.syncSubtitlesButtonUi();
 		}
 		get uiRoot() {
 			return this.getOverlayMountPoints().root;
@@ -71402,7 +73097,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			if (this.audioContext) return this.audioContext;
 			if (!this.isAudioContextSupported) return void 0;
 			try {
-				this.audioContext = initAudioContext();
+				this.audioContext = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
 				return this.audioContext;
 			} catch (err) {
 				console.warn("[FORK] Failed to init AudioContext, falling back:", err);
@@ -71413,42 +73108,14 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			return globalThis.AudioContext !== void 0 || globalThis.webkitAudioContext !== void 0;
 		}
 		getPreferAudio() {
-			const siteHost = this.site.host;
-			const videoHost = this.videoData?.host;
-			const isStream = this.videoData?.isStream ?? false;
-			if (isCustomPlaybackTarget(siteHost, videoHost) || isStream) return true;
-			const hasAudioContext = Boolean(this.getAudioContext());
-			const data = this.data;
-			return shouldUsePlainAudioPlayback({
-				siteHost,
-				videoHost,
-				isStream,
-				hasAudioContext,
-				newAudioPlayer: data?.newAudioPlayer,
-				onlyBypassMediaCSP: data?.onlyBypassMediaCSP,
-				needBypassCSP: this.site.needBypassCSP
-			});
+			return true;
 		}
 		createPlayer() {
-			const preferAudio = this.getPreferAudio();
-			debug.log("preferAudio:", preferAudio);
-			this.audioPlayer = new Chaimu({
+			if (this.audioPlayer?.player) this.audioPlayer.player.clear();
+			this.audioPlayer = new ForkAudioEngine({
 				video: this.video,
-				debug: Boolean(true),
-				fetchFn: GM_fetch,
-				fetchOpts: { timeout: 0 },
-				preferAudio
+				debug: Boolean(true)
 			});
-			if (preferAudio) {
-				const playerAudioContext = this.audioPlayer.audioContext;
-				this.audioPlayer.audioContext = void 0;
-				if (playerAudioContext && playerAudioContext.state !== "closed") playerAudioContext.close().catch(() => {});
-				if (this.audioContext && this.audioContext.state !== "closed") {
-					const handlerAudioContext = this.audioContext;
-					this.audioContext = void 0;
-					handlerAudioContext.close().catch(() => {});
-				}
-			}
 			return this;
 		}
 		isLikelyInternalVideoVolumeChange(observedPercent) {
@@ -71858,23 +73525,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			}
 			debug.log("afterUpdateTranslation downloadTranslationUrl", this.downloadTranslationUrl);
 			this.syncTranslationPlaybackVolume();
-			if (isSuccess && this.site.host === "vk" && this.videoData?.videoId) {
-				const vkSubtitlesCacheKey = this.getSubtitlesCacheKey(this.videoData.videoId, this.videoData.detectedLanguage, this.videoData.responseLanguage);
-				this.cacheManager.deleteSubtitles(vkSubtitlesCacheKey);
-				this.subtitles = [];
-				this.subtitlesCacheKey = null;
-				(async () => {
-					try {
-						await this.loadSubtitles();
-						if (this.data?.autoSubtitles) await this.enableSubtitlesForCurrentLangPair();
-					} catch (error) {
-						debug.log("[FORK][VK subtitles] failed to refresh after translation", {
-							error,
-							videoId: this.videoData?.videoId
-						});
-					}
-				})();
-			}
+			if (audioUrl) subtitlesAudioReady(this, audioUrl);
 			if (this.data?.sendNotifyOnComplete && this.hadAsyncWait && isSuccess) {
 				this.notifier.translationCompleted(globalThis.location.hostname);
 				this.hadAsyncWait = false;
@@ -71945,6 +73596,7 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 				videoId: this.videoData?.videoId,
 				page: `${globalThis.location.origin}${globalThis.location.pathname}${globalThis.location.search}`
 			});
+			stopSubtitlesWatch(this);
 			this.initialized = false;
 			this.overlayVerificationGeneration += 1;
 			try {

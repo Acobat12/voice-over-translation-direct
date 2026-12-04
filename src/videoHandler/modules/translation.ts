@@ -1,6 +1,12 @@
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
 import { defaultAutoVolume } from "../../config/config";
 import { YANDEX_TTL_MS } from "../../core/cacheManager";
+import {
+  discardForkAudio,
+  forgetForkAudio,
+  lookupForkAudio,
+  rememberForkAudio,
+} from "../../core/forkAudioEngine";
 import { isTranslationDownloadHost } from "../../core/hostPolicies";
 import { isCustomPlaybackTarget } from "../../core/playbackPolicy";
 import type { VideoHandler } from "../../index";
@@ -494,9 +500,13 @@ async function attemptTranslatedPlaybackStart(
   }
 
   try {
-    await player.play?.();
+    if (player.play) {
+      await player.play();
+      return;
+    }
   } catch (error) {
     debug.log("[updateTranslation] player.play() failed", error);
+    return;
   }
 
   if (!media) {
@@ -605,7 +615,7 @@ function getAutoVolumeMode(handler: VideoHandler): AutoVolumeMode {
   if (handler.data?.syncVolume || !handler.data?.enabledAutoVolume) {
     return "off";
   }
-  return (handler.data?.enabledSmartDucking ?? true) ? "smart" : "classic";
+  return "classic";
 }
 
 async function resumePlayerAudioContextIfNeeded(
@@ -1142,6 +1152,7 @@ export async function validateAudioUrl(
   }
 
   const rawUrl = String(audioUrl || "");
+  if (rawUrl.startsWith("blob:")) return audioUrl;
   const directUrl = this.unproxifyAudio(rawUrl);
   const normalizedInput = this.proxifyAudio(directUrl);
 
@@ -1214,6 +1225,45 @@ async function requestAndApplyTranslationWithoutCache(
     actionContext: ActionContext;
   },
 ): Promise<TranslationAudioResult | null> {
+  const alias = JSON.stringify([
+    options.videoData.host,
+    options.videoData.url,
+    self.getTranslationCacheKey(
+      options.actionContext.videoId,
+      options.requestLang,
+      options.responseLang,
+      options.translationHelp,
+    ),
+  ]);
+  const signal = self.actionsAbortController.signal;
+  let cachedApplied = false;
+  const cached = await lookupForkAudio(alias, signal, () => {
+    forgetForkAudio(alias);
+    if (cachedApplied && !self.isActionStale(options.actionContext))
+      void self
+        .refreshTranslationAudio()
+        .catch((error) =>
+          console.warn("[FORK][AudioCache] recovery failed", error),
+        );
+  });
+  if (cached) {
+    try {
+      if (self.isActionStale(options.actionContext)) return null;
+      await self.updateTranslation(cached.url, options.actionContext);
+      if (self.isActionStale(options.actionContext)) return null;
+      if (self.audioPlayer.player.hasLocalCache) {
+        cachedApplied = true;
+        return cached;
+      }
+    } catch (error) {
+      console.warn("[FORK][AudioCache] cached playback failed", error);
+    } finally {
+      discardForkAudio(cached.url);
+    }
+    forgetForkAudio(alias);
+  }
+  if (self.isActionStale(options.actionContext)) return null;
+  console.info("[FORK][AudioCache] no usable alias; requesting API");
   const translateRes = await requestAndApplyTranslation({
     requester: self.translationHandler,
     request: {
@@ -1230,6 +1280,12 @@ async function requestAndApplyTranslationWithoutCache(
     scheduleTranslationRefresh: () => self.scheduleTranslationRefresh(),
   });
   if (!translateRes) return null;
+  if (!self.isActionStale(options.actionContext))
+    rememberForkAudio(
+      alias,
+      self.audioPlayer.player.src,
+      translateRes.usedLivelyVoice,
+    );
 
   const subsCacheKey = self.videoData
     ? self.getSubtitlesCacheKey(
@@ -1265,6 +1321,7 @@ async function requestAndApplyTranslationWithoutCache(
 export async function refreshTranslationAudio(
   this: VideoHandler,
 ): Promise<void> {
+  if (this.audioPlayer?.player?.hasLocalCache) return;
   if (!this.videoData || this.videoData.isStream) {
     return;
   }
@@ -1606,15 +1663,6 @@ async function recoverAfterMediaAbort(
   handler.setupAudioSettings();
   handler.transformBtn("success", localizationProvider.get("disableTranslate"));
   handler.afterUpdateTranslation(sourceUrl);
-  if (this.data?.autoSubtitles) {
-    setTimeout(() => {
-      void this.enableSubtitlesForCurrentLangPair();
-    }, 1500);
-
-    setTimeout(() => {
-      void this.enableSubtitlesForCurrentLangPair();
-    }, 5000);
-  }
   return true;
 }
 
@@ -1653,13 +1701,18 @@ export async function updateTranslation(
     this.createPlayer();
   }
 
-  const normalizedTargetUrl = normalizeManagedAudioUrl(this, audioUrl);
+  const normalizedTargetUrl = audioUrl.startsWith("blob:")
+    ? audioUrl
+    : normalizeManagedAudioUrl(this, audioUrl);
   const currentSource =
     this.audioPlayer.player.currentSrc || this.audioPlayer.player.src || "";
   const normalizedCurrentUrl = normalizeManagedAudioUrl(this, currentSource);
 
   let nextAudioUrl = normalizedTargetUrl;
-  if (normalizedTargetUrl !== normalizedCurrentUrl) {
+  if (
+    !normalizedTargetUrl.startsWith("blob:") &&
+    normalizedTargetUrl !== normalizedCurrentUrl
+  ) {
     nextAudioUrl = await this.validateAudioUrl(
       normalizedTargetUrl,
       actionContext,
@@ -1821,15 +1874,6 @@ export async function updateTranslation(
         markAutoplayRecoveryPending(this, nextAudioUrl, actionContext);
         this.transformBtn("success", getAutoplayRecoveryButtonText());
 
-        if (this.data?.autoSubtitles) {
-          setTimeout(() => {
-            void this.enableSubtitlesForCurrentLangPair();
-          }, 1500);
-
-          setTimeout(() => {
-            void this.enableSubtitlesForCurrentLangPair();
-          }, 5000);
-        }
         return;
       }
 
@@ -1845,15 +1889,6 @@ export async function updateTranslation(
         this.setupAudioSettings();
         this.transformBtn("success", getAutoplayRecoveryButtonText());
         this.afterUpdateTranslation(nextAudioUrl);
-        if (this.data?.autoSubtitles) {
-          setTimeout(() => {
-            void this.enableSubtitlesForCurrentLangPair();
-          }, 1500);
-
-          setTimeout(() => {
-            void this.enableSubtitlesForCurrentLangPair();
-          }, 5000);
-        }
         return;
       }
 

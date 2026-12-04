@@ -990,10 +990,11 @@ export class UIManager {
         }
       })
       .addEventListener("change:autoSubtitles", async (checked) => {
-        if (!checked || !this.videoHandler?.videoData?.videoId) {
+        if (!this.videoHandler?.videoData?.videoId) return;
+        if (!checked) {
+          await this.videoHandler.changeSubtitlesLang("disabled");
           return;
         }
-
         await this.videoHandler.enableSubtitlesForCurrentLangPair();
       })
       .addEventListener("change:showVideoVolume", () => {

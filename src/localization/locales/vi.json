@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Các đoạn phụ đề quan trọng ({0} trên {1}):",
   "VOTSummaryDisclaimer": "Đây là trích xuất tự động các câu quan trọng, không phải bản tóm tắt do mạng nơ-ron tạo.",
   "VOTSummaryLoaded": "Đã nhận phụ đề: {0}.",
-  "VOTSummaryDone": "Hoàn tất. Đã xử lý {0} dòng phụ đề trên thiết bị."
+  "VOTSummaryDone": "Hoàn tất. Đã xử lý {0} dòng phụ đề trên thiết bị.",
+  "forkAudioCache": {
+    "title": "Bộ nhớ đệm bản dịch âm thanh",
+    "enabled": "Dùng bản dịch đã lưu",
+    "saveNew": "Lưu bản dịch mới vào bộ nhớ đệm",
+    "background": "Tải toàn bộ âm thanh trong nền",
+    "limit": "Giới hạn MiB (0 = không giới hạn)",
+    "retention": "Số ngày lưu (0 = vô hạn)",
+    "evict": "Xóa mục cũ",
+    "error": "Lỗi bộ nhớ đệm: ",
+    "stored": "Đã lưu: ",
+    "quota": "Dung lượng còn lại: ",
+    "downloading": "Đang tải: ",
+    "delete": "Xóa",
+    "save": "Lưu",
+    "clear": "Xóa bộ nhớ đệm",
+    "confirm": "Xóa tất cả bản dịch không hoạt động?",
+    "refresh": "Làm mới"
+  }
 }

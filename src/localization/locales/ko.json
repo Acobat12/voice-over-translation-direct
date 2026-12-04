@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "주요 자막 구간 ({1}개 중 {0}개):",
   "VOTSummaryDisclaimer": "AI 요약이 아니라 주요 문장을 자동으로 추출한 결과입니다.",
   "VOTSummaryLoaded": "자막을 가져왔습니다: {0}.",
-  "VOTSummaryDone": "완료. 자막 {0}줄을 로컬에서 처리했습니다."
+  "VOTSummaryDone": "완료. 자막 {0}줄을 로컬에서 처리했습니다.",
+  "forkAudioCache": {
+    "title": "음성 번역 캐시",
+    "enabled": "저장된 번역 사용",
+    "saveNew": "새 번역을 캐시에 저장",
+    "background": "백그라운드에서 오디오 전체 다운로드",
+    "limit": "제한 MiB (0 = 무제한)",
+    "retention": "보관 일수 (0 = 무제한)",
+    "evict": "오래된 항목 삭제",
+    "error": "캐시 오류: ",
+    "stored": "저장됨: ",
+    "quota": "남은 할당량: ",
+    "downloading": "다운로드 중: ",
+    "delete": "삭제",
+    "save": "저장",
+    "clear": "캐시 지우기",
+    "confirm": "사용하지 않는 번역을 모두 삭제하시겠습니까?",
+    "refresh": "새로 고침"
+  }
 }

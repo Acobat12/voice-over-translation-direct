@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Sehemu muhimu za manukuu ({0} kati ya {1}):",
   "VOTSummaryDisclaimer": "Huu ni uteuzi wa kiotomatiki wa sentensi muhimu, si muhtasari uliotengenezwa na mtandao wa neva.",
   "VOTSummaryLoaded": "Manukuu yamepatikana: {0}.",
-  "VOTSummaryDone": "Imekamilika. Mistari {0} ya manukuu imechakatwa kwenye kifaa chako."
+  "VOTSummaryDone": "Imekamilika. Mistari {0} ya manukuu imechakatwa kwenye kifaa chako.",
+  "forkAudioCache": {
+    "title": "Akiba ya tafsiri za sauti",
+    "enabled": "Tumia tafsiri zilizohifadhiwa",
+    "saveNew": "Hifadhi tafsiri mpya kwenye akiba",
+    "background": "Pakua sauti yote chinichini",
+    "limit": "Kikomo MiB (0 = bila kikomo)",
+    "retention": "Siku za kuhifadhi (0 = bila kikomo)",
+    "evict": "Ondoa rekodi za zamani",
+    "error": "Hitilafu ya akiba: ",
+    "stored": "Imehifadhiwa: ",
+    "quota": "Kiwango kilichobaki: ",
+    "downloading": "Inapakua: ",
+    "delete": "Futa",
+    "save": "Hifadhi",
+    "clear": "Futa akiba",
+    "confirm": "Futa tafsiri zote zisizotumika?",
+    "refresh": "Onyesha upya"
+  }
 }

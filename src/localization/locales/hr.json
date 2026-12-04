@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Ključni ulomci titlova ({0} od {1}):",
   "VOTSummaryDisclaimer": "Ovo je automatski odabir važnih rečenica, a ne sažetak neuronske mreže.",
   "VOTSummaryLoaded": "Titlovi su učitani: {0}.",
-  "VOTSummaryDone": "Gotovo. Lokalno je obrađeno {0} redaka titlova."
+  "VOTSummaryDone": "Gotovo. Lokalno je obrađeno {0} redaka titlova.",
+  "forkAudioCache": {
+    "title": "Predmemorija zvučnih prijevoda",
+    "enabled": "Koristi spremljene prijevode",
+    "saveNew": "Spremi nove prijevode u predmemoriju",
+    "background": "Potpuno preuzimanje zvuka u pozadini",
+    "limit": "Ograničenje MiB (0 = neograničeno)",
+    "retention": "Dani čuvanja (0 = neograničeno)",
+    "evict": "Ukloni stare zapise",
+    "error": "Pogreška predmemorije: ",
+    "stored": "Spremljeno: ",
+    "quota": "Slobodna kvota: ",
+    "downloading": "Preuzimanje: ",
+    "delete": "Izbriši",
+    "save": "Spremi",
+    "clear": "Očisti predmemoriju",
+    "confirm": "Izbrisati sve neaktivne prijevode?",
+    "refresh": "Osvježi"
+  }
 }

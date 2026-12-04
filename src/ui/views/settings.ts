@@ -1,3 +1,5 @@
+import { createForkCachePanel } from "../../core/forkAudioEngine";
+
 type TMInfoScriptMeta = {
   author?: string;
   [key: string]: unknown;
@@ -699,6 +701,7 @@ export class SettingsView {
     });
 
     accountSection.content.append(this.accountButton.container);
+    translationSection.content.append(createForkCachePanel());
 
     translationSection.content.append(
       this.autoTranslateCheckbox.container,

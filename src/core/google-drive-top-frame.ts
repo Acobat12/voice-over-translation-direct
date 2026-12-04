@@ -1602,6 +1602,7 @@ function applyBridgeState(state: BridgeStatePayload): void {
   currentButton.container.dataset.voicePlaybackState =
     state.voicePlaybackState || "idle";
   currentButton.showPiPButton(state.pipVisible ?? true);
+  currentButton.setSubtitlesState(state.canDownloadSubtitles ? "on" : "off");
 
   if (downloadTranslationButton) {
     downloadTranslationButton.hidden = !state.canDownloadTranslation;

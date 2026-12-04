@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Bagean penting subtitle ({0} saka {1}):",
   "VOTSummaryDisclaimer": "Iki pilihan otomatis ukara penting, dudu ringkesan saka jaringan saraf.",
   "VOTSummaryLoaded": "Subtitle dijupuk: {0}.",
-  "VOTSummaryDone": "Rampung. {0} baris subtitle diproses kanthi lokal."
+  "VOTSummaryDone": "Rampung. {0} baris subtitle diproses kanthi lokal.",
+  "forkAudioCache": {
+    "title": "Cache terjemahan audio",
+    "enabled": "Gunakake terjemahan sing disimpen",
+    "saveNew": "Simpen terjemahan anyar ing cache",
+    "background": "Undhuh audio lengkap ing latar mburi",
+    "limit": "Wates MiB (0 = tanpa wates)",
+    "retention": "Dina panyimpenan (0 = tanpa wates)",
+    "evict": "Busak entri lawas",
+    "error": "Kesalahan cache: ",
+    "stored": "Disimpen: ",
+    "quota": "Kuota kosong: ",
+    "downloading": "Ngundhuh: ",
+    "delete": "Busak",
+    "save": "Simpen",
+    "clear": "Resiki cache",
+    "confirm": "Busak kabeh terjemahan sing ora aktif?",
+    "refresh": "Anyari"
+  }
 }

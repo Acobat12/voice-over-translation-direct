@@ -55,9 +55,9 @@
   // Base size is CSS-driven with clamp; JS only overrides when manual size is enabled.
   font-size: calc(
     var(
-        --vot-subtitles-font-size,
-        clamp(18px, var(--vot-subtitles-smart-font-preferred, 2.2vw), 50px)
-      ) *
+      --vot-subtitles-font-size,
+      clamp(18px, var(--vot-subtitles-smart-font-preferred, 2.2vw), 50px)
+    ) *
       var(--vot-subtitles-scale-compensation, 1)
   );
   // Increase specificity (class repeated) + !important to win against aggressive host CSS.
@@ -146,14 +146,14 @@
     );
     --vot-subtitles-smart-max-width: clamp(
       calc(
-        var(--vot-subtitles-anchor-width) *
-          var(--vot-subtitles-smart-min-width-ratio)
-      ),
+          var(--vot-subtitles-anchor-width) *
+            var(--vot-subtitles-smart-min-width-ratio)
+        ),
       var(--vot-subtitles-smart-target-width),
       calc(
-        var(--vot-subtitles-anchor-width) *
-          var(--vot-subtitles-smart-max-width-ratio)
-      )
+          var(--vot-subtitles-anchor-width) *
+            var(--vot-subtitles-smart-max-width-ratio)
+        )
     );
 
     display: block;
@@ -345,10 +345,11 @@
 :-webkit-full-screen .vot-subtitles {
   font-size: calc(
     var(
-        --vot-subtitles-font-size,
-        clamp(18px, var(--vot-subtitles-smart-font-preferred, 2vw), 50px)
-      ) *
-      var(--vot-subtitles-fullscreen-scale, 1) * 0.95 *
+      --vot-subtitles-font-size,
+      clamp(18px, var(--vot-subtitles-smart-font-preferred, 2vw), 50px)
+    ) *
+      var(--vot-subtitles-fullscreen-scale, 1) *
+      0.95 *
       var(--vot-subtitles-scale-compensation, 1)
   );
 }

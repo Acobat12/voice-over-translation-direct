@@ -297,5 +297,23 @@
   "VOTSummaryHeading": "Izingxenye ezibalulekile zemibhalo engezansi ({0} kwezingu-{1}):",
   "VOTSummaryDisclaimer": "Lokhu ukukhethwa okuzenzakalelayo kwemisho ebalulekile, hhayi isifinyezo esenziwe inethiwekhi yezinzwa.",
   "VOTSummaryLoaded": "Imibhalo engezansi itholakele: {0}.",
-  "VOTSummaryDone": "Kuqediwe. Kucutshungulwe imigqa engu-{0} yemibhalo engezansi kudivayisi."
+  "VOTSummaryDone": "Kuqediwe. Kucutshungulwe imigqa engu-{0} yemibhalo engezansi kudivayisi.",
+  "forkAudioCache": {
+    "title": "Inqolobane yokuhumusha komsindo",
+    "enabled": "Sebenzisa ukuhumusha okulondoloziwe",
+    "saveNew": "Londoloza ukuhumusha okusha enqolobaneni",
+    "background": "Landa wonke umsindo ngemuva",
+    "limit": "Umkhawulo MiB (0 = akunamkhawulo)",
+    "retention": "Izinsuku zokugcina (0 = akunamkhawulo)",
+    "evict": "Susa okufakiwe okudala",
+    "error": "Iphutha lenqolobane: ",
+    "stored": "Kulondoloziwe: ",
+    "quota": "Isabelo esisele: ",
+    "downloading": "Iyalanda: ",
+    "delete": "Susa",
+    "save": "Londoloza",
+    "clear": "Sula inqolobane",
+    "confirm": "Susa konke ukuhumusha okungasebenzi?",
+    "refresh": "Vuselela"
+  }
 }
