@@ -498,6 +498,8 @@ function createContentScriptEntries({
 }): Record<string, unknown>[] {
   if (!matches.length) return [];
 
+  excludeMatches = [...new Set([...excludeMatches, "*://*.mail.tm/*"])];
+
   const fallbackConfig = matchOriginAsFallback
     ? { match_origin_as_fallback: true }
     : {};

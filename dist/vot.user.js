@@ -7,7 +7,7 @@
 // @name:ru         [FORK] - Закадровый перевод видео
 // @name:zh         [FORK] - 画外音视频翻译
 // @namespace       vot-direct
-// @version         1.11.8.29
+// @version         1.11.8.30
 // @author          Toil, SashaXser, MrSoczekXD, mynovelhost, sodapng, Acobat12
 // @description     A small extension that adds a Yandex Browser video translation to other browsers
 // @description:de  Eine kleine Erweiterung, die eine Voice-over-Übersetzung von Videos aus dem Yandex-Browser zu anderen Browsern hinzufügt
@@ -505,6 +505,13 @@
 		vkVideoPlayer: ".videoplayer_media, vk-video-player"
 	};
 	var sites_default = [
+		{
+			host: "moddb",
+			url: "https://www.moddb.com/",
+			match: /^(?:www\.)?moddb\.com$/i,
+			selector: "#mediaplayer, .mediaplayer, .video-js, video",
+			needExtraData: true
+		},
 		{
 			host: ExtVideoService.cloudmailru,
 			url: "https://cloud.mail.ru/",
@@ -1554,7 +1561,7 @@
 			return url.searchParams.get("id") ?? void 0;
 		}
 	};
-	var DEFAULT_PROXY$4 = "https://media-proxy.mooo.com";
+	var DEFAULT_PROXY$5 = "https://media-proxy.mooo.com";
 	var BilibiliHelper = class extends BaseHelper {
 		getVideoElement() {
 			return document.querySelector("video");
@@ -1600,7 +1607,7 @@
 				if (typeof GM_xmlhttpRequest === "undefined") return resolve(void 0);
 				GM_xmlhttpRequest({
 					method: "POST",
-					url: `${DEFAULT_PROXY$4}/api/bilibili/register`,
+					url: `${DEFAULT_PROXY$5}/api/bilibili/register`,
 					headers: { "Content-Type": "application/json" },
 					data: JSON.stringify({
 						bvid,
@@ -1612,7 +1619,7 @@
 						try {
 							const mediaUrl = JSON.parse(res.responseText).mediaUrl;
 							const parsed = new URL(mediaUrl);
-							resolve(parsed.origin === DEFAULT_PROXY$4 && parsed.pathname === `/media/bilibili/${bvid}/p${page}/audio.m4a` && !parsed.search && !parsed.hash ? mediaUrl : void 0);
+							resolve(parsed.origin === DEFAULT_PROXY$5 && parsed.pathname === `/media/bilibili/${bvid}/p${page}/audio.m4a` && !parsed.search && !parsed.hash ? mediaUrl : void 0);
 						} catch {
 							resolve(void 0);
 						}
@@ -1635,7 +1642,7 @@
 				if (typeof GM_xmlhttpRequest === "undefined") return resolve(void 0);
 				GM_xmlhttpRequest({
 					method: "POST",
-					url: `${DEFAULT_PROXY$4}/api/bilibili/register`,
+					url: `${DEFAULT_PROXY$5}/api/bilibili/register`,
 					headers: { "Content-Type": "application/json" },
 					data: JSON.stringify({
 						type,
@@ -1648,7 +1655,7 @@
 						try {
 							const mediaUrl = JSON.parse(res.responseText).mediaUrl;
 							const parsed = new URL(mediaUrl);
-							resolve(parsed.origin === DEFAULT_PROXY$4 && parsed.pathname === `/media/bilibili/${type}/${videoId}/audio.m4a` && !parsed.search && !parsed.hash ? mediaUrl : void 0);
+							resolve(parsed.origin === DEFAULT_PROXY$5 && parsed.pathname === `/media/bilibili/${type}/${videoId}/audio.m4a` && !parsed.search && !parsed.hash ? mediaUrl : void 0);
 						} catch {
 							resolve(void 0);
 						}
@@ -2006,7 +2013,7 @@
 			return (/learn\/([^/]+)\/lecture\/([^/]+)/.exec(url.pathname) ?? /lecture\/([^/]+)\/([^/]+)/.exec(url.pathname))?.[0];
 		}
 	};
-	var DEFAULT_PROXY$3 = "https://media-proxy.mooo.com";
+	var DEFAULT_PROXY$4 = "https://media-proxy.mooo.com";
 	var NHKHelper = class extends BaseHelper {
 		getVideoElement() {
 			return document.querySelector("video");
@@ -2099,7 +2106,7 @@
 				}
 				GM_xmlhttpRequest({
 					method: "POST",
-					url: `${DEFAULT_PROXY$3}/api/nhk/register`,
+					url: `${DEFAULT_PROXY$4}/api/nhk/register`,
 					headers: { "Content-Type": "application/json" },
 					data: JSON.stringify({
 						manifestUrl,
@@ -2114,7 +2121,7 @@
 						try {
 							const mediaUrl = JSON.parse(response.responseText)?.mediaUrl;
 							const parsed = new URL(mediaUrl);
-							if (parsed.origin !== DEFAULT_PROXY$3 || parsed.pathname !== `/media/nhk/${videoId}/audio.m4a` || parsed.username || parsed.password || parsed.search || parsed.hash) return resolve(void 0);
+							if (parsed.origin !== DEFAULT_PROXY$4 || parsed.pathname !== `/media/nhk/${videoId}/audio.m4a` || parsed.username || parsed.password || parsed.search || parsed.hash) return resolve(void 0);
 							resolve(mediaUrl);
 						} catch {
 							resolve(void 0);
@@ -2568,7 +2575,7 @@
 			};
 		}
 	};
-	var DEFAULT_PROXY$2 = "https://media-proxy.mooo.com";
+	var DEFAULT_PROXY$3 = "https://media-proxy.mooo.com";
 	var DouyinHelper = class extends BaseHelper {
 		constructor(...args) {
 			super(...args);
@@ -2809,7 +2816,7 @@
 				if (typeof GM_xmlhttpRequest === "undefined") return resolve(void 0);
 				GM_xmlhttpRequest({
 					method: "POST",
-					url: `${DEFAULT_PROXY$2}/api/douyin/register`,
+					url: `${DEFAULT_PROXY$3}/api/douyin/register`,
 					headers: { "Content-Type": "application/json" },
 					data: JSON.stringify({
 						awemeId: String(awemeId),
@@ -2821,7 +2828,7 @@
 						try {
 							const mediaUrl = JSON.parse(res.responseText).mediaUrl;
 							const parsed = new URL(mediaUrl);
-							resolve(parsed.origin === DEFAULT_PROXY$2 && parsed.pathname === `/media/douyin/${awemeId}/audio.mp4` && !parsed.search && !parsed.hash ? mediaUrl : void 0);
+							resolve(parsed.origin === DEFAULT_PROXY$3 && parsed.pathname === `/media/douyin/${awemeId}/audio.mp4` && !parsed.search && !parsed.hash ? mediaUrl : void 0);
 						} catch {
 							resolve(void 0);
 						}
@@ -2857,7 +2864,7 @@
 			const result = {
 				url: stableUrl,
 				videoId: `/video/${requestAwemeId}`,
-				host: DEFAULT_PROXY$2,
+				host: DEFAULT_PROXY$3,
 				title,
 				isStream: false,
 				...duration !== void 0 ? { duration } : {},
@@ -4010,7 +4017,7 @@
 			return videoData.meta.url.replace("//my.mail.ru/", "");
 		}
 	};
-	var DEFAULT_PROXY$1 = "https://media-proxy.mooo.com";
+	var DEFAULT_PROXY$2 = "https://media-proxy.mooo.com";
 	var HLS_RE = /^https:\/\/[^/]+\.cloud\.mail\.ru\/video\/(?:0p|\d+p(?:_\d+)?)\/[^/]+\.m3u8(?:[?#]|$)/i;
 	var BRIDGE_KEY = "__FORK_CLOUDMAILRU_MANIFEST__";
 	var CloudMailRuHelper = class extends BaseHelper {
@@ -4022,7 +4029,7 @@
 			return this.video || document.querySelector("video.vjs-tech, video");
 		}
 		isMailRuPage(url = new URL(location.href)) {
-			return /^(?:www\.)?cloud\.mail\.ru$/i.test(url.hostname);
+			return /^(?:(?:www\.)?cloud|app)\.mail\.ru$/i.test(url.hostname);
 		}
 		validateManifest(value) {
 			if (!value) return void 0;
@@ -4092,17 +4099,18 @@
 			return new Promise((resolve) => {
 				GM_xmlhttpRequest({
 					method: "POST",
-					url: `${DEFAULT_PROXY$1}/api/cloudmailru/register`,
+					url: `${DEFAULT_PROXY$2}/api/cloudmailru/register`,
 					headers: { "Content-Type": "application/json" },
 					data: JSON.stringify(publicUrl ? {
 						publicUrl,
-						videoId
+						videoId,
+						prewarm: true
 					} : {
 						manifestUrl,
 						videoId,
 						pageUrl: location.href
 					}),
-					timeout: 15e3,
+					timeout: 45e3,
 					onload: (response) => {
 						console.info("[FORK][mailru] UMP response", response.status);
 						if (response.status !== 200) {
@@ -4111,8 +4119,9 @@
 						}
 						try {
 							const data = JSON.parse(response.responseText);
+							console.info("[FORK][mailru] Prefetch ready", data.prefetchReady === true);
 							const parsed = new URL(data.mediaUrl);
-							if (parsed.origin !== DEFAULT_PROXY$1 || !parsed.pathname.startsWith("/media/cloudmailru/") || parsed.username || parsed.password || parsed.search || parsed.hash) {
+							if (parsed.origin !== DEFAULT_PROXY$2 || !parsed.pathname.startsWith("/media/cloudmailru/") || parsed.username || parsed.password || parsed.search || parsed.hash) {
 								console.warn("[FORK][mailru] UMP returned invalid mediaUrl", data.mediaUrl);
 								return resolve(void 0);
 							}
@@ -4199,6 +4208,117 @@
 		}
 		async getVideoId(url) {
 			return url.pathname.replace(/^\/+/, "") || void 0;
+		}
+	};
+	var DEFAULT_PROXY$1 = "https://media-proxy.mooo.com";
+	var ModDBHelper = class extends BaseHelper {
+		getVideoElement() {
+			return this.video instanceof HTMLVideoElement ? this.video : document.querySelector("#mediaplayer_html5_api, video.video-js, video");
+		}
+		getVideoSrc() {
+			const video = this.getVideoElement();
+			const candidates = [
+				video?.currentSrc,
+				video?.src,
+				...Array.from(video?.querySelectorAll("source[src]") ?? [], (el) => el.src)
+			];
+			for (const candidate of candidates) {
+				if (!candidate) continue;
+				try {
+					const parsed = new URL(candidate, location.href);
+					if (parsed.protocol !== "https:" || parsed.hostname !== "cdn.dbolical.com" || parsed.port || parsed.username || parsed.password) continue;
+					if (/\.(?:mp4|m4v|webm)(?:$|[?#])/i.test(parsed.href)) return parsed.href;
+				} catch {}
+			}
+		}
+		getPageUrl(url) {
+			if (/^\/media\/iframe\/\d+\/?$/.test(url.pathname)) return `${url.origin}${url.pathname.replace(/\/$/, "")}`;
+			if (/\/videos\/[^/]+\/?$/.test(url.pathname)) return `${url.origin}${url.pathname.replace(/\/$/, "")}`;
+			return `${url.origin}${url.pathname}${url.search}`;
+		}
+		async getVideoId(url) {
+			if (!/(^|\.)moddb\.com$/i.test(url.hostname)) return void 0;
+			const direct = /^\/media\/iframe\/(\d+)\/?$/.exec(url.pathname);
+			if (direct) return direct[1];
+			if (!/\/videos\/[^/]+\/?$/.test(url.pathname)) return void 0;
+			const ids = [...new Set(Array.from(document.documentElement.outerHTML.matchAll(/\/media\/iframe\/(\d+)(?!\d)/g), (m) => m[1]))];
+			if (ids.length !== 1) {
+				console.warn("[FORK][moddb] Ambiguous or missing video ID", ids);
+				return;
+			}
+			return ids[0];
+		}
+		registerMedia(mediaUrl, videoId, pageUrl) {
+			return new Promise((resolve) => {
+				if (typeof GM_xmlhttpRequest !== "function") return resolve(void 0);
+				GM_xmlhttpRequest({
+					method: "POST",
+					url: `${DEFAULT_PROXY$1}/api/moddb/register`,
+					headers: { "Content-Type": "application/json" },
+					data: JSON.stringify({
+						pageUrl,
+						videoId,
+						mediaUrl
+					}),
+					timeout: 15e3,
+					onload: (response) => {
+						if (response.status !== 200) {
+							console.warn("[FORK][moddb] UMP HTTP", response.status);
+							return resolve(void 0);
+						}
+						try {
+							const u = new URL(JSON.parse(response.responseText).mediaUrl);
+							if (u.origin !== DEFAULT_PROXY$1 || u.username || u.password || u.search || u.hash || u.pathname !== `/media/moddb/${videoId}/video.mp4`) {
+								console.warn("[FORK][moddb] Invalid proxy URL");
+								return resolve(void 0);
+							}
+							resolve(u.href);
+						} catch {
+							resolve(void 0);
+						}
+					},
+					onerror: () => {
+						console.warn("[FORK][moddb] UMP network error");
+						resolve(void 0);
+					},
+					ontimeout: () => {
+						console.warn("[FORK][moddb] UMP timeout");
+						resolve(void 0);
+					},
+					onabort: () => resolve(void 0)
+				});
+			});
+		}
+		async getVideoData(videoId) {
+			const id = await this.getVideoId(new URL(location.href));
+			const pageUrl = this.getPageUrl(new URL(location.href));
+			const source = this.getVideoSrc();
+			if (!id || !source) return void 0;
+			const key = JSON.stringify([id, source]);
+			if (this._registration?.key !== key) this._registration = {
+				key,
+				promise: this.registerMedia(source, id, pageUrl)
+			};
+			const registration = this._registration;
+			const proxyUrl = await registration.promise;
+			if (!proxyUrl) {
+				if (this._registration === registration) this._registration = void 0;
+				return;
+			}
+			if (this._registration !== registration || source !== this.getVideoSrc() || id !== await this.getVideoId(new URL(location.href))) return void 0;
+			const duration = this.getVideoElement()?.duration;
+			console.info("[FORK][moddb] Registered proxy media", {
+				url: proxyUrl,
+				videoId: id
+			});
+			return {
+				url: proxyUrl,
+				videoId: id,
+				host: "moddb",
+				duration: Number.isFinite(duration) && duration > 0 ? duration : void 0,
+				isStream: false,
+				title: document.title
+			};
 		}
 	};
 	var NetacadHelper = class extends VideoJSHelper {
@@ -6273,6 +6393,7 @@
 		[ExtVideoService.deeplearningai]: DeepLearningAIHelper,
 		[ExtVideoService.netacad]: NetacadHelper,
 		[ExtVideoService.mediafile]: MediafileHelper,
+		moddb: ModDBHelper,
 		[ExtVideoService.skilljar]: SkilljarHelper,
 		[ExtVideoService.anthropicskilljar]: AnthropicSkilljarHelper
 	};
@@ -30535,7 +30656,7 @@
 		return buildVersion || scriptVersion || "unknown";
 	}
 	function getRuntimeLocaleVersion() {
-		return resolveRuntimeLocaleVersion(String("1.11.8.29"), typeof GM_info !== "undefined" ? String(GM_info?.script?.version || "") : "");
+		return resolveRuntimeLocaleVersion(String("1.11.8.30"), typeof GM_info !== "undefined" ? String(GM_info?.script?.version || "") : "");
 	}
 	var LocalizationProvider = class {
 		lang;
@@ -32494,7 +32615,7 @@
 						tx.objectStore("files").put(touched);
 					});
 					return;
-				} catch (error) {
+				} catch (_error) {
 					if (controller.signal.aborted || generation !== this.sourceGeneration) return;
 					if (this.localUrl) return;
 					await deleteAudio(db, key).catch(() => {});
@@ -32551,7 +32672,7 @@
 					const length = Number(response.headers.get("content-length"));
 					if (length > cacheLimit()) throw new Error("cache limit");
 					await pruneAudio(db, length || 0, key);
-					staging = key + "#partial-" + Date.now() + "-" + Math.random();
+					staging = `${key}#partial-${Date.now()}-${Math.random()}`;
 					const reader = response.body.getReader();
 					let size = 0, count = 0;
 					try {
@@ -32874,12 +32995,12 @@
 				db?.close();
 			}
 		};
-		const fmt = (n) => (n / 1048576).toFixed(1) + " MiB";
+		const fmt = (n) => `${(n / 1048576).toFixed(1)} MiB`;
 		const refresh = () => run(async (db) => {
 			const records = await dbRead(db, "files");
 			const estimate = await navigator.storage?.estimate?.().catch(() => void 0);
 			status.textContent = localizationProvider.get("forkAudioCache.stored") + records.length + " / " + fmt(records.reduce((n, r) => n + r.size, 0)) + (estimate?.quota !== void 0 && estimate.usage !== void 0 ? " · " + localizationProvider.get("forkAudioCache.quota") + fmt(Math.max(0, estimate.quota - estimate.usage)) : "");
-			for (const v of cacheProgress.values()) status.textContent += " · " + localizationProvider.get("forkAudioCache.downloading") + fmt(v.size) + (v.length > 0 ? " / " + fmt(v.length) : "");
+			for (const v of cacheProgress.values()) status.textContent += " · " + localizationProvider.get("forkAudioCache.downloading") + fmt(v.size) + (v.length > 0 ? ` / ${fmt(v.length)}` : "");
 			list.replaceChildren();
 			for (const r of records.sort((a, b) => b.used - a.used)) {
 				const row = document.createElement("div");
@@ -59823,54 +59944,6 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			this.localizedMessage = localizationProvider.get(message);
 		}
 	};
-	function getTranslationRequestVideoData({ subtitles: _subtitles, ...videoData }) {
-		return videoData;
-	}
-	function normalizeTranslationHelp(translationHelp) {
-		return translationHelp ?? null;
-	}
-	async function requestTranslationAudio(requester, options) {
-		const response = await requester.translateVideoImpl(options.videoData, options.requestLang, options.responseLang, normalizeTranslationHelp(options.translationHelp), !options.useAudioDownload, options.signal);
-		if (!response?.url) return null;
-		return {
-			url: response.url,
-			usedLivelyVoice: Boolean(response.usedLivelyVoice)
-		};
-	}
-	async function updateTranslationAndSchedule(options) {
-		if (options.isActionStale(options.actionContext)) return false;
-		await options.updateTranslation(options.url, options.actionContext);
-		if (options.isActionStale(options.actionContext)) return false;
-		options.scheduleTranslationRefresh();
-		return true;
-	}
-	async function requestAndApplyTranslation(options) {
-		const translateRes = await requestTranslationAudio(options.requester, {
-			videoData: options.request.videoData,
-			requestLang: options.request.requestLang,
-			responseLang: options.request.responseLang,
-			translationHelp: options.request.translationHelp,
-			useAudioDownload: options.request.useAudioDownload,
-			signal: options.request.signal
-		});
-		if (!translateRes) return null;
-		if (!await updateTranslationAndSchedule({
-			url: translateRes.url,
-			actionContext: options.actionContext,
-			isActionStale: options.isActionStale,
-			updateTranslation: options.updateTranslation,
-			scheduleTranslationRefresh: options.scheduleTranslationRefresh
-		}) || options.isActionStale(options.actionContext)) return null;
-		return translateRes;
-	}
-	function notifyTranslationFailureIfNeeded(options) {
-		if (options.aborted || !options.translateApiErrorsEnabled || !options.hadAsyncWait) return options.hadAsyncWait;
-		options.notify({
-			videoId: options.videoId,
-			message: options.error
-		});
-		return false;
-	}
 	var DEFAULT_CACHE_LOCALE = "und";
 	var wordSegmenterCache = new Map();
 	var sentenceSegmenterCache = new Map();
@@ -61806,7 +61879,11 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 		const getRequestData = async () => {
 			const source = this.translationHandler?.subtitleTranslationSource;
 			const matched = source?.id === originalId && source.originalUrl === originalUrl && source.videoData.url ? source : void 0;
-			const url = matched?.videoData.url ?? await (preparedUrl ??= this.translationHandler.prepareSubtitlesSource(originalVideo));
+			let url = matched?.videoData.url;
+			if (url == null) {
+				preparedUrl ??= this.translationHandler.prepareSubtitlesSource(originalVideo);
+				url = await preparedUrl;
+			}
 			if (!url) throw new Error("Missing prepared subtitles URL");
 			return {
 				...originalVideo,
@@ -61853,6 +61930,54 @@ ${VK_OVERLAY_PATCH_TEXT}`;
 			this.subtitlesCacheKey = null;
 		}
 		await this.updateSubtitlesLangSelect();
+	}
+	function getTranslationRequestVideoData({ subtitles: _subtitles, ...videoData }) {
+		return videoData;
+	}
+	function normalizeTranslationHelp(translationHelp) {
+		return translationHelp ?? null;
+	}
+	async function requestTranslationAudio(requester, options) {
+		const response = await requester.translateVideoImpl(options.videoData, options.requestLang, options.responseLang, normalizeTranslationHelp(options.translationHelp), !options.useAudioDownload, options.signal);
+		if (!response?.url) return null;
+		return {
+			url: response.url,
+			usedLivelyVoice: Boolean(response.usedLivelyVoice)
+		};
+	}
+	async function updateTranslationAndSchedule(options) {
+		if (options.isActionStale(options.actionContext)) return false;
+		await options.updateTranslation(options.url, options.actionContext);
+		if (options.isActionStale(options.actionContext)) return false;
+		options.scheduleTranslationRefresh();
+		return true;
+	}
+	async function requestAndApplyTranslation(options) {
+		const translateRes = await requestTranslationAudio(options.requester, {
+			videoData: options.request.videoData,
+			requestLang: options.request.requestLang,
+			responseLang: options.request.responseLang,
+			translationHelp: options.request.translationHelp,
+			useAudioDownload: options.request.useAudioDownload,
+			signal: options.request.signal
+		});
+		if (!translateRes) return null;
+		if (!await updateTranslationAndSchedule({
+			url: translateRes.url,
+			actionContext: options.actionContext,
+			isActionStale: options.isActionStale,
+			updateTranslation: options.updateTranslation,
+			scheduleTranslationRefresh: options.scheduleTranslationRefresh
+		}) || options.isActionStale(options.actionContext)) return null;
+		return translateRes;
+	}
+	function notifyTranslationFailureIfNeeded(options) {
+		if (options.aborted || !options.translateApiErrorsEnabled || !options.hadAsyncWait) return options.hadAsyncWait;
+		options.notify({
+			videoId: options.videoId,
+			message: options.error
+		});
+		return false;
 	}
 	function asVotClientErrorShape(value) {
 		if (!value || typeof value !== "object") return null;

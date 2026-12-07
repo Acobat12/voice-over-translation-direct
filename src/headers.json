@@ -6,6 +6,8 @@
   "namespace": "vot-direct",
   "icon": "https://raw.githubusercontent.com/Acobat12/voice-over-translation-direct/master/src/extension/icons/icon-128.png",
   "match": [
+    "*://moddb.com/*",
+    "*://*.moddb.com/*",
     "*://*.*",
     "*://cloud.mail.ru/*",
     "*://*.cloud.mail.ru/*",
@@ -195,6 +197,10 @@
     "https://gist.githubusercontent.com/ilyhalight/6eb5bb4dffc7ca9e3c57d6933e2452f3/raw/7ab38af2228d0bed13912e503bc8a9ee4b11828d/gm-addstyle-polyfill.js"
   ],
   "connect": [
+    "moddb.com",
+    "www.moddb.com",
+    "dbolical.com",
+    "cdn.dbolical.com",
     "cloud-api.yandex.com",
     "oauth.yandex.ru",
     "yandex.ru",
