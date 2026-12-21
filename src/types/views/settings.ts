@@ -17,6 +17,9 @@ export type SettingsViewEventMap = {
   "update:account": [account: Partial<Account> | undefined];
   "change:autoTranslate": [checked: boolean];
   "change:autoSubtitles": [checked: boolean];
+  "change:enabledAutoVolume": [checked: boolean];
+  "change:smartDucking": [checked: boolean];
+  "input:autoVolume": [value: number];
   "change:showVideoVolume": [checked: boolean];
   "change:audioBooster": [checked: boolean];
   "change:syncVolume": [checked: boolean];

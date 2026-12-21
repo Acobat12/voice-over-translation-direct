@@ -1433,17 +1433,23 @@ export class VOTVideoManager {
     const video = this.videoHandler.video;
     if (!video) return undefined;
 
-    // For external players (YouTube / Google Drive), prefer the UI's aria values
-    // when available. This avoids float drift and off-by-one issues like 100% -> 99%.
     if (isExternalVolumeHost(this.videoHandler.site.host)) {
-      const ariaPercent = getAriaValueNowPercent(YT_VOLUME_NOW_SELECTOR);
-      if (ariaPercent != null) {
-        return percentToVolume01(ariaPercent);
+      if (YoutubeHelper.canControlExternalPlayerVolume()) {
+        const extVolume = YoutubeHelper.getVolume(video);
+        if (typeof extVolume === "number" && Number.isFinite(extVolume)) {
+          return snapVolume01(extVolume);
+        }
       }
 
-      const extVolume = YoutubeHelper.getVolume();
-      if (typeof extVolume === "number" && Number.isFinite(extVolume)) {
-        return snapVolume01(extVolume);
+      const ariaPercent = getAriaValueNowPercent(YT_VOLUME_NOW_SELECTOR);
+      if (ariaPercent != null) {
+        const ariaVol = percentToVolume01(ariaPercent);
+        // Only trust DOM aria-valuenow without external player control when it
+        // matches the underlying media element (avoids stale 100% jump-back in
+        // isolated userscript worlds when falling back to video.volume).
+        if (Math.abs(ariaVol - snapVolume01(video.volume)) <= 0.02) {
+          return ariaVol;
+        }
       }
     }
 
@@ -1455,9 +1461,10 @@ export class VOTVideoManager {
    */
   setVideoVolume(volume: number) {
     const snapped = snapVolume01(volume);
+    const video = this.videoHandler.video;
 
     if (!isExternalVolumeHost(this.videoHandler.site.host)) {
-      this.videoHandler.video.volume = snapped;
+      video.volume = snapped;
       return this;
     }
 
@@ -1465,16 +1472,18 @@ export class VOTVideoManager {
     // Do NOT use a truthy check here, or setting volume to 0 (0%) will be treated
     // as a failure.
     try {
-      const result = YoutubeHelper.setVolume(snapped) as unknown;
+      const result = YoutubeHelper.setVolume(snapped, video) as unknown;
       const ok =
         (typeof result === "boolean" && result) ||
         (typeof result === "number" && Number.isFinite(result));
-      if (ok) return this;
+      if (ok && YoutubeHelper.canControlExternalPlayerVolume()) {
+        return this;
+      }
     } catch {
       // ignore - fall back to setting the HTMLMediaElement volume below.
     }
 
-    this.videoHandler.video.volume = snapped;
+    video.volume = snapped;
     return this;
   }
 
@@ -1482,9 +1491,10 @@ export class VOTVideoManager {
    * Checks if the video is muted
    */
   isMuted() {
+    const video = this.videoHandler.video;
     return isExternalVolumeHost(this.videoHandler.site.host)
-      ? YoutubeHelper.isMuted()
-      : this.videoHandler.video?.muted;
+      ? YoutubeHelper.isMuted(video)
+      : video?.muted;
   }
 
   /**
@@ -1494,13 +1504,9 @@ export class VOTVideoManager {
     const overlayView = this.videoHandler.uiManager.votOverlayView;
     if (!overlayView?.isInitialized()) return this;
 
-    const ariaPercent = isExternalVolumeHost(this.videoHandler.site.host)
-      ? getAriaValueNowPercent(YT_VOLUME_NOW_SELECTOR)
-      : null;
-
     const volumePercent = this.isMuted()
       ? 0
-      : (ariaPercent ?? volume01ToPercent(this.getVideoVolume() ?? 0));
+      : volume01ToPercent(this.getVideoVolume() ?? 0);
 
     overlayView.videoVolumeSlider.value = volumePercent;
 

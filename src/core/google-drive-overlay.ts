@@ -49,6 +49,9 @@ type GoogleDriveBridgeCommand =
   | "set-subtitles"
   | "set-video-volume"
   | "set-translation-volume"
+  | "set-enabled-auto-volume"
+  | "set-smart-ducking"
+  | "set-auto-volume"
   | "set-sync-volume"
   | "set-show-video-slider"
   | "set-audio-booster"
@@ -474,6 +477,9 @@ type GoogleDriveActiveUiManager = {
   applyDriveSubtitles?: (value: string) => Promise<void>;
   applyDriveVideoVolume?: (value: number) => void;
   applyDriveTranslationVolume?: (value: number) => void;
+  applyDriveEnabledAutoVolume?: (value: boolean) => void;
+  applyDriveSmartDucking?: (value: boolean) => void;
+  applyDriveAutoVolume?: (value: number) => void;
   applyDriveSyncVolume?: (value: boolean) => void;
   applyDriveShowVideoSlider?: (value: boolean) => void;
   applyDriveAudioBooster?: (value: boolean) => void;
@@ -626,6 +632,21 @@ async function executeBridgeCommand(
     return;
   }
 
+  if (command === "set-enabled-auto-volume" && typeof value === "boolean") {
+    uiManager?.applyDriveEnabledAutoVolume?.(value);
+    return;
+  }
+
+  if (command === "set-smart-ducking" && typeof value === "boolean") {
+    uiManager?.applyDriveSmartDucking?.(value);
+    return;
+  }
+
+  if (command === "set-auto-volume" && typeof value === "number") {
+    uiManager?.applyDriveAutoVolume?.(value);
+    return;
+  }
+
   if (command === "set-sync-volume" && typeof value === "boolean") {
     uiManager?.applyDriveSyncVolume?.(value);
     return;
@@ -696,6 +717,9 @@ function handleTopFrameBridgeMessage(event: MessageEvent<unknown>): void {
     command === "set-subtitles" ||
     command === "set-video-volume" ||
     command === "set-translation-volume" ||
+    command === "set-enabled-auto-volume" ||
+    command === "set-smart-ducking" ||
+    command === "set-auto-volume" ||
     command === "set-sync-volume" ||
     command === "set-show-video-slider" ||
     command === "set-audio-booster" ||

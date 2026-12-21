@@ -4,6 +4,7 @@ import {
   getVideoData,
   getVideoID,
 } from "@vot.js/ext/utils/videoData";
+import { installPlayerVolumePageBridgeListener } from "../../utils/playerVolumeBridge";
 import {
   installSafariGmBridgeClient,
   safariProxyFetch,
@@ -71,6 +72,7 @@ function installSafariPageRuntime(): void {
   state[RUNTIME_FLAG] = true;
 
   installSafariGmBridgeClient();
+  installPlayerVolumePageBridgeListener();
 
   try {
     if (document.documentElement?.dataset) {

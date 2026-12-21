@@ -1,6 +1,6 @@
-import type { VideoDataSubtitle } from "@vot.js/core/types/client";
 import type { ServiceConf, VideoService } from "@vot.js/ext/types/service";
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
+import type { CacheSubtitle } from "../types/core/cacheManager";
 import type { StorageData } from "../types/storage";
 import debug from "../utils/debug";
 import { containsCrossShadow } from "../utils/dom";
@@ -39,13 +39,13 @@ interface VideoLifecycleHost {
   uiManager: LifecycleUIManager;
   getVideoData(): Promise<VideoData | undefined>;
   cacheManager: {
-    getSubtitles(key: string): VideoDataSubtitle[] | undefined;
+    getSubtitles(key: string): CacheSubtitle[] | undefined;
   };
   updateSubtitlesLangSelect(): Promise<void>;
   setSelectMenuValues(from: RequestLang, to: ResponseLang): void;
   translateToLang: ResponseLang | string;
   data: Partial<StorageData>;
-  subtitles: VideoDataSubtitle[];
+  subtitles: CacheSubtitle[];
   subtitlesCacheKey: string | null;
   videoData?: VideoData;
   actionsAbortController?: AbortController;
@@ -74,6 +74,8 @@ export class VideoLifecycleController {
   private activeSetCanPlaySourceKey = "";
   private setCanPlayRequested = false;
   private setCanPlayLoopPromise?: Promise<void>;
+  private autoRetryTimer?: ReturnType<typeof setTimeout>;
+  private autoRetryAttempts = 0;
   private deferredAutoStartupTimer?: ReturnType<typeof setTimeout>;
 
   constructor(host: VideoLifecycleHost) {
@@ -121,6 +123,7 @@ export class VideoLifecycleController {
 
   private invalidateActiveSession(reason: string): void {
     this.clearDeferredAutoStartup();
+    this.clearAutoRetry();
     if (this.lifecycleGeneration === 0) return;
     this.lifecycleGeneration += 1;
     this.resetActions(`[VideoLifecycle] ${reason}`);
@@ -131,6 +134,8 @@ export class VideoLifecycleController {
   }
 
   private startSession(reason: string): number {
+    this.clearAutoRetry();
+    this.autoRetryAttempts = 0;
     this.lifecycleGeneration += 1;
     const sessionId = this.lifecycleGeneration;
     this.resetActions(`[VideoLifecycle][session:${sessionId}] ${reason}`);
@@ -172,6 +177,41 @@ export class VideoLifecycleController {
 
     clearTimeout(this.deferredAutoStartupTimer);
     this.deferredAutoStartupTimer = undefined;
+  }
+
+  private clearAutoRetry(): void {
+    if (this.autoRetryTimer !== undefined) clearTimeout(this.autoRetryTimer);
+    this.autoRetryTimer = undefined;
+  }
+
+  private scheduleAutoRetry(sessionId: number, sourceKey: string): void {
+    if (
+      this.autoRetryTimer !== undefined ||
+      this.autoRetryAttempts >= 30 ||
+      this.isStale(sessionId) ||
+      !this.host.firstPlay ||
+      !this.host.data.autoTranslate ||
+      !this.host.videoData?.videoId
+    )
+      return;
+    this.autoRetryTimer = setTimeout(async () => {
+      this.autoRetryTimer = undefined;
+      if (
+        this.isStale(sessionId) ||
+        this.getCurrentSourceKey() !== sourceKey ||
+        !this.host.firstPlay ||
+        !this.host.data.autoTranslate
+      )
+        return;
+      this.autoRetryAttempts++;
+      try {
+        await this.host.translationOrchestrator.runAutoTranslationIfEligible();
+      } catch (error) {
+        debug.log("[VideoLifecycle] auto retry failed", error);
+        return;
+      }
+      this.scheduleAutoRetry(sessionId, sourceKey);
+    }, 1000);
   }
 
   private shouldDeferAutoStartup(): boolean {
@@ -349,6 +389,7 @@ export class VideoLifecycleController {
         audioDetected: sourceAudioState.audioDetected,
         detectionSource: sourceAudioState.detectionSource,
       });
+      this.scheduleAutoRetry(this.lifecycleGeneration, sourceKey);
       if (this.shouldDeferAutoStartup()) {
         return;
       }
@@ -421,6 +462,7 @@ export class VideoLifecycleController {
         return;
       }
 
+      this.scheduleAutoRetry(currentId, sourceKey);
       if (this.shouldDeferAutoStartup()) {
         this.scheduleDeferredAutoStartup(currentId, sourceKey);
         debug.log(

@@ -95,6 +95,9 @@ type BridgeMessage =
         | "set-subtitles"
         | "set-video-volume"
         | "set-translation-volume"
+        | "set-enabled-auto-volume"
+        | "set-smart-ducking"
+        | "set-auto-volume"
         | "set-sync-volume"
         | "set-show-video-slider"
         | "set-audio-booster"
@@ -885,6 +888,17 @@ function bindSettingsViewEvents(view: SettingsView): void {
       }
       scheduleLayoutSync();
     })
+    .addEventListener("change:enabledAutoVolume", (checked) => {
+      postBridgeCommand("set-enabled-auto-volume", { value: checked });
+      syncBridge();
+    })
+    .addEventListener("change:smartDucking", (checked) => {
+      postBridgeCommand("set-smart-ducking", { value: checked });
+      syncBridge();
+    })
+    .addEventListener("input:autoVolume", (value) => {
+      postBridgeCommand("set-auto-volume", { value });
+    })
     .addEventListener("change:syncVolume", (checked) => {
       postBridgeCommand("set-sync-volume", { value: checked });
       syncBridge();
@@ -1379,16 +1393,7 @@ function ensureVoiceModeMenu(): VOTMenu {
     item: HTMLElement,
     mode: "standard" | "lively",
   ) => {
-    item.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      void handleSelectMode(mode);
-    });
     item.addEventListener("click", (event) => {
-      if (!(event instanceof MouseEvent) || event.detail !== 0) {
-        return;
-      }
-
       event.preventDefault();
       event.stopPropagation();
       void handleSelectMode(mode);

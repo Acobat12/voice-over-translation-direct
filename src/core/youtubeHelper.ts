@@ -1,5 +1,9 @@
 import ExtYoutubeHelper from "@vot.js/ext/helpers/youtube";
 import { normalizeLang } from "@vot.js/shared/utils/utils";
+import {
+  getExternalPlayerVolumeState,
+  setExternalPlayerVolumePercent,
+} from "../utils/playerVolumeBridge";
 
 type YoutubeCaptionTrack = {
   baseUrl?: string;
@@ -262,38 +266,68 @@ const YoutubeHelper = {
     return getWindowPlayerData();
   },
 
-  getVolume() {
+  canControlExternalPlayerVolume() {
+    const player = YoutubeHelper.getPlayer();
+    if (player?.setVolume || player?.getVolume) {
+      return true;
+    }
+
+    return getExternalPlayerVolumeState().handled;
+  },
+
+  getVolume(video?: HTMLVideoElement) {
     const player = YoutubeHelper.getPlayer();
     if (player?.getVolume) {
       return player.getVolume() / 100;
     }
 
-    const media = document.querySelector("video");
+    const bridged = getExternalPlayerVolumeState();
+    if (
+      bridged.handled &&
+      typeof bridged.volumePercent === "number" &&
+      Number.isFinite(bridged.volumePercent)
+    ) {
+      return bridged.volumePercent / 100;
+    }
+
+    const media = video ?? document.querySelector("video");
     return media instanceof HTMLMediaElement ? media.volume : 1;
   },
 
-  setVolume(volume: number) {
+  setVolume(volume: number, video?: HTMLVideoElement) {
+    const clampedPercent = Math.max(0, Math.min(100, Math.round(volume * 100)));
     const player = YoutubeHelper.getPlayer();
     if (player?.setVolume) {
-      return player.setVolume(Math.round(volume * 100));
+      player.setVolume(clampedPercent);
+      return true;
     }
 
-    const media = document.querySelector("video");
+    const bridged = setExternalPlayerVolumePercent(clampedPercent);
+    if (bridged.handled) {
+      return true;
+    }
+
+    const media = video ?? document.querySelector("video");
     if (media instanceof HTMLMediaElement) {
-      media.volume = volume;
+      media.volume = Math.max(0, Math.min(1, volume));
       return true;
     }
 
     return false;
   },
 
-  isMuted() {
+  isMuted(video?: HTMLVideoElement) {
     const player = YoutubeHelper.getPlayer();
     if (player?.isMuted) {
       return player.isMuted();
     }
 
-    const media = document.querySelector("video");
+    const bridged = getExternalPlayerVolumeState();
+    if (bridged.handled && typeof bridged.muted === "boolean") {
+      return bridged.muted;
+    }
+
+    const media = video ?? document.querySelector("video");
     return media instanceof HTMLMediaElement ? media.muted : false;
   },
 

@@ -219,6 +219,7 @@ export class VideoHandler {
   smartVolumeDuckingTarget = 0.2;
   smartVolumeDuckingBaseline?: number;
   smartVolumeLastApplied?: number;
+  smartVolumeManualTarget?: number;
 
   // Internal smoothing state for Smart Auto-Volume ducking.
   smartVolumeLastTickAt = 0;
@@ -848,44 +849,11 @@ export class VideoHandler {
    * Run auto translate using orchestrator dependencies.
    */
   async runAutoTranslate() {
-    let sourceAudioState = this.syncSourceAudioAvailabilityUi({
-      forceVisible: true,
-    });
-    if (!sourceAudioState.ready) {
-      console.log("[FORK][source-audio] auto-translate blocked before start", {
-        kind: sourceAudioState.kind,
-        ready: sourceAudioState.ready,
-        audioDetected: sourceAudioState.audioDetected,
-        detectionSource: sourceAudioState.detectionSource,
-      });
-      return false;
-    }
-
-    try {
-      await this.videoManager.videoValidator();
-    } catch (error) {
-      await this.updateTranslationErrorMsg(error);
-      return false;
-    }
-
-    sourceAudioState = this.syncSourceAudioAvailabilityUi({
-      forceVisible: true,
-    });
-    if (!sourceAudioState.ready) {
-      console.log(
-        "[FORK][source-audio] auto-translate blocked after validation",
-        {
-          kind: sourceAudioState.kind,
-          ready: sourceAudioState.ready,
-          audioDetected: sourceAudioState.audioDetected,
-          detectionSource: sourceAudioState.detectionSource,
-        },
-      );
-      return false;
-    }
-
-    await this.uiManager.handleTranslationBtnClick();
-    return true;
+    if (!this.audioPlayer) this.createPlayer();
+    this.audioPlayer?.player.armSafariGesture();
+    // The shared button handler validates the video and checks source audio.
+    // Do not duplicate those checks before entering the shared action.
+    return this.uiManager.startAutomaticTranslation();
   }
 
   /**
@@ -921,15 +889,40 @@ export class VideoHandler {
   getPreferAudio() {
     return true;
   }
+  shouldUseWebAudioGraph(): boolean {
+    if (!this.isAudioContextSupported) {
+      return false;
+    }
+    if (this.data?.audioBooster) {
+      return true;
+    }
+    if (
+      this.data?.enabledAutoVolume &&
+      this.data?.enabledSmartDucking !== false &&
+      !this.data?.syncVolume
+    ) {
+      return true;
+    }
+    return Boolean(this.data?.newAudioPlayer);
+  }
+
   /**
-   * Creates the audio player.
+   * Creates or refreshes the audio player while preserving any gesture-unlocked
+   * media element and shared AudioContext across translations.
    * @returns {VideoHandler} The VideoHandler instance.
    */
   createPlayer() {
-    if (this.audioPlayer?.player) void this.audioPlayer.player.clear();
+    if (this.audioPlayer?.player) {
+      void this.audioPlayer.player.clear();
+      void this.audioPlayer.replaceVideo(this.video);
+      this.audioPlayer.refreshAudioGraphSettings();
+      return this;
+    }
     this.audioPlayer = new ForkAudioEngine({
       video: this.video,
       debug: Boolean(DEBUG_MODE),
+      getAudioContext: () => this.getAudioContext(),
+      shouldUseWebAudio: () => this.shouldUseWebAudioGraph(),
     });
     return this;
   }
@@ -1376,6 +1369,12 @@ export class VideoHandler {
     }
 
     this.videoManager.setVideoVolume(snapped);
+    const overlayView = this.uiManager?.votOverlayView;
+    if (overlayView?.isInitialized() && overlayView.videoVolumeSlider) {
+      const effectivePercent = this.isMuted() ? 0 : percent;
+      overlayView.videoVolumeSlider.value = effectivePercent;
+      this.onVideoVolumeSliderSynced(effectivePercent);
+    }
     return this;
   }
 
@@ -1489,9 +1488,7 @@ export class VideoHandler {
 
     if (typeof nextTranslation === "number") {
       translationSlider.value = nextTranslation;
-      if (this.audioPlayer?.player) {
-        this.audioPlayer.player.volume = nextTranslation / 100;
-      }
+      this.syncTranslationPlaybackVolume();
       return result;
     }
 
@@ -1601,6 +1598,7 @@ export class VideoHandler {
           : this.volumeOnStart;
 
       stopSmartVolumeDuckingImpl(this, { restoreVolume });
+      this.smartVolumeManualTarget = undefined;
       this.volumeOnStart = undefined;
       if (this.autoRetry !== undefined) {
         clearTimeout(this.autoRetry);

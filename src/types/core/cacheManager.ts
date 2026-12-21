@@ -1,4 +1,4 @@
-import type { VideoDataSubtitle } from "@vot.js/core/types/client";
+import type { SubtitleDescriptor } from "../../subtitles/types";
 
 export type CacheTranslationSuccess = {
   videoId: string;
@@ -8,7 +8,7 @@ export type CacheTranslationSuccess = {
   useLivelyVoice: boolean;
 };
 
-export type CacheSubtitle = VideoDataSubtitle;
+export type CacheSubtitle = SubtitleDescriptor;
 
 export type CacheVideoById = {
   translation?: CacheTranslationSuccess;

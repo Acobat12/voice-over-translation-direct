@@ -1,10 +1,32 @@
 import { localizationProvider } from "../localization/localizationProvider";
 import { GM_fetch } from "../utils/gm";
+import { votStorage } from "../utils/storage";
 
 const mobileCache =
   /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const defaults = {
+
+// Safari stutters when time-stretching a progressive network stream at a rate
+// other than 1x; a fully downloaded blob plays smoothly, so switch to it early.
+const isSafari =
+  /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(
+    navigator.userAgent,
+  ) || /iP(hone|ad|od)/.test(navigator.userAgent);
+
+// 1-sample silent PCM WAV for unlocking HTMLAudioElement on user gesture in Safari.
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+export type ForkCachePrefs = {
+  enabled: boolean;
+  save: boolean;
+  download: boolean;
+  mb: number;
+  days: number;
+  evict: boolean;
+};
+
+const defaults: ForkCachePrefs = {
   enabled: true,
   save: true,
   download: true,
@@ -12,32 +34,114 @@ const defaults = {
   days: 30,
   evict: true,
 };
+
 const prefsKey = "fork-audio-cache-settings-v7";
-function cachePrefs() {
+const AUDIO_DB_OPEN_TIMEOUT_MS = 2500;
+
+let memoryCachePrefs: ForkCachePrefs | null = null;
+let globalPrefsHydrationStarted = false;
+const cachePrefsSubscribers = new Set<(prefs: ForkCachePrefs) => void>();
+
+function normalizeRawCachePrefs(raw: unknown): ForkCachePrefs {
+  const p =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    enabled: p.enabled !== false,
+    save: typeof p.save === "boolean" ? p.save : p.enabled !== false,
+    download:
+      typeof p.download === "boolean" ? p.download : p.enabled !== false,
+    mb:
+      typeof p.mb === "number" && Number.isFinite(p.mb) && p.mb >= 0
+        ? p.mb
+        : defaults.mb,
+    days:
+      typeof p.days === "number" && Number.isFinite(p.days) && p.days >= 0
+        ? p.days
+        : defaults.days,
+    evict: p.evict !== false,
+  };
+}
+
+function readLocalStorageCachePrefs(): ForkCachePrefs | null {
   try {
-    const p = JSON.parse(localStorage.getItem(prefsKey) || "{}");
-    return {
-      enabled: p.enabled !== false,
-      save: p.save ?? p.enabled !== false,
-      download: p.download ?? p.enabled !== false,
-      mb:
-        typeof p.mb === "number" && Number.isFinite(p.mb) && p.mb >= 0
-          ? p.mb
-          : defaults.mb,
-      days:
-        typeof p.days === "number" && Number.isFinite(p.days) && p.days >= 0
-          ? p.days
-          : 30,
-      evict: p.evict !== false,
-    };
+    const raw = localStorage.getItem(prefsKey);
+    if (!raw) return null;
+    return normalizeRawCachePrefs(JSON.parse(raw));
   } catch {
-    return { ...defaults };
+    return null;
   }
 }
+
+function writeLocalStorageCachePrefs(prefs: ForkCachePrefs): void {
+  try {
+    localStorage.setItem(prefsKey, JSON.stringify(prefs));
+  } catch {
+    // localStorage may be unavailable or restricted in third-party iframes.
+  }
+}
+
+function ensureGlobalCachePrefsHydrated(): void {
+  if (globalPrefsHydrationStarted) return;
+  globalPrefsHydrationStarted = true;
+
+  void votStorage
+    .getRaw<Partial<ForkCachePrefs> | undefined>(prefsKey, undefined)
+    .then((stored) => {
+      if (stored && typeof stored === "object") {
+        const normalized = normalizeRawCachePrefs(stored);
+        memoryCachePrefs = normalized;
+        writeLocalStorageCachePrefs(normalized);
+        for (const subscriber of cachePrefsSubscribers) {
+          subscriber(normalized);
+        }
+        return;
+      }
+
+      // Migrate existing origin-scoped localStorage preferences into global storage.
+      const localExisting = readLocalStorageCachePrefs();
+      if (localExisting) {
+        memoryCachePrefs = localExisting;
+        void votStorage.setRaw(prefsKey, localExisting).catch(() => {});
+      }
+    })
+    .catch(() => {
+      // Ignore storage hydration errors and fall back to localStorage / defaults.
+    });
+}
+
+function persistCachePrefs(next: Partial<ForkCachePrefs>): ForkCachePrefs {
+  const normalized = normalizeRawCachePrefs({
+    ...cachePrefs(),
+    ...next,
+  });
+  memoryCachePrefs = normalized;
+  globalPrefsHydrationStarted = true;
+  writeLocalStorageCachePrefs(normalized);
+  void votStorage.setRaw(prefsKey, normalized).catch(() => {});
+  for (const subscriber of cachePrefsSubscribers) {
+    subscriber(normalized);
+  }
+  return normalized;
+}
+
+function cachePrefs(): ForkCachePrefs {
+  ensureGlobalCachePrefsHydrated();
+  if (memoryCachePrefs) {
+    return { ...memoryCachePrefs };
+  }
+  const fromLocal = readLocalStorageCachePrefs();
+  if (fromLocal) {
+    memoryCachePrefs = fromLocal;
+    return { ...fromLocal };
+  }
+  return { ...defaults };
+}
+
 function cacheLimit() {
   const mb = cachePrefs().mb;
   return mb === 0 ? Infinity : mb * 1048576;
 }
+
 const chunkSize = (mobileCache ? 256 : 1024) * 1024;
 interface AudioRecord {
   key: string;
@@ -47,18 +151,62 @@ interface AudioRecord {
   type: string;
   storageKey?: string;
 }
+
 function audioDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open("fork-audio-v5", 1);
+    let settled = false;
+    const timer = globalThis.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("cache open timeout"));
+    }, AUDIO_DB_OPEN_TIMEOUT_MS);
+
+    let r: IDBOpenDBRequest;
+    try {
+      r = indexedDB.open("fork-audio-v5", 1);
+    } catch (err) {
+      clearTimeout(timer);
+      reject(err);
+      return;
+    }
+
     r.onupgradeneeded = () => {
-      r.result.createObjectStore("files", { keyPath: "key" });
-      r.result.createObjectStore("chunks");
+      const db = r.result;
+      if (!db.objectStoreNames.contains("files")) {
+        db.createObjectStore("files", { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains("chunks")) {
+        db.createObjectStore("chunks");
+      }
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-    r.onblocked = () => reject(new Error("cache blocked"));
+    r.onsuccess = () => {
+      if (settled) {
+        try {
+          r.result.close();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(r.result);
+    };
+    r.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(r.error);
+    };
+    r.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error("cache blocked"));
+    };
   });
 }
+
 function dbRead<T>(
   db: IDBDatabase,
   store: string,
@@ -74,6 +222,7 @@ function dbRead<T>(
     r.onerror = () => reject(r.error);
   });
 }
+
 function dbWrite(
   db: IDBDatabase,
   stores: string[],
@@ -86,6 +235,7 @@ function dbWrite(
     fn(tx);
   });
 }
+
 async function deleteAudio(db: IDBDatabase, key: string) {
   const record = await dbRead<AudioRecord | undefined>(db, "files", key);
   const storageKey = record?.storageKey || key;
@@ -96,6 +246,7 @@ async function deleteAudio(db: IDBDatabase, key: string) {
     );
   });
 }
+
 const cacheProgress = new Map<string, { size: number; length: number }>();
 const activeAudioKeys = new Map<string, number>();
 function pinAudio(key: string) {
@@ -106,6 +257,7 @@ function unpinAudio(key: string) {
   if (n) activeAudioKeys.set(key, n);
   else activeAudioKeys.delete(key);
 }
+
 async function pruneAudio(
   db: IDBDatabase,
   reserve: number,
@@ -143,6 +295,7 @@ async function pruneAudio(
   if (total + staged + reserve > cacheLimit() || reserve > free)
     throw new Error("cache capacity");
 }
+
 async function writeWithEviction(
   db: IDBDatabase,
   stores: string[],
@@ -164,6 +317,7 @@ async function writeWithEviction(
     }
   }
 }
+
 function audioKey(url: string) {
   const u = new URL(url);
   // Only strip expiring signature parameters on known Yandex audio objects.
@@ -174,6 +328,7 @@ function audioKey(url: string) {
     return u.origin + u.pathname;
   return u.href;
 }
+
 async function readAudio(
   db: IDBDatabase,
   record: AudioRecord,
@@ -219,11 +374,8 @@ async function readAudio(
 const aliasPrefix = "fork-audio-alias-v1:";
 export function rememberForkAudio(alias: string, url: string, lively: boolean) {
   try {
-    if (
-      !(cachePrefs().enabled || cachePrefs().save) ||
-      !/^https?:\/\//i.test(url)
-    )
-      return;
+    const prefs = cachePrefs();
+    if (!prefs.save || !prefs.download || !/^https?:\/\//i.test(url)) return;
     const key = audioKey(url);
     if (key.includes("?")) return;
     localStorage.setItem(aliasPrefix + alias, JSON.stringify({ key, lively }));
@@ -231,11 +383,13 @@ export function rememberForkAudio(alias: string, url: string, lively: boolean) {
     /* optional index */
   }
 }
+
 export function forgetForkAudio(alias: string) {
   try {
     localStorage.removeItem(aliasPrefix + alias);
   } catch {}
 }
+
 const preparedAudio = new Map<string, { key: string; failed: () => void }>();
 export async function lookupForkAudio(
   alias: string,
@@ -289,6 +443,7 @@ export async function lookupForkAudio(
     db?.close();
   }
 }
+
 export function discardForkAudio(url: string) {
   const p = preparedAudio.get(url);
   if (p) {
@@ -298,9 +453,67 @@ export function discardForkAudio(url: string) {
   }
 }
 
-/** Independent streaming player: no Web Audio graph or full-file decode. */
+function setAudioParamInstant(
+  param: AudioParam,
+  value: number,
+  context?: BaseAudioContext,
+): void {
+  const now = context?.currentTime;
+  if (typeof now === "number" && Number.isFinite(now)) {
+    try {
+      if (
+        typeof (param as AudioParam & { cancelAndHoldAtTime?: unknown })
+          .cancelAndHoldAtTime === "function"
+      ) {
+        (
+          param as AudioParam & { cancelAndHoldAtTime: (time: number) => void }
+        ).cancelAndHoldAtTime(now);
+      } else if (typeof param.cancelScheduledValues === "function") {
+        param.cancelScheduledValues(now);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (typeof param.setValueAtTime === "function") {
+      param.setValueAtTime(value, now);
+      return;
+    }
+  }
+
+  param.value = value;
+}
+
+export type ForkAudioEngineOptions = {
+  video: HTMLVideoElement;
+  debug?: boolean;
+  getAudioContext?: () => AudioContext | undefined;
+  shouldUseWebAudio?: () => boolean;
+};
+
+/**
+ * Streaming audio player with lazy Web Audio graph support for:
+ * - Audio Booster amplification above 100% (up to 200%) with soft peak limiting
+ * - Pre-gain RMS AnalyserNode for Smart Auto-Volume ducking
+ * - Smooth Safari time-stretching via early local blob handoff
+ */
 export class ForkNativeAudioPlayer {
   readonly audio = new Audio();
+  audioContext: AudioContext | undefined = undefined;
+  mediaElementSource: MediaElementAudioSourceNode | undefined = undefined;
+  analyserNode: AnalyserNode | undefined = undefined;
+  gainNode: GainNode | undefined = undefined;
+  compressorNode: DynamicsCompressorNode | undefined = undefined;
+
+  private desiredVolume = 1;
+  private webAudioAttached = false;
+  private mediaSourceFailed = false;
+  private primedByGesture = false;
+  private priming = false;
+  private gestureCleanup?: () => void;
+  private needsAlignment = true;
+  private deferredResumeCleanup: (() => void) | null = null;
+
   private source = "";
   private pending: Promise<this> | null = null;
   private buffering = false;
@@ -309,6 +522,305 @@ export class ForkNativeAudioPlayer {
   private recoveryDownload: AbortController | null = null;
   private cacheTask: Promise<void> | null = null;
   private fallbackUrl = "";
+  private lastRateUpdate = 0;
+
+  private readonly getAudioContextFn?: () => AudioContext | undefined;
+  private readonly shouldUseWebAudioFn?: () => boolean;
+
+  private setMediaElementSrc(targetUrl: string): void {
+    this.audio.muted = false;
+    this.needsAlignment = true;
+    if (!isSafari && /^https?:\/\//i.test(targetUrl)) {
+      let isSameOrigin = false;
+      try {
+        isSameOrigin =
+          new URL(targetUrl, globalThis.location.href).origin ===
+          globalThis.location.origin;
+      } catch {
+        isSameOrigin = false;
+      }
+      if (isSameOrigin) {
+        this.audio.removeAttribute("crossorigin");
+      } else {
+        // Required so MediaElementAudioSourceNode can read/amplify samples
+        // without CORS media tainting. Non-CORS endpoints automatically fall
+        // back to GM_fetch blob recovery in recoverSource().
+        this.audio.crossOrigin = "anonymous";
+      }
+    } else {
+      this.audio.removeAttribute("crossorigin");
+    }
+    this.audio.src = targetUrl;
+  }
+
+  private isWebAudioDesired(): boolean {
+    if (this.desiredVolume > 1.001) {
+      return true;
+    }
+    return this.shouldUseWebAudioFn ? this.shouldUseWebAudioFn() : true;
+  }
+
+  private clearDeferredResumeListeners(): void {
+    if (this.deferredResumeCleanup) {
+      this.deferredResumeCleanup();
+      this.deferredResumeCleanup = null;
+    }
+  }
+
+  private armDeferredWebAudioResume(): void {
+    if (this.deferredResumeCleanup || typeof document === "undefined") {
+      return;
+    }
+
+    const events = ["pointerdown", "touchstart", "keydown", "click"] as const;
+    const onGesture = () => {
+      const ctx = this.audioContext ?? this.getAudioContextFn?.();
+      if (!ctx || ctx.state === "closed") {
+        this.clearDeferredResumeListeners();
+        return;
+      }
+      this.audioContext = ctx;
+      if (ctx.state === "running") {
+        this.clearDeferredResumeListeners();
+        this.ensureWebAudioGraph();
+        return;
+      }
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === "running") {
+            this.clearDeferredResumeListeners();
+            this.ensureWebAudioGraph();
+          }
+        })
+        .catch(() => {});
+    };
+
+    for (const eventName of events) {
+      document.addEventListener(eventName, onGesture, {
+        capture: true,
+        passive: true,
+      });
+    }
+
+    this.deferredResumeCleanup = () => {
+      for (const eventName of events) {
+        document.removeEventListener(eventName, onGesture, true);
+      }
+    };
+  }
+
+  ensureWebAudioGraph(): boolean {
+    if (isSafari) return false;
+    if (this.webAudioAttached) {
+      this.applyVolumeToNodes();
+      return this.audioContext?.state === "running";
+    }
+
+    if (this.mediaSourceFailed || !this.isWebAudioDesired()) {
+      return false;
+    }
+
+    const ctx = this.audioContext ?? this.getAudioContextFn?.();
+    if (!ctx || ctx.state === "closed") {
+      return false;
+    }
+    this.audioContext = ctx;
+
+    // Never route HTMLAudioElement into a suspended AudioContext, otherwise
+    // native audio playback becomes silent until resume() succeeds.
+    if (ctx.state !== "running") {
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === "running") {
+            this.clearDeferredResumeListeners();
+            this.ensureWebAudioGraph();
+          }
+        })
+        .catch(() => {});
+      this.armDeferredWebAudioResume();
+      return false;
+    }
+
+    try {
+      const source = ctx.createMediaElementSource(this.audio);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+
+      const gain = ctx.createGain();
+      const compressor = ctx.createDynamicsCompressor();
+
+      // Pre-gain tap: Smart Ducking measures speech presence independent of
+      // user translation volume / booster gain.
+      source.connect(analyser);
+      source.connect(gain);
+      gain.connect(compressor);
+      compressor.connect(ctx.destination);
+
+      this.mediaElementSource = source;
+      this.analyserNode = analyser;
+      this.gainNode = gain;
+      this.compressorNode = compressor;
+      this.webAudioAttached = true;
+      this.clearDeferredResumeListeners();
+      this.applyVolumeToNodes();
+      return true;
+    } catch (error) {
+      this.mediaSourceFailed = true;
+      console.warn("[FORK][NativeAudio] Web Audio graph attach failed", error);
+      return false;
+    }
+  }
+
+  private applyVolumeToNodes(): void {
+    const vol = Number.isFinite(this.desiredVolume)
+      ? Math.max(0, this.desiredVolume)
+      : 1;
+
+    if (
+      this.webAudioAttached &&
+      this.gainNode &&
+      this.audioContext &&
+      this.audioContext.state !== "closed"
+    ) {
+      // Keep media element at unity so GainNode is the sole volume stage
+      // (avoids quadratic attenuation <100% and preserves unity RMS for analyser).
+      if (this.audio.volume !== 1) {
+        this.audio.volume = 1;
+      }
+
+      setAudioParamInstant(this.gainNode.gain, vol, this.audioContext);
+
+      if (this.compressorNode) {
+        if (vol > 1.01) {
+          // Soft-knee brickwall limiter prevents harsh digital clipping at 101%..200%.
+          setAudioParamInstant(
+            this.compressorNode.threshold,
+            -1.5,
+            this.audioContext,
+          );
+          setAudioParamInstant(this.compressorNode.knee, 6, this.audioContext);
+          setAudioParamInstant(
+            this.compressorNode.ratio,
+            12,
+            this.audioContext,
+          );
+          setAudioParamInstant(
+            this.compressorNode.attack,
+            0.003,
+            this.audioContext,
+          );
+          setAudioParamInstant(
+            this.compressorNode.release,
+            0.15,
+            this.audioContext,
+          );
+        } else {
+          // Transparent pass-through at <= 100%.
+          setAudioParamInstant(
+            this.compressorNode.threshold,
+            0,
+            this.audioContext,
+          );
+          setAudioParamInstant(this.compressorNode.knee, 0, this.audioContext);
+          setAudioParamInstant(this.compressorNode.ratio, 1, this.audioContext);
+          setAudioParamInstant(
+            this.compressorNode.attack,
+            0.003,
+            this.audioContext,
+          );
+          setAudioParamInstant(
+            this.compressorNode.release,
+            0.1,
+            this.audioContext,
+          );
+        }
+      }
+      return;
+    }
+
+    this.audio.volume = Math.max(0, Math.min(1, vol));
+  }
+
+  /**
+   * Unlocks both AudioContext and HTMLAudioElement synchronously inside a user
+   * gesture so Safari allows playback after async translation network calls.
+   */
+  armSafariGesture(): void {
+    if (!isSafari || this.gestureCleanup) return;
+    const events = ["click", "touchend", "pointerup", "keydown"] as const;
+    const onGesture = (event: Event) => {
+      if (event.isTrusted) void this.primeByGesture();
+    };
+    for (const event of events)
+      document.addEventListener(event, onGesture, true);
+    this.gestureCleanup = () => {
+      for (const event of events)
+        document.removeEventListener(event, onGesture, true);
+      this.gestureCleanup = undefined;
+    };
+  }
+
+  async primeByGesture(): Promise<void> {
+    if (isSafari) {
+      if (this.priming || this.selecting) return;
+      const a = this.audio;
+      if (this.source) {
+        if (
+          this.video.paused ||
+          this.video.seeking ||
+          this.video.ended ||
+          !a.paused
+        )
+          return;
+        // Call play directly in the trusted event, before any await.
+        try {
+          await a.play();
+          this.primedByGesture = true;
+          if (this.video.paused || this.video.seeking || this.video.ended)
+            a.pause();
+        } catch {
+          this.armSafariGesture();
+        }
+        return;
+      }
+      if (this.primedByGesture) return;
+      this.priming = true;
+      const generation = this.sourceGeneration;
+      try {
+        a.muted = true;
+        a.src = SILENT_WAV_DATA_URI;
+        await a.play();
+        if (generation === this.sourceGeneration) this.primedByGesture = true;
+      } catch {
+        /* Safari may require a trusted gesture. */
+      } finally {
+        this.priming = false;
+        if (generation === this.sourceGeneration && !this.source) {
+          a.pause();
+          a.removeAttribute("src");
+          a.load();
+          a.muted = false;
+        }
+      }
+      return;
+    }
+    const ctx = this.audioContext ?? this.getAudioContextFn?.();
+    if (ctx && ctx.state !== "closed") {
+      this.audioContext = ctx;
+      if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+    }
+    this.ensureWebAudioGraph();
+  }
+
+  refreshAudioGraphSettings(): void {
+    if (this.isWebAudioDesired()) {
+      this.ensureWebAudioGraph();
+    }
+    this.applyVolumeToNodes();
+  }
+
   private waitForReady(generation: number, timeout = 12000): Promise<boolean> {
     const a = this.audio;
     return new Promise((resolve) => {
@@ -336,6 +848,7 @@ export class ForkNativeAudioPlayer {
       check();
     });
   }
+
   private async recoverSource(generation: number): Promise<boolean> {
     if (this.cacheTask)
       await Promise.race([
@@ -348,7 +861,7 @@ export class ForkNativeAudioPlayer {
       !this.localFailed &&
       this.audio.src !== this.localUrl
     ) {
-      this.audio.src = this.localUrl;
+      this.setMediaElementSrc(this.localUrl);
       if (await this.waitForReady(generation)) return true;
     }
     if (
@@ -389,7 +902,7 @@ export class ForkNativeAudioPlayer {
           ? blob
           : new Blob([blob], { type: "audio/mpeg" }),
       );
-      this.audio.src = this.fallbackUrl;
+      this.setMediaElementSrc(this.fallbackUrl);
       console.info("[FORK][NativeAudio] recovery MP3 loaded", {
         status: response.status,
         type,
@@ -404,11 +917,13 @@ export class ForkNativeAudioPlayer {
       if (this.recoveryDownload === controller) this.recoveryDownload = null;
     }
   }
+
   private download: AbortController | null = null;
   private localUrl = "";
   private localFailed = false;
   private pinnedKey = "";
   private offlineFailure: (() => void) | null = null;
+
   private releaseCache() {
     this.download?.abort();
     this.download = null;
@@ -424,6 +939,7 @@ export class ForkNativeAudioPlayer {
     this.localUrl = "";
     this.localFailed = false;
   }
+
   private async cacheAudio(
     url: string,
     generation: number,
@@ -543,7 +1059,8 @@ export class ForkNativeAudioPlayer {
         console.info("[FORK][AudioCache] temporary download complete", {
           bytes: size,
         });
-        if (this.video.paused) this.useLocal();
+        if (this.video.paused || isSafari || this.video.playbackRate !== 1)
+          this.useLocal();
         return;
       }
       console.info("[FORK][AudioCache] cache miss; downloading");
@@ -645,7 +1162,8 @@ export class ForkNativeAudioPlayer {
         return;
       this.localUrl = URL.createObjectURL(blob);
       console.info("[FORK][AudioCache] complete", { bytes: blob.size });
-      if (this.video.paused) this.useLocal();
+      if (this.video.paused || isSafari || this.video.playbackRate !== 1)
+        this.useLocal();
     } catch (error) {
       if (!controller.signal.aborted)
         console.warn(
@@ -662,6 +1180,7 @@ export class ForkNativeAudioPlayer {
       if (this.download === controller) this.download = null;
     }
   }
+
   private useLocal() {
     if (
       this.selecting ||
@@ -671,10 +1190,13 @@ export class ForkNativeAudioPlayer {
       this.audio.src === this.localUrl
     )
       return;
-    this.audio.src = this.localUrl;
+    this.audio.pause();
+    this.setMediaElementSrc(this.localUrl);
+    this.audio.playbackRate = this.video.playbackRate;
     console.info("[FORK][AudioCache] local source active");
     this.lipSync("cache");
   }
+
   get hasLocalCache() {
     return !!this.localUrl && !this.localFailed;
   }
@@ -691,12 +1213,32 @@ export class ForkNativeAudioPlayer {
     "ended",
     "emptied",
   ];
+
   constructor(
-    private readonly video: HTMLVideoElement,
+    private video: HTMLVideoElement,
     private readonly debug = false,
+    options?: {
+      getAudioContext?: () => AudioContext | undefined;
+      shouldUseWebAudio?: () => boolean;
+    },
   ) {
+    this.getAudioContextFn = options?.getAudioContext;
+    this.shouldUseWebAudioFn = options?.shouldUseWebAudio;
     this.audio.preload = "auto";
     this.audio.muted = false;
+
+    try {
+      if (localStorage.getItem("fork-audio-nopitch") === "1") {
+        const el = this.audio as HTMLAudioElement & {
+          webkitPreservesPitch?: boolean;
+        };
+        el.preservesPitch = false;
+        el.webkitPreservesPitch = false;
+      }
+    } catch {
+      /* storage unavailable */
+    }
+
     for (const event of ["waiting", "stalled", "error"])
       this.audio.addEventListener(event, () => {
         if (
@@ -711,7 +1253,7 @@ export class ForkNativeAudioPlayer {
             fail();
             return;
           }
-          this.audio.src = this.source;
+          this.setMediaElementSrc(this.source);
           console.warn(
             "[FORK][AudioCache] local source failed; remote fallback",
           );
@@ -722,6 +1264,7 @@ export class ForkNativeAudioPlayer {
         )
           this.useLocal();
       });
+
     for (const event of [
       "loadedmetadata",
       "canplay",
@@ -738,34 +1281,70 @@ export class ForkNativeAudioPlayer {
             muted: this.audio.muted,
             error: this.audio.error?.code,
           });
+        if (event === "playing") {
+          this.ensureWebAudioGraph();
+        }
         if (event === "loadedmetadata" || event === "canplay")
           this.lipSync(event);
       });
     }
   }
+
   private onVideoEvent = (event: Event) => this.lipSync(event.type);
+
   addVideoEvents() {
     this.removeVideoEvents();
     for (const event of this.events)
       this.video.addEventListener(event, this.onVideoEvent);
   }
+
+  /** Rebinds the player to a replacement video element. */
+  replaceVideo(video: HTMLVideoElement) {
+    if (this.video === video) return;
+    this.removeVideoEvents();
+    this.video = video;
+    if (this.source) this.addVideoEvents();
+  }
+
   removeVideoEvents() {
     for (const event of this.events)
       this.video.removeEventListener(event, this.onVideoEvent);
   }
+
   lipSync(mode: string | false = false) {
+    if (isSafari) return this.syncSafari(mode);
     if (!this.source || this.selecting) return this;
     if (mode === "pause") this.useLocal();
-    const v = this.video,
-      a = this.audio;
+
+    const v = this.video;
+    const a = this.audio;
+
     if (mode === "waiting" || mode === "seeking") this.buffering = true;
     if (mode === "playing" || mode === "seeked" || mode === "play")
       this.buffering = false;
-    if (a.playbackRate !== v.playbackRate) a.playbackRate = v.playbackRate;
+
+    const baseRate =
+      Number.isFinite(v.playbackRate) && v.playbackRate > 0
+        ? v.playbackRate
+        : 1;
+
+    if (mode === "ratechange" && baseRate !== 1) {
+      // Switch to in-memory blob if ready so Safari time-stretching doesn't stutter.
+      this.useLocal();
+    }
+
+    const drift = v.currentTime - a.currentTime;
+    const hardSeekThreshold = Math.max(0.55, 0.35 * baseRate);
+
     if (
       a.readyState >= 1 &&
       Number.isFinite(v.currentTime) &&
-      (mode === "seeked" || Math.abs(a.currentTime - v.currentTime) > 0.5)
+      (mode === "seeked" ||
+        mode === "loadedmetadata" ||
+        mode === "cache" ||
+        (mode === "ratechange" && isSafari && Math.abs(drift) > 0.12) ||
+        (Number.isFinite(drift) &&
+          Math.abs(drift) > (isSafari ? hardSeekThreshold : 1.2)))
     ) {
       try {
         a.currentTime = v.currentTime;
@@ -773,6 +1352,48 @@ export class ForkNativeAudioPlayer {
         /* seek range not ready */
       }
     }
+
+    if (isSafari) {
+      // Safari's CoreAudio time-pitch unit warbles/stutters if playbackRate is
+      // micro-modulated every second; keep it locked to the exact video rate.
+      if (a.playbackRate !== baseRate) {
+        a.playbackRate = baseRate;
+      }
+    } else {
+      const active =
+        !v.paused &&
+        !v.ended &&
+        !v.seeking &&
+        !a.seeking &&
+        !a.paused &&
+        a.readyState >= 2 &&
+        !this.buffering;
+
+      const updatedDrift = v.currentTime - a.currentTime;
+      const correction =
+        active &&
+        Number.isFinite(updatedDrift) &&
+        Math.abs(updatedDrift) > 0.15 &&
+        Math.abs(updatedDrift) <= 1.2
+          ? Math.max(-0.03, Math.min(0.03, updatedDrift * 0.1))
+          : 0;
+
+      const targetRate = baseRate * (1 + correction);
+      const now = performance.now();
+
+      if (
+        mode === "ratechange" ||
+        (now - this.lastRateUpdate >= 1000 &&
+          (Math.abs(a.playbackRate - targetRate) > 0.015 ||
+            (correction === 0 && a.playbackRate !== baseRate)))
+      ) {
+        if (a.playbackRate !== targetRate) {
+          a.playbackRate = targetRate;
+          this.lastRateUpdate = now;
+        }
+      }
+    }
+
     if (
       v.paused ||
       v.ended ||
@@ -785,6 +1406,42 @@ export class ForkNativeAudioPlayer {
       void this.play().catch(() => {});
     return this;
   }
+
+  private syncSafari(mode: string | false): this {
+    const v = this.video,
+      a = this.audio;
+    if (mode === "waiting" || mode === "seeking") this.buffering = true;
+    if (mode === "playing" || mode === "seeked" || mode === "play")
+      this.buffering = false;
+    if (mode === "seeked" || mode === "loadedmetadata" || mode === "cache")
+      this.needsAlignment = true;
+    const stopped =
+      v.paused || v.ended || v.seeking || this.buffering || mode === "emptied";
+    if (stopped) a.pause();
+    if (!this.source || this.selecting) return this;
+    if (a.playbackRate !== v.playbackRate && v.playbackRate > 0)
+      a.playbackRate = v.playbackRate;
+    // Only align on source changes, explicit seeks, or a genuine resume.
+    if (
+      this.needsAlignment &&
+      !a.seeking &&
+      !v.seeking &&
+      a.readyState >= 1 &&
+      Number.isFinite(v.currentTime)
+    ) {
+      try {
+        if (Math.abs(a.currentTime - v.currentTime) > 0.15)
+          a.currentTime = v.currentTime;
+        this.needsAlignment = false;
+      } catch {
+        /* retry once media is ready */
+      }
+    }
+    if (!stopped && mode !== "timeupdate" && mode !== "ratechange")
+      void this.play().catch(() => {});
+    return this;
+  }
+
   async play(): Promise<this> {
     const generation = this.sourceGeneration;
     if (this.selecting) await this.selecting;
@@ -822,12 +1479,43 @@ export class ForkNativeAudioPlayer {
         this.buffering
       )
         return this;
-      if (Number.isFinite(this.video.currentTime)) {
+
+      this.ensureWebAudioGraph();
+      this.applyVolumeToNodes();
+
+      if (
+        !isSafari &&
+        Number.isFinite(this.video.currentTime) &&
+        Math.abs(this.audio.currentTime - this.video.currentTime) > 0.1
+      ) {
         try {
           this.audio.currentTime = this.video.currentTime;
         } catch {}
       }
-      await this.audio.play();
+      if (
+        Number.isFinite(this.video.playbackRate) &&
+        this.video.playbackRate > 0 &&
+        this.audio.playbackRate !== this.video.playbackRate
+      ) {
+        this.audio.playbackRate = this.video.playbackRate;
+      }
+
+      if (isSafari && this.needsAlignment) this.syncSafari("timeupdate");
+      try {
+        await this.audio.play();
+        if (
+          isSafari &&
+          (this.video.paused ||
+            this.video.seeking ||
+            this.video.ended ||
+            this.buffering)
+        )
+          this.audio.pause();
+      } catch (error) {
+        if (isSafari && (error as DOMException)?.name === "NotAllowedError")
+          this.armSafariGesture();
+        throw error;
+      }
       console.info("[FORK][NativeAudio] playing", {
         ms: Math.round(performance.now() - playStarted),
       });
@@ -840,12 +1528,17 @@ export class ForkNativeAudioPlayer {
       if (this.pending === task) this.pending = null;
     }
   }
+
   async pause() {
     this.audio.pause();
     return this;
   }
+
   async clear() {
     this.removeVideoEvents();
+    this.clearDeferredResumeListeners();
+    this.gestureCleanup?.();
+    this.needsAlignment = true;
     this.sourceGeneration++;
     this.selecting = null;
     this.source = "";
@@ -853,13 +1546,16 @@ export class ForkNativeAudioPlayer {
     this.pending = null;
     this.audio.pause();
     this.audio.removeAttribute("src");
+    this.audio.removeAttribute("crossorigin");
     this.audio.load();
     this.releaseCache();
     return this;
   }
+
   get src() {
     return this.source;
   }
+
   set src(url: string) {
     if (!url) {
       if (this.source) void this.clear();
@@ -871,6 +1567,7 @@ export class ForkNativeAudioPlayer {
     this.pending = null;
     this.buffering = false;
     this.source = url;
+    this.audio.muted = false;
     this.audio.removeAttribute("src");
     this.audio.load();
     const generation = ++this.sourceGeneration;
@@ -880,7 +1577,9 @@ export class ForkNativeAudioPlayer {
       this.pinnedKey = prepared.key;
       this.localUrl = url;
       this.offlineFailure = prepared.failed;
-      this.audio.src = url;
+      this.setMediaElementSrc(url);
+      this.ensureWebAudioGraph();
+      this.applyVolumeToNodes();
       console.info("[FORK][NativeAudio] disk source selected; API skipped");
       return;
     }
@@ -893,7 +1592,9 @@ export class ForkNativeAudioPlayer {
       if (selected) return;
       selected = true;
       if (generation === this.sourceGeneration) {
-        this.audio.src = local || url;
+        this.setMediaElementSrc(local || url);
+        this.ensureWebAudioGraph();
+        this.applyVolumeToNodes();
         this.selecting = null;
       }
       resolveSelection();
@@ -902,41 +1603,77 @@ export class ForkNativeAudioPlayer {
       select(),
     );
   }
+
   get currentSrc() {
     return this.source;
   }
+
   get volume() {
-    return this.audio.volume;
+    return this.desiredVolume;
   }
+
   set volume(value: number) {
-    this.audio.volume = Math.max(0, Math.min(1, Number(value) || 0));
+    const numeric = Number(value);
+    this.desiredVolume = Number.isFinite(numeric) ? Math.max(0, numeric) : 0;
+    if (this.isWebAudioDesired()) {
+      this.ensureWebAudioGraph();
+    }
+    this.applyVolumeToNodes();
   }
+
   get currentTime() {
     return this.audio.currentTime;
   }
+
   get playbackRate() {
     return this.audio.playbackRate;
   }
+
   set playbackRate(value: number) {
     this.audio.playbackRate = value;
   }
 }
+
 export default class ForkAudioEngine {
   readonly player: ForkNativeAudioPlayer;
-  audioContext: AudioContext | undefined = undefined;
+
   constructor({
     video,
     debug = false,
-  }: { video: HTMLVideoElement; debug?: boolean }) {
-    this.player = new ForkNativeAudioPlayer(video, debug);
+    getAudioContext,
+    shouldUseWebAudio,
+  }: ForkAudioEngineOptions) {
+    this.player = new ForkNativeAudioPlayer(video, debug, {
+      getAudioContext,
+      shouldUseWebAudio,
+    });
   }
+
+  get audioContext(): AudioContext | undefined {
+    return this.player.audioContext;
+  }
+
+  async replaceVideo(video: HTMLVideoElement) {
+    this.player.replaceVideo(video);
+  }
+
+  async primeByGesture() {
+    await this.player.primeByGesture();
+  }
+
+  refreshAudioGraphSettings() {
+    this.player.refreshAudioGraphSettings();
+  }
+
   async init() {
     this.player.addVideoEvents();
+    this.player.armSafariGesture();
+    this.player.ensureWebAudioGraph();
     this.player.lipSync("play");
   }
 }
 
-/** Cache settings panel, scoped to the current website storage origin. */
+/** Cache settings panel, persisted globally across sites and auto-saved on change. */
 export function createForkCachePanel(): HTMLElement {
   const root = document.createElement("details");
   const summary = document.createElement("summary");
@@ -944,6 +1681,7 @@ export function createForkCachePanel(): HTMLElement {
   root.append(summary);
   root.style.cssText =
     "padding:8px;display:block;max-width:100%;overflow-wrap:anywhere";
+
   const p = cachePrefs();
   function field(label: string, type: string, value: number | boolean) {
     const row = document.createElement("label");
@@ -962,6 +1700,7 @@ export function createForkCachePanel(): HTMLElement {
     root.append(row);
     return input;
   }
+
   const enabled = field(
     localizationProvider.get("forkAudioCache.enabled"),
     "checkbox",
@@ -992,18 +1731,121 @@ export function createForkCachePanel(): HTMLElement {
     "checkbox",
     p.evict,
   );
+
   const status = document.createElement("p"),
     list = document.createElement("div");
   list.style.cssText = "max-height:240px;overflow:auto";
+
+  const syncDependentControls = () => {
+    persist.disabled = !download.checked;
+    persist.style.opacity = persist.disabled ? "0.5" : "1";
+  };
+  syncDependentControls();
+
+  const applyPrefsToInputs = (next: ForkCachePrefs) => {
+    enabled.checked = next.enabled;
+    persist.checked = next.save;
+    download.checked = next.download;
+    evict.checked = next.evict;
+    if (document.activeElement !== mb) {
+      mb.value = String(next.mb);
+    }
+    if (document.activeElement !== days) {
+      days.value = String(next.days);
+    }
+    syncDependentControls();
+  };
+
+  let applyingFromSubscriber = false;
+  cachePrefsSubscribers.add((next) => {
+    if (applyingFromSubscriber) return;
+    applyPrefsToInputs(next);
+  });
+
+  const saveCurrentControls = (): boolean => {
+    const parsedMb =
+      mb.value !== "" && mb.checkValidity()
+        ? Number(mb.value)
+        : cachePrefs().mb;
+    const parsedDays =
+      days.value !== "" && days.checkValidity()
+        ? Number(days.value)
+        : cachePrefs().days;
+
+    applyingFromSubscriber = true;
+    try {
+      persistCachePrefs({
+        enabled: enabled.checked,
+        save: persist.checked,
+        download: download.checked,
+        mb: Number.isFinite(parsedMb) && parsedMb >= 0 ? parsedMb : defaults.mb,
+        days:
+          Number.isFinite(parsedDays) && parsedDays >= 0
+            ? parsedDays
+            : defaults.days,
+        evict: evict.checked,
+      });
+    } finally {
+      applyingFromSubscriber = false;
+    }
+    syncDependentControls();
+    return true;
+  };
+
+  // Auto-save immediately on every checkbox or number field change so unchecking
+  // checkboxes persists without requiring an extra click on "Сохранить".
+  for (const checkboxInput of [enabled, persist, download, evict]) {
+    checkboxInput.addEventListener("change", () => {
+      saveCurrentControls();
+    });
+  }
+
+  let numberPersistTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleNumberSave = () => {
+    if (numberPersistTimer !== undefined) {
+      clearTimeout(numberPersistTimer);
+    }
+    numberPersistTimer = setTimeout(() => {
+      numberPersistTimer = undefined;
+      if (
+        mb.checkValidity() &&
+        days.checkValidity() &&
+        mb.value !== "" &&
+        days.value !== ""
+      ) {
+        saveCurrentControls();
+      }
+    }, 250);
+  };
+
+  for (const numInput of [mb, days]) {
+    numInput.addEventListener("input", scheduleNumberSave);
+    numInput.addEventListener("change", () => {
+      if (numberPersistTimer !== undefined) {
+        clearTimeout(numberPersistTimer);
+        numberPersistTimer = undefined;
+      }
+      if (
+        mb.checkValidity() &&
+        days.checkValidity() &&
+        mb.value !== "" &&
+        days.value !== ""
+      ) {
+        saveCurrentControls();
+      }
+    });
+  }
+
   const button = (label: string, fn: () => void) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
     b.style.cssText =
-      "margin:4px;padding:5px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px";
+      "margin:4px;padding:5px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;cursor:pointer";
     b.addEventListener("click", fn);
     return b;
   };
+
   const run = async (fn: (db: IDBDatabase) => Promise<void>) => {
     let db: IDBDatabase | undefined;
     try {
@@ -1016,6 +1858,7 @@ export function createForkCachePanel(): HTMLElement {
       db?.close();
     }
   };
+
   const fmt = (n: number) => `${(n / 1048576).toFixed(1)} MiB`;
   const refresh = () =>
     run(async (db) => {
@@ -1061,6 +1904,7 @@ export function createForkCachePanel(): HTMLElement {
         list.append(row);
       }
     });
+
   const save = button(localizationProvider.get("forkAudioCache.save"), () => {
     if (
       !mb.checkValidity() ||
@@ -1069,24 +1913,10 @@ export function createForkCachePanel(): HTMLElement {
       days.value === ""
     )
       return;
-    try {
-      localStorage.setItem(
-        prefsKey,
-        JSON.stringify({
-          enabled: enabled.checked,
-          save: persist.checked,
-          download: download.checked,
-          mb: Number(mb.value),
-          days: Number(days.value),
-          evict: evict.checked,
-        }),
-      );
-    } catch (e) {
-      status.textContent = String(e);
-      return;
-    }
+    saveCurrentControls();
     void refresh();
   });
+
   const clear = button(localizationProvider.get("forkAudioCache.clear"), () => {
     if (!confirm(localizationProvider.get("forkAudioCache.confirm"))) return;
     void run(async (db) => {
@@ -1094,6 +1924,7 @@ export function createForkCachePanel(): HTMLElement {
         if (!activeAudioKeys.has(r.key)) await deleteAudio(db, r.key);
     }).then(refresh);
   });
+
   root.append(
     save,
     button(
@@ -1104,8 +1935,13 @@ export function createForkCachePanel(): HTMLElement {
     status,
     list,
   );
+
   root.addEventListener("toggle", () => {
-    if (root.open) void refresh();
+    if (root.open) {
+      applyPrefsToInputs(cachePrefs());
+      void refresh();
+    }
   });
+
   return root;
 }

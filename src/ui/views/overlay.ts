@@ -571,7 +571,15 @@ export class OverlayView {
     this.videoVolumeSlider.hidden =
       !this.data.showVideoSlider || this.votButton.status !== "success";
 
-    const defaultVolume = this.data.defaultVolume ?? 100;
+    const maxTranslationVolume = this.data.audioBooster ? maxAudioVolume : 100;
+    const rawDefaultVolume = this.data.defaultVolume ?? 100;
+    const defaultVolume = Math.max(
+      0,
+      Math.min(maxTranslationVolume, rawDefaultVolume),
+    );
+    if (this.data.defaultVolume !== defaultVolume) {
+      this.data.defaultVolume = defaultVolume;
+    }
     this.translationVolumeSliderLabel = new SliderLabel({
       labelText: localizationProvider.get("VOTVolumeTranslation"),
       value: defaultVolume,
@@ -580,7 +588,7 @@ export class OverlayView {
     this.translationVolumeSlider = new Slider({
       labelHtml: this.translationVolumeSliderLabel.container,
       value: defaultVolume,
-      max: this.data.audioBooster ? maxAudioVolume : 100,
+      max: maxTranslationVolume,
     });
     this.translationVolumeSlider.hidden = this.votButton.status !== "success";
 
@@ -828,18 +836,21 @@ export class OverlayView {
     const displayedMode =
       hasActiveSource && actualMode ? actualMode : configuredMode;
     const status = this.votButton.status;
+    const awaitingAutoplayGesture = Boolean(
+      this.videoHandler?.isAwaitingAutoplayRecovery(),
+    );
     const playbackState = isLoading
       ? "loading"
       : !hasActiveSource || status === "error" || status === "disabled"
         ? "idle"
-        : this.videoHandler?.video?.paused
+        : awaitingAutoplayGesture || this.videoHandler?.video?.paused
           ? "paused"
           : "playing";
 
     this.votButton.container.dataset.voiceMode = displayedMode;
     this.votButton.container.dataset.voicePlaybackState = playbackState;
 
-    if (status === "success") {
+    if (status === "success" && !awaitingAutoplayGesture) {
       this.votButton.setText(getVoiceModeLabel(displayedMode));
       this.votButtonTooltip?.setContent(getVoiceModeLabel(displayedMode));
     }
@@ -1225,10 +1236,10 @@ export class OverlayView {
         };
 
         item.addEventListener(
-          "pointerdown",
+          "click",
           (event) => {
-            if (!isPrimaryActionPointer(event)) return;
             event.preventDefault();
+            event.stopPropagation();
             dispatchMode();
           },
           { signal },

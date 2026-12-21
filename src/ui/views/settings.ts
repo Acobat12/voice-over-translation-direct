@@ -11,6 +11,9 @@ const SETTINGS_EVENT_KEYS: Array<keyof SettingsViewEventMap> = [
   "update:account",
   "change:autoTranslate",
   "change:autoSubtitles",
+  "change:enabledAutoVolume",
+  "change:smartDucking",
+  "input:autoVolume",
   "change:showVideoVolume",
   "change:audioBooster",
   "change:syncVolume",
@@ -186,6 +189,7 @@ export class SettingsView {
 
   private persistTimerIds: Partial<
     Record<
+      | "autoVolume"
       | "subtitlesMaxLength"
       | "subtitlesFontSize"
       | "subtitlesOpacity"
@@ -402,6 +406,7 @@ export class SettingsView {
 
   private scheduleStoragePersist(
     key:
+      | "autoVolume"
       | "subtitlesMaxLength"
       | "subtitlesFontSize"
       | "subtitlesOpacity"
@@ -612,7 +617,9 @@ export class SettingsView {
     });
 
     const syncVolumeEnabled = Boolean(this.data.syncVolume);
-    this.autoSetVolumeSlider.disabled = !this.autoSetVolumeCheckbox.checked;
+    this.autoSetVolumeCheckbox.disabled = syncVolumeEnabled;
+    this.autoSetVolumeSlider.disabled =
+      syncVolumeEnabled || !this.autoSetVolumeCheckbox.checked;
 
     this.smartDuckingCheckbox = new Checkbox({
       labelHtml: localizationProvider.get("smartDucking"),
@@ -1473,14 +1480,19 @@ export class SettingsView {
       event: "change",
       apply: (checked) => {
         this.data.enabledAutoVolume = checked;
-        this.autoSetVolumeSlider.disabled = !checked;
-        this.smartDuckingCheckbox.disabled =
-          !checked || Boolean(this.syncVolumeCheckbox?.checked);
+        if (this.videoHandler) {
+          this.videoHandler.smartVolumeManualTarget = undefined;
+        }
+        const syncEnabled = Boolean(this.syncVolumeCheckbox?.checked);
+        this.autoSetVolumeSlider.disabled = !checked || syncEnabled;
+        this.smartDuckingCheckbox.disabled = !checked || syncEnabled;
       },
       storageKey: "enabledAutoVolume",
       readPersistedValue: () => this.data.enabledAutoVolume,
       logLabel: "enabledAutoVolume",
       afterPersist: async () => this.videoHandler?.setupAudioSettings?.(),
+      dispatch: (checked) =>
+        this.events["change:enabledAutoVolume"].dispatch(checked),
     });
 
     this.bindPersistedSetting({
@@ -1488,22 +1500,27 @@ export class SettingsView {
       event: "change",
       apply: (checked) => {
         this.data.enabledSmartDucking = checked;
+        if (this.videoHandler) {
+          this.videoHandler.smartVolumeManualTarget = undefined;
+        }
       },
       storageKey: "enabledSmartDucking",
       readPersistedValue: () => this.data.enabledSmartDucking,
       logLabel: "enabledSmartDucking",
       afterPersist: async () => this.videoHandler?.setupAudioSettings?.(),
+      dispatch: (checked) =>
+        this.events["change:smartDucking"].dispatch(checked),
     });
 
-    this.bindPersistedSetting({
-      control: this.autoSetVolumeSlider,
-      event: "input",
-      apply: (value) => {
-        this.data.autoVolume = this.autoSetVolumeSliderLabel.value = value;
-      },
-      storageKey: "autoVolume",
-      readPersistedValue: () => this.data.autoVolume,
-      logLabel: "autoVolume",
+    this.autoSetVolumeSlider.addEventListener("input", (value) => {
+      this.data.autoVolume = this.autoSetVolumeSliderLabel.value = value;
+      if (this.videoHandler) {
+        this.videoHandler.smartVolumeManualTarget = undefined;
+        this.videoHandler.setupAudioSettings();
+      }
+      this.scheduleStoragePersist("autoVolume", value);
+      debug.log("autoVolume value changed. New value:", value);
+      this.events["input:autoVolume"].dispatch(value);
     });
 
     this.bindPersistedSetting({
@@ -1537,13 +1554,18 @@ export class SettingsView {
       event: "change",
       apply: (checked) => {
         this.data.syncVolume = checked;
+        if (this.autoSetVolumeCheckbox) {
+          this.autoSetVolumeCheckbox.disabled = checked;
+        }
         this.autoSetVolumeSlider.disabled =
-          !this.autoSetVolumeCheckbox?.checked;
+          checked || !this.autoSetVolumeCheckbox?.checked;
         this.smartDuckingCheckbox.disabled =
           checked || !this.autoSetVolumeCheckbox?.checked;
 
-        if (checked && this.smartDuckingCheckbox?.checked) {
-          this.smartDuckingCheckbox.checked = false;
+        if (this.smartDuckingCheckbox) {
+          this.smartDuckingCheckbox.checked = Boolean(
+            this.data.enabledSmartDucking ?? true,
+          );
         }
       },
       storageKey: "syncVolume",

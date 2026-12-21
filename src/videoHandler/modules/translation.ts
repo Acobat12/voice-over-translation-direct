@@ -1,5 +1,5 @@
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
-import { defaultAutoVolume } from "../../config/config";
+import { defaultAutoVolume, maxAudioVolume } from "../../config/config";
 import { YANDEX_TTL_MS } from "../../core/cacheManager";
 import {
   discardForkAudio,
@@ -82,9 +82,14 @@ const TRANSLATED_AUDIO_START_TIMEOUT_MS = 4000;
 type AudioPlayerLike = {
   audio?: HTMLMediaElement;
   audioElement?: HTMLMediaElement;
+  audioContext?: AudioContext;
+  analyserNode?: AnalyserNode;
   gainNode?: AudioNode;
   audioSource?: AudioNode;
   mediaElementSource?: AudioNode;
+  ensureWebAudioGraph?: () => boolean;
+  primeByGesture?: () => Promise<void>;
+  refreshAudioGraphSettings?: () => void;
   lipSync?: (mode?: false | string) => unknown;
   play?: () => Promise<unknown>;
   pause?: () => Promise<unknown>;
@@ -180,28 +185,53 @@ function setAudioParamInstant(
   param.value = value;
 }
 
+const lastAutoplayNotAllowedByHandler = new WeakMap<VideoHandler, boolean>();
+
+function isNotAllowedPlaybackError(error: unknown): boolean {
+  const name = String((error as { name?: unknown })?.name ?? "");
+  const message = String(
+    (error as { message?: unknown })?.message ?? error ?? "",
+  );
+  return (
+    name === "NotAllowedError" ||
+    /not allowed by the user agent|user didn't interact|play\(\) request was interrupted/i.test(
+      message,
+    )
+  );
+}
+
 function safeSetPlayerVolume(
   player: AudioPlayerLike | undefined,
   volume: number,
 ): void {
   if (!player) return;
 
+  const targetGain = normalizeGainVolume(volume);
+
+  // ForkNativeAudioPlayer manages GainNode vs HTMLAudioElement volume internally
+  // without quadratic attenuation when both exist.
+  if (typeof player.ensureWebAudioGraph === "function") {
+    player.volume = targetGain;
+    return;
+  }
+
   const gainNode = player.gainNode as GainNodeLike | undefined;
   if (gainNode?.gain) {
-    setAudioParamInstant(
-      gainNode.gain,
-      normalizeGainVolume(volume),
-      gainNode.context,
-    );
+    setAudioParamInstant(gainNode.gain, targetGain, gainNode.context);
+    const media = getPlayerMediaElement(player);
+    if (media && media.volume !== 1) {
+      media.volume = 1;
+    }
+    return;
   }
 
   if (typeof player.volume === "number") {
-    player.volume = normalizeMediaElementVolume(volume);
+    player.volume = normalizeMediaElementVolume(targetGain);
   }
 
   const media = getPlayerMediaElement(player);
   if (media) {
-    media.volume = normalizeMediaElementVolume(volume);
+    media.volume = normalizeMediaElementVolume(targetGain);
   }
 }
 
@@ -209,17 +239,20 @@ function applyTranslationPlaybackVolume(
   player: AudioPlayerLike | undefined,
   volumePercent: number | undefined,
   fallbackVolumePercent: number | undefined,
+  audioBoosterEnabled?: boolean,
 ): void {
-  const nextVolume =
+  const rawVolume =
     typeof volumePercent === "number" && Number.isFinite(volumePercent)
       ? volumePercent
       : fallbackVolumePercent;
 
-  if (typeof nextVolume !== "number" || !Number.isFinite(nextVolume)) {
+  if (typeof rawVolume !== "number" || !Number.isFinite(rawVolume)) {
     return;
   }
 
-  safeSetPlayerVolume(player, nextVolume / 100);
+  const maxAllowedPercent = audioBoosterEnabled ? maxAudioVolume : 100;
+  const clampedPercent = clamp(rawVolume, 0, maxAllowedPercent);
+  safeSetPlayerVolume(player, clampedPercent / 100);
 }
 
 function getPlayerMediaElement(
@@ -335,6 +368,10 @@ function isLikelyAutoplayBlocked(handler: VideoHandler): boolean {
     return true;
   }
 
+  if (lastAutoplayNotAllowedByHandler.get(handler)) {
+    return media.paused;
+  }
+
   return media.paused && hasPlayableMediaState(media);
 }
 
@@ -421,7 +458,10 @@ async function resumePendingAutoplayRecoveryInternal(
   }
 
   clearPendingAutoplayRecoveryState(handler);
+  lastAutoplayNotAllowedByHandler.delete(handler);
+  handler.setupAudioSettings();
   handler.transformBtn("success", localizationProvider.get("disableTranslate"));
+  handler.afterUpdateTranslation(pending.sourceUrl);
   return true;
 }
 
@@ -455,6 +495,8 @@ function markAutoplayRecoveryPending(
         videoId: pending.videoId,
       },
     );
+    if (!event.isTrusted) return;
+    void handler.audioPlayer?.primeByGesture?.();
     void resumePendingAutoplayRecoveryInternal(
       handler,
       `gesture:${event.type}`,
@@ -502,9 +544,13 @@ async function attemptTranslatedPlaybackStart(
   try {
     if (player.play) {
       await player.play();
+      lastAutoplayNotAllowedByHandler.delete(handler);
       return;
     }
   } catch (error) {
+    if (isNotAllowedPlaybackError(error)) {
+      lastAutoplayNotAllowedByHandler.set(handler, true);
+    }
     debug.log("[updateTranslation] player.play() failed", error);
     return;
   }
@@ -527,7 +573,11 @@ async function attemptTranslatedPlaybackStart(
 
   try {
     await media.play();
+    lastAutoplayNotAllowedByHandler.delete(handler);
   } catch (error) {
+    if (isNotAllowedPlaybackError(error)) {
+      lastAutoplayNotAllowedByHandler.set(handler, true);
+    }
     debug.log("[updateTranslation] media.play() failed", error);
   }
 }
@@ -578,7 +628,12 @@ export function syncTranslationPlaybackVolume(this: VideoHandler): void {
     | undefined;
   const nextVolume =
     this.uiManager.votOverlayView?.translationVolumeSlider?.value;
-  applyTranslationPlaybackVolume(player, nextVolume, this.data?.defaultVolume);
+  applyTranslationPlaybackVolume(
+    player,
+    nextVolume,
+    this.data?.defaultVolume,
+    Boolean(this.data?.audioBooster),
+  );
 }
 
 export async function primePlaybackByGesture(
@@ -590,6 +645,7 @@ export async function primePlaybackByGesture(
       this.createPlayer();
     }
 
+    await this.audioPlayer?.primeByGesture?.();
     const result = await resumePlayerAudioContextIfNeeded(this);
     debug.log("[FORK][audio] primed playback context from user gesture", {
       trigger,
@@ -615,7 +671,7 @@ function getAutoVolumeMode(handler: VideoHandler): AutoVolumeMode {
   if (handler.data?.syncVolume || !handler.data?.enabledAutoVolume) {
     return "off";
   }
-  return "classic";
+  return handler.data?.enabledSmartDucking !== false ? "smart" : "classic";
 }
 
 async function resumePlayerAudioContextIfNeeded(
@@ -774,13 +830,31 @@ function ensureSmartDuckingAnalyser(
   player: AudioPlayerLike | undefined,
   media: HTMLMediaElement,
 ): { analyser: AnalyserNode; state: SmartDuckingAnalyserState } | undefined {
-  const audioContext = getSmartDuckingAudioContext(handler);
-  if (!audioContext) return undefined;
-
   let state = smartDuckingAnalyserState.get(handler);
   if (!state) {
     state = {};
     smartDuckingAnalyserState.set(handler, state);
+  }
+
+  // Prefer ForkNativeAudioPlayer's pre-gain AnalyserNode (safe Web Audio graph
+  // already wired to destination when AudioContext is running).
+  player?.ensureWebAudioGraph?.();
+  const managedContext =
+    player?.audioContext ?? getSmartDuckingAudioContext(handler);
+  if (
+    player?.analyserNode &&
+    (!managedContext || managedContext.state === "running")
+  ) {
+    return { analyser: player.analyserNode, state };
+  }
+
+  const audioContext = managedContext;
+  if (!audioContext || audioContext.state !== "running") return undefined;
+
+  // Never create a disconnected MediaElementAudioSourceNode on a raw media
+  // element without an existing player graph, as that mutes native audio output.
+  if (!hasManagedAudioGraph(player)) {
+    return undefined;
   }
 
   if (
@@ -891,6 +965,7 @@ export function stopSmartVolumeDucking(
   }
 
   releaseSmartDuckingAnalyser(handler);
+  handler.smartVolumeManualTarget = undefined;
   writeSmartDuckingRuntime(handler, resetSmartDuckingRuntime());
 }
 
@@ -1009,20 +1084,29 @@ function smartDuckingTick(handler: VideoHandler): void {
     | undefined;
   const media = getPlayerMediaElement(player);
 
+  const effectivePlayerVolume =
+    typeof player?.volume === "number" && Number.isFinite(player.volume)
+      ? player.volume
+      : (media?.volume ?? 1);
+
   const audioIsPlaying =
     !!media &&
     !media.paused &&
     !media.muted &&
-    // Treat near-zero volume as inactive.
-    (media.volume ?? 1) > 0.001;
+    // Treat near-zero volume as inactive (checks player gain, not just media.volume).
+    effectivePlayerVolume > 0.001;
 
   const now = getNowMs();
   const currentVideoVolume = handler.getVideoVolume();
 
   const hostVideo = handler.video;
   const hostVideoActive = !(hostVideo && (hostVideo.paused || hostVideo.ended));
-  const dynamicDuckingTarget =
+  const configuredDuckingTarget =
     clamp(handler.data?.autoVolume ?? defaultAutoVolume, 0, 100) / 100;
+  const dynamicDuckingTarget =
+    typeof handler.smartVolumeManualTarget === "number"
+      ? handler.smartVolumeManualTarget
+      : configuredDuckingTarget;
   handler.smartVolumeDuckingTarget = dynamicDuckingTarget;
   const rms =
     audioIsPlaying && media ? getTranslatedAudioRms(handler, media) : 0;
@@ -1869,10 +1953,10 @@ export async function updateTranslation(
           "[updateTranslation] custom source: translated audio did not auto-start, keeping translation active",
         );
 
-        this.setupAudioSettings();
-        this.afterUpdateTranslation(nextAudioUrl);
         markAutoplayRecoveryPending(this, nextAudioUrl, actionContext);
+        this.setupAudioSettings();
         this.transformBtn("success", getAutoplayRecoveryButtonText());
+        this.afterUpdateTranslation(nextAudioUrl);
 
         return;
       }
@@ -1981,8 +2065,11 @@ export async function translateFunc(
 
   const currentVideoId = VIDEO_ID;
 
-  if (this.lastTranslationVideoId !== currentVideoId) {
-    debug.log("[translateFunc] video changed, recreating player", {
+  if (
+    this.lastTranslationVideoId !== null &&
+    this.lastTranslationVideoId !== currentVideoId
+  ) {
+    debug.log("[translateFunc] video changed, resetting player source", {
       prev: this.lastTranslationVideoId,
       next: currentVideoId,
     });
@@ -2026,9 +2113,8 @@ export async function translateFunc(
     } catch (err) {
       debug.log("[translateFunc] createPlayer failed during video switch", err);
     }
-
-    this.lastTranslationVideoId = currentVideoId;
   }
+  this.lastTranslationVideoId = currentVideoId;
 
   const normalizedTranslationHelp = normalizeTranslationHelp(translationHelp);
   await this.videoManager.ensureDetectedLanguageForTranslation(videoData);
@@ -2131,10 +2217,12 @@ export function isYouTubeHosts(this: VideoHandler) {
 }
 
 export function setupAudioSettings(this: VideoHandler) {
+  this.audioPlayer?.refreshAudioGraphSettings?.();
   applyTranslationPlaybackVolume(
     this.audioPlayer?.player as unknown as AudioPlayerLike | undefined,
     this.uiManager.votOverlayView?.translationVolumeSlider?.value,
     this.data?.defaultVolume,
+    Boolean(this.data?.audioBooster),
   );
 
   const autoVolumeMode = getAutoVolumeMode(this);
@@ -2147,8 +2235,12 @@ export function setupAudioSettings(this: VideoHandler) {
     return;
   }
 
-  const targetVolume =
+  const configuredTarget =
     clamp(this.data.autoVolume ?? defaultAutoVolume, 0, 100) / 100;
+  const targetVolume =
+    typeof this.smartVolumeManualTarget === "number"
+      ? this.smartVolumeManualTarget
+      : configuredTarget;
   this.smartVolumeDuckingTarget = targetVolume;
 
   if (!this.hasActiveSource()) {
@@ -2171,15 +2263,19 @@ export function setupAudioSettings(this: VideoHandler) {
     this.smartVolumeDuckingBaseline = this.getVideoVolume();
   }
 
-  const baseline = this.smartVolumeDuckingBaseline ?? this.getVideoVolume();
-  this.setVideoVolume(Math.min(baseline, targetVolume));
+  const baseline =
+    this.smartVolumeDuckingBaseline ?? this.getVideoVolume() ?? 1;
+  const appliedVolume =
+    typeof this.smartVolumeManualTarget === "number"
+      ? this.smartVolumeManualTarget
+      : Math.min(baseline, targetVolume);
+  this.setVideoVolume(appliedVolume);
 
-  // Keep runtime in a neutral state in constant mode.
-  writeSmartDuckingRuntime(
-    this,
-    initSmartDuckingRuntime(this.smartVolumeDuckingBaseline),
-  );
-  this.smartVolumeIsDucked = true;
+  // Keep runtime in a neutral state in constant mode, recording lastApplied.
+  const runtime = initSmartDuckingRuntime(this.smartVolumeDuckingBaseline);
+  runtime.isDucked = true;
+  runtime.lastApplied = appliedVolume;
+  writeSmartDuckingRuntime(this, runtime);
 }
 
 export function applyManualVideoVolumeOverride(
@@ -2188,7 +2284,28 @@ export function applyManualVideoVolumeOverride(
 ): void {
   if (!this.data?.enabledAutoVolume || !this.hasActiveSource()) return;
 
-  const nextVolume = Math.max(0, Math.min(1, volume01));
+  const nextVolume = clamp(volume01, 0, 1);
+  const mode = getAutoVolumeMode(this);
+
+  if (mode === "smart") {
+    if (this.smartVolumeSpeechGateOpen || this.smartVolumeIsDucked) {
+      this.smartVolumeManualTarget = nextVolume;
+      this.smartVolumeLastApplied = nextVolume;
+      if (
+        typeof this.smartVolumeDuckingBaseline === "number" &&
+        nextVolume > this.smartVolumeDuckingBaseline
+      ) {
+        this.smartVolumeDuckingBaseline = nextVolume;
+      }
+      return;
+    }
+
+    this.smartVolumeDuckingBaseline = nextVolume;
+    this.smartVolumeLastApplied = nextVolume;
+    return;
+  }
+
+  this.smartVolumeManualTarget = nextVolume;
   this.smartVolumeDuckingBaseline = nextVolume;
   this.smartVolumeLastApplied = nextVolume;
 }

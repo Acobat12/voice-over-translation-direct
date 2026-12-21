@@ -40,7 +40,7 @@ export const contentUrl = `https://raw.githubusercontent.com/${repoPath}`;
 export const repositoryUrl = `https://github.com/${repoPath}`;
 
 export const defaultAutoVolume = 15;
-export const maxAudioVolume = 900;
+export const maxAudioVolume = 200;
 export const minLongWaitingCount = 5;
 
 export const defaultTranslationService: "yandexbrowser" | "msedge" =

@@ -360,6 +360,7 @@ export class UIManager {
         }
 
         this.videoHandler.setVideoVolume(volume / 100);
+        this.videoHandler.applyManualVideoVolumeOverride(volume / 100);
         if (!this.data.syncVolume) {
           this.videoHandler.onVideoVolumeSliderSynced(volume);
           return;
@@ -537,7 +538,10 @@ export class UIManager {
     }
   }
 
-  private async startTranslationFlow(videoHandler: VideoHandler) {
+  private async startTranslationFlow(
+    videoHandler: VideoHandler,
+    automatic = false,
+  ) {
     debug.log("[voice-menu] startTranslationFlow called", {
       status: this.votOverlayView?.votButton.status,
       loading: this.votOverlayView?.votButton.loading ?? false,
@@ -572,7 +576,8 @@ export class UIManager {
 
     debug.log("[startTranslationFlow] trying execute translation");
 
-    await videoHandler.primePlaybackByGesture("translate-button");
+    if (!automatic)
+      await videoHandler.primePlaybackByGesture("translate-button");
 
     const videoData = await this.getVideoDataForTranslation(videoHandler);
 
@@ -821,6 +826,7 @@ export class UIManager {
     }
 
     this.videoHandler.setVideoVolume(nextVolume / 100);
+    this.videoHandler.applyManualVideoVolumeOverride(nextVolume / 100);
     if (!this.data.syncVolume) {
       this.videoHandler.onVideoVolumeSliderSynced(nextVolume);
       return;
@@ -902,6 +908,31 @@ export class UIManager {
     });
   }
 
+  applyDriveEnabledAutoVolume(enabled: boolean) {
+    this.data.enabledAutoVolume = enabled;
+    if (this.videoHandler) {
+      this.videoHandler.smartVolumeManualTarget = undefined;
+      this.videoHandler.setupAudioSettings();
+    }
+  }
+
+  applyDriveSmartDucking(enabled: boolean) {
+    this.data.enabledSmartDucking = enabled;
+    if (this.videoHandler) {
+      this.videoHandler.smartVolumeManualTarget = undefined;
+      this.videoHandler.setupAudioSettings();
+    }
+  }
+
+  applyDriveAutoVolume(volume: number) {
+    const nextVolume = clamp(Math.round(volume), 0, 100);
+    this.data.autoVolume = nextVolume;
+    if (this.videoHandler) {
+      this.videoHandler.smartVolumeManualTarget = undefined;
+      this.videoHandler.setupAudioSettings();
+    }
+  }
+
   applyDriveShowVideoSlider(checked: boolean) {
     this.data.showVideoSlider = checked;
 
@@ -914,9 +945,13 @@ export class UIManager {
         return;
       }
 
-      overlayView.videoVolumeSlider.container.hidden =
+      const shouldHide =
         !this.data.showVideoSlider ||
         overlayView.votButton.status !== "success";
+      if (!shouldHide) {
+        this.videoHandler?.syncVideoVolumeSlider();
+      }
+      overlayView.videoVolumeSlider.hidden = shouldHide;
     });
   }
 
@@ -927,6 +962,7 @@ export class UIManager {
   }
 
   private updateTranslationVolumeRange() {
+    this.videoHandler?.audioPlayer?.refreshAudioGraphSettings?.();
     this.withInitializedOverlayView((overlayView) => {
       if (!overlayView.translationVolumeSlider) {
         return;
@@ -937,6 +973,10 @@ export class UIManager {
       overlayView.translationVolumeSlider.max = maxVolume;
       const nextVolume = clamp(currentVolume, 0, maxVolume);
       overlayView.translationVolumeSlider.value = nextVolume;
+      if (this.data.defaultVolume !== nextVolume) {
+        this.data.defaultVolume = nextVolume;
+        void votStorage.set("defaultVolume", nextVolume);
+      }
       this.videoHandler?.onTranslationVolumeSliderSynced(nextVolume);
       this.videoHandler?.syncTranslationPlaybackVolume();
     });
@@ -1380,7 +1420,23 @@ export class UIManager {
     });
   }
 
-  async handleTranslationBtnClick(preserveYouTubeReprocess = false) {
+  // Automatic startup must never toggle an already active translation off.
+  async startAutomaticTranslation(): Promise<boolean> {
+    const handler = this.videoHandler;
+    if (!handler || !this.votOverlayView?.isInitialized()) return false;
+    if (handler.hasActiveSource()) return true;
+    await this.handleTranslationBtnClick(false, true);
+    return (
+      handler.hasActiveSource() ||
+      handler.isAwaitingAutoplayRecovery() ||
+      Boolean(handler.activeTranslation)
+    );
+  }
+
+  async handleTranslationBtnClick(
+    preserveYouTubeReprocess = false,
+    automatic = false,
+  ) {
     if (!this.votOverlayView?.isInitialized()) {
       throw new Error("[FORK] OverlayView isn't initialized");
     }
@@ -1411,6 +1467,7 @@ export class UIManager {
 
     // Реально выключаем только если перевод уже играет
     if (videoHandler.hasActiveSource()) {
+      if (automatic) return this;
       debug.log("[handleTranslationBtnClick] stop active translation");
       await videoHandler.stopTranslation();
       return this;
@@ -1425,18 +1482,19 @@ export class UIManager {
       return this;
     }
 
-    return this.runTranslationAction(videoHandler);
+    return this.runTranslationAction(videoHandler, undefined, automatic);
   }
 
   private async runTranslationAction(
     videoHandler: VideoHandler,
     onFailure?: () => void,
+    automatic = false,
   ) {
     const actionGeneration = ++this.translationActionGeneration;
     this.translationActionInFlight = true;
 
     try {
-      await this.startTranslationFlow(videoHandler);
+      await this.startTranslationFlow(videoHandler, automatic);
     } catch (err) {
       onFailure?.();
       if (this.isAbortError(err)) {
