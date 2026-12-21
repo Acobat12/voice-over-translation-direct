@@ -785,46 +785,85 @@ export class ForkNativeAudioPlayer {
     const a = this.audio,
       v = this.video;
   }
-lipSync(mode = false) {
-			if (!this.source || this.selecting) return this;
-			if (mode === "pause") this.useLocal();
-			const v = this.video, a = this.audio;
-			if (mode === "waiting" || mode === "seeking") this.buffering = true;
-			if (mode === "playing" || mode === "seeked" || mode === "play") this.buffering = false;
-const drift = v.currentTime - a.currentTime;
-const baseRate = v.playbackRate;
+lipSync(mode: string | false = false) {
+    if (!this.source || this.selecting) return this;
 
-const active =
-    !v.paused &&
-    !v.ended &&
-    !v.seeking &&
-    !this.buffering;
+    if (mode === "pause") this.useLocal();
 
-const correction =
-    active && Number.isFinite(drift) &&
-    Math.abs(drift) > 0.05
-        ? Math.max(-0.1, Math.min(0.1, drift * 0.2))
-        : 0;
+    const v = this.video;
+    const a = this.audio;
 
-const targetRate = baseRate * (1 + correction);
+    if (mode === "waiting" || mode === "seeking") {
+        this.buffering = true;
+    }
 
-if (Math.abs(a.playbackRate - targetRate) > 0.005) {
-    a.playbackRate = targetRate;
+    if (
+        mode === "playing" ||
+        mode === "seeked" ||
+        mode === "play"
+    ) {
+        this.buffering = false;
+    }
+
+    // Принудительная синхронизация только при
+    // перемотке или загрузке источника.
+    if (
+        a.readyState >= 1 &&
+        Number.isFinite(v.currentTime) &&
+        (mode === "seeked" || mode === "loadedmetadata")
+    ) {
+        try {
+            a.currentTime = v.currentTime;
+        } catch {}
+    }
+
+    const drift = v.currentTime - a.currentTime;
+    const baseRate = v.playbackRate;
+
+    const active =
+        !v.paused &&
+        !v.ended &&
+        !v.seeking &&
+        !a.seeking &&
+        !a.paused &&
+        a.readyState >= 2 &&
+        !this.buffering;
+
+    const correction =
+        active &&
+        Number.isFinite(drift) &&
+        Math.abs(drift) > 0.1
+            ? Math.max(-0.05, Math.min(0.05, drift * 0.1))
+            : 0;
+
+    const targetRate = baseRate * (1 + correction);
+
+    if (
+        Math.abs(a.playbackRate - targetRate) > 0.015 ||
+        ((mode === "ratechange" || correction === 0) &&
+            a.playbackRate !== targetRate)
+    ) {
+        a.playbackRate = targetRate;
+    }
+
+    if (
+        v.paused ||
+        v.ended ||
+        v.seeking ||
+        this.buffering ||
+        mode === "emptied"
+    ) {
+        a.pause();
+    } else if (
+        mode !== "timeupdate" &&
+        mode !== "ratechange"
+    ) {
+        this.play().catch(() => {});
+    }
+
+    return this;
 }
-
-if (
-    a.readyState >= 1 &&
-    Number.isFinite(v.currentTime) &&
-    ["seeked", "cache", "loadedmetadata"].includes(mode)
-) {
-    try {
-        a.currentTime = v.currentTime;
-    } catch {}
-}
-			if (v.paused || v.ended || v.seeking || this.buffering || mode === "emptied") a.pause();
-			else if (mode !== "timeupdate" && mode !== "ratechange") this.play().catch(() => {});
-			return this;
-		}  async play(): Promise<this> {
+  async play(): Promise<this> {
     const generation = this.sourceGeneration;
     if (this.selecting) await this.selecting;
     if (generation !== this.sourceGeneration) return this;
@@ -855,11 +894,6 @@ if (
         this.buffering
       )
         return this;
-      if (Number.isFinite(this.video.currentTime)) {
-        try {
-          this.audio.currentTime = this.video.currentTime;
-        } catch {}
-      }
       await this.audio.play();
       return this;
     })();
