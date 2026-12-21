@@ -63,7 +63,25 @@
 
 > All rights to the original software belong to their respective owners. This extension is not affiliated with the original rights holders.
 
-This fork extends voice-over video translation in the browser. It is based on the original VOT project and uses the **[Yandex.Translate][yatranslate-link]** translation service. The fork is maintained by [Acobat12](https://github.com/Acobat12).
+This fork extends voice-over video translation in the browser. It is based on the [original Voice Over Translation project](https://github.com/ilyhalight/voice-over-translation) and uses the **[Yandex.Translate][yatranslate-link]** translation service.
+
+## VOT on Android without a browser extension
+
+**[VOTandTube](https://github.com/Acobat12/VOTandTube)** is a separate Android app based on NewPipe with built-in voice-over translation. Videos can be played and translated directly in the app, without installing a browser extension, Tampermonkey, or userscripts.
+
+The app offers ad-free YouTube playback, standard and natural voices, and support for selected additional video services. Translation requires an internet connection and access to external Yandex services. Some operations, such as account sign-in, may open the system browser.
+
+**[Download the APK and read the instructions](https://github.com/Acobat12/VOTandTube).**
+
+## Run your own Universal Media Proxy
+
+**[Universal Media Proxy (UMP)](https://github.com/Acobat12/universal-media-proxy)** is a separate server project you can deploy on your own VPS when needed and use with a compatible VOT configuration.
+
+UMP helps retrieve and stream media from supported websites, including HTTP Range requests and caching. An optional VOT API Proxy can also be enabled.
+
+**UMP does not perform speech recognition, translation, or voice synthesis:** translation still relies on the external Yandex service. Running your own proxy does not guarantee that every site or video will work. Integration with VOT may require configuration or source-code changes; not all VOT versions work with it out of the box.
+
+[UMP repository](https://github.com/Acobat12/universal-media-proxy) · [VOT setup guide (Russian)](https://github.com/Acobat12/universal-media-proxy/blob/main/docs/VOT_QUICKSTART_RU.md)
 
 ## Known extension conflicts
 
