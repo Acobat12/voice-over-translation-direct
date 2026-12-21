@@ -1,4 +1,91 @@
-﻿# 1.11.3
+# История изменений Voice Over Translation [FORK]
+
+Краткая история опубликованных выпусков. Полные описания доступны по ссылкам на релизы.
+
+## [1.11.8.32](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.32) — 2026-12-21
+
+Стабилизация Safari и синхронизации при изменении скорости; восстановление Smart Ducking вне Safari; усиление до 200% с лимитером; исправления ручной и автоматической громкости, Google Drive, автосохранения и синхронизации настроек кеша. В Safari усиление выше 100% и Smart Ducking не поддерживаются.
+
+## [1.11.8.30](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.30) — 2026-12-07
+
+Потоковая загрузка Cloud Mail.ru, обработка повторных запросов; исключение mail.tm для устранения конфликта.
+
+## [1.11.8.29](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.29) — 2026-12-04
+
+Постоянный аудиокеш IndexedDB с настройками размера и срока хранения, управлением записями и прогрессом; независимые запросы субтитров и кеширование; исправление повторного нажатия в Firefox, резервная загрузка и восстановление аудио.
+
+## [1.11.8.9](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.9) — 2026-11-28
+
+Восстановление совместимости сайтов, включая Cloud Mail.ru; исправление принудительной маршрутизации через UMP.
+
+## [1.11.8.8](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.8) — 2026-11-27
+
+Рефакторинг YouTube и SABR, исправления TypeScript и Biome, уведомления Chrome, обновление локализации 62 языков.
+
+## [1.11.8.6](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.6) — 2026-11-22
+
+Расширение поддержки сайтов и UMP, включая TikTok, Douyin и экспериментальную поддержку Bilibili.
+
+## [1.11.6.30](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.6.30) — 2026-10-08
+
+Исправление перевода в Firefox для Android.
+
+## [1.11.6.29](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.6.29) — 2026-10-08
+
+Проверка обновлений через GitHub Releases и уведомления в меню; отдельные пакеты для браузеров.
+
+## [1.11.6.26](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.6.26) — 2026-10-07
+
+Поддержка Safari; переработка SABR без авторизации YouTube, резервные источники, увеличенный таймаут загрузки, совместимость с Cloudflare Turnstile.
+
+## [1.11.6.24](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.6.24) — 2026-09-30
+
+Переработка SABR и стабильности получения аудио; при ошибке определения языка рекомендуется ручной выбор.
+
+## [1.11.6.22](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.6.22) — 2026-09-27
+
+WebABR/SABR, отправка аудио частями, исправления длинных аудиодорожек и формирования чанков.
+
+## [1.11.5.18_1.0.7](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.5.18_1.0.7) — 2026-04-26
+
+PublicVideoLauncher 1.0.7: временная публичная ссылка на локальное видео для VOT; Windows, macOS, Linux; инструкции по FFmpeg и браузерным расширениям.
+
+## [1.11.5.3_1.0.3](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.5.3_1.0.3) — 2026-04-21
+
+Тестовая сборка PublicVideoLauncher для Windows.
+
+## [1.11.5.3_1.0.2](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.5.3_1.0.2) — 2026-04-11
+
+PublicVideoLauncher 1.0.2; инструкции по DNS и скрипт dns-switch.ps1 для Windows.
+
+## [1.11.5.3_1.0.1](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.5.3_1.0.1) — 2026-04-11
+
+PublicVideoLauncher 1.0.1; кроссплатформенные пакеты и инструкции по DNS.
+
+## [1.11.5.3](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.5.3) — 2026-04-06
+
+PublicVideoLauncher 1.0.0; публикация локальных видео через временную ссылку.
+
+## [1.11.5](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.5) — 2026-03-29
+
+Исправление имён MP3/SRT в Google Drive, iframe YouTube и метаданных.
+
+## [1.11.4](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.4) — 2026-03-25
+
+Улучшения Яндекс Диска и Google Drive; рекомендации по публичным ссылкам и popup.
+
+## Отдельное Android-приложение
+
+- [v0.29.1-beta](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/v0.29.1-beta) — 2026-10-15: бета VOT на базе NewPipe.
+- [v0.1.0-alpha](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/v0.1.0-alpha) — 2026-10-14: первая экспериментальная сборка.
+
+Дальнейшее развитие: [VOTandTube](https://github.com/Acobat12/VOTandTube).
+
+---
+
+# История оригинального VOT
+
+# 1.11.3
 
 - Исправлена ошибка, из-за которой UI исчезал в полноэкранном режиме
 - Улучшена обработка auto-generated субтитров YouTube: реплики объединяются в более цельные фразы и предложения

@@ -3,7 +3,7 @@
 
 # Contributing guide
 
-If possible, all new code **SHOULD BE** written with TypeScript. **AVOID** comits of files from `dist` folder.
+If possible, all new code **SHOULD BE** written with TypeScript. Avoid committing generated files from `dist/` in ordinary source changes. For fork releases, update the tracked distribution files deliberately and keep them consistent with the source version. Documentation-only changes do not require a rebuild.
 
 ## localization
 
@@ -104,3 +104,20 @@ npx patch-package @vot.js/<package_name>
 ```
 
 **DON'T** use patches from `bun patch` or from any other npm packages. They may not be compatible with `patch-package` and may break when updating the package.
+
+## Fork build and release checks
+
+Run from the repository root with Bun:
+
+```bash
+bun install
+bun run typecheck
+bun run build
+bun run build:chrome
+bun run build:firefox
+bun run build:safari
+```
+
+Userscripts are generated in `dist/`; native packages in `dist-ext/`. Verify the Safari ZIP contains both matching scripts before publishing. Test playback, seeking, speed changes, volume and cache settings in the target browsers. Type checking and successful packaging do not replace runtime testing. At version 1.11.8.32, `bun run test` found no tests and `bun run check:locales` failed because `scripts/check-locales.mjs` was missing; do not treat these checks as passed.
+
+Keep both README languages synchronized and record published changes in `changelog.md`. Preserve upstream attribution.

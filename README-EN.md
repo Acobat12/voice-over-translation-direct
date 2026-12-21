@@ -1,3 +1,4 @@
+<!-- Independent fork of https://github.com/ilyhalight/voice-over-translation -->
 
 <!-- loaders links (website > github > store) -->
 
@@ -377,6 +378,12 @@ If the app or local publishing flow has already downloaded the portable helper t
 
 1. Open [Releases][vot-releases], click `vot-extension-firefox-<version>.xpi`, and confirm installation in Firefox
 
+### Safari installation
+
+Download `vot-safari.user.zip` from [Releases][vot-releases], extract it and install both included userscripts in a compatible manager such as [Userscripts][userscripts-safari]. Do not install the regular userscript alongside the Safari variant.
+
+**Safari limitations:** translated audio amplification above 100% and Smart Ducking are not supported. Allow audio/video autoplay if playback is blocked.
+
 ## List of features:
 
 - Translate videos into Russian, English, or Kazakh from [supported source languages][vot-langs]
@@ -388,7 +395,12 @@ If the app or local publishing flow has already downloaded the portable helper t
 - Save subtitles in `.srt`, `.vtt`, and `.json` formats
 - Save translated audio as `.mp3`
 - Separate volume sliders for original and translated audio
-- Adaptive volume: duck original audio while translated speech is playing
+- Adaptive volume (Smart Ducking): duck original audio while translated speech is playing (not supported in Safari)
+- Translated audio amplification up to 200% with a limiter (except Safari)
+- Dedicated audio engine with playback-rate synchronization and recovery
+- Persistent browser audio cache (IndexedDB) and subtitle caching
+- Fork update notifications via GitHub Releases
+- Interface localization in 62 languages (distinct from translation languages)
 - Limit translation for videos in your native language (language can be selected in the menu)
 - Link translation volume with video volume
 - Limit translation from selected languages
@@ -414,6 +426,18 @@ If the app or local publishing flow has already downloaded the portable helper t
 - **Yandex Disk:** if a video is stored inside a public folder, it is more reliable to open the **file itself** and click **Share** for that file specifically. Public links to an individual file usually work better than links to a file inside a shared public folder.
 - **Translation persistence:** after a successful translation, the result is usually kept in the service cache, so repeated runs for the same video may finish faster.
 - **Google Drive:** on Google Drive, translation may open through a **popup window** with the player. If your browser blocks popups, allow them for Google Drive.
+
+### Cloud Mail.ru
+
+Open the video and click **Share** so the media proxy can access it. Only `.mp4` videos are supported. See [release 1.11.8.30](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.30) for details.
+
+### Local audio cache
+
+The optional IndexedDB cache can reuse previously translated audio without requesting a new translation. Settings include maximum size, retention period, viewing and deleting entries, clearing the cache and download progress. Cache settings are saved automatically and synchronized across sites; cached media itself remains subject to browser storage boundaries and eviction. This is separate from the translation service cache. Subtitle requests can run independently of audio translation and results can be cached.
+
+### YouTube and additional sites
+
+WebABR/SABR audio downloading supports chunked uploads and does not require YouTube login for downloading. If automatic source-language detection fails, select the language manually. The fork also provides a generic HTML5 fallback and optional Universal Media Proxy (UMP) for compatible sources; not every website or protected stream is supported. See [release 1.11.8.6](https://github.com/Acobat12/voice-over-translation-direct/releases/tag/1.11.8.6) and [technical overview](./HOW_IT_WORKS_RU.md) (Russian). The upstream wiki below is not an exhaustive list of fork-specific sites.
 
 ## List of supported sites:
 
@@ -506,6 +530,18 @@ bun install
 
 Userscript artifacts are generated in `dist/`, native extension artifacts in `dist-ext/`.
 
+Additional Bun build commands (from the repository root):
+
+```bash
+bun run typecheck
+bun run build
+bun run build:chrome
+bun run build:firefox
+bun run build:safari
+```
+
+Safari userscripts are generated in `dist/`; Chrome ZIP and Firefox XPI packages are generated in `dist-ext/`.
+
 ## Customization of appearance:
 
 The extension supports appearance customization via Stylus, Stylish, and similar tools.
@@ -591,3 +627,5 @@ Please refer to the [contributing guide](./CONTRIBUTING.md).
 ![popup](images/popup.png)
 >
  Based on [sodapng/voice-over-translation](https://github.com/sodapng/voice-over-translation) project (license MIT)
+
+This is an independent fork of [ilyhalight/voice-over-translation](https://github.com/ilyhalight/voice-over-translation). See the [release history](./changelog.md). The separate Android application is maintained at [VOTandTube](https://github.com/Acobat12/VOTandTube).
