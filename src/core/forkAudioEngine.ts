@@ -785,6 +785,7 @@ export class ForkNativeAudioPlayer {
     const a = this.audio,
       v = this.video;
   }
+private lastRateUpdate = 0;
 lipSync(mode: string | false = false) {
     if (!this.source || this.selecting) return this;
 
@@ -832,19 +833,29 @@ lipSync(mode: string | false = false) {
     const correction =
         active &&
         Number.isFinite(drift) &&
-        Math.abs(drift) > 0.1
-            ? Math.max(-0.05, Math.min(0.05, drift * 0.1))
+        Math.abs(drift) > 0.15
+            ? Math.max(-0.03, Math.min(0.03, drift * 0.1))
             : 0;
 
     const targetRate = baseRate * (1 + correction);
 
-    if (
-        Math.abs(a.playbackRate - targetRate) > 0.015 ||
-        ((mode === "ratechange" || correction === 0) &&
-            a.playbackRate !== targetRate)
-    ) {
+const now = performance.now();
+
+if (
+    mode === "ratechange" ||
+    (
+        now - this.lastRateUpdate >= 1000 &&
+        (
+            Math.abs(a.playbackRate - targetRate) > 0.015 ||
+            (correction === 0 && a.playbackRate !== baseRate)
+        )
+    )
+) {
+    if (a.playbackRate !== targetRate) {
         a.playbackRate = targetRate;
+        this.lastRateUpdate = now;
     }
+}
 
     if (
         v.paused ||
