@@ -5,7 +5,6 @@ import VOTClient from "@vot.js/ext/client";
 import type { ServiceConf } from "@vot.js/ext/types/service";
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
 import type { ClientSession, SessionModule } from "@vot.js/shared/types/secure";
-import Chaimu from "chaimu/client";
 import { initAudioContext } from "chaimu/player";
 import {
   CacheManager,
@@ -21,6 +20,7 @@ import {
   proxyWorkerHostMode1,
   workerHost,
 } from "./config/config";
+import ForkAudioEngine from "./core/forkAudioEngine";
 import { resolveOverlayMountTargets } from "./core/overlayMountTargets";
 import { VOTTranslationHandler } from "./core/translationHandler";
 import { TranslationOrchestrator } from "./core/translationOrchestrator";
@@ -165,7 +165,7 @@ export class VideoHandler {
   /** Proxy-relevant settings the current client was built with. */
   private votClientProxyKey?: string;
   private proxyReadyPromise?: Promise<this>;
-  audioPlayer!: Chaimu;
+  audioPlayer!: ForkAudioEngine;
 
   abortController!: AbortController;
   actionsAbortController!: AbortController;
@@ -688,21 +688,11 @@ export class VideoHandler {
    * @returns {VideoHandler} The VideoHandler instance.
    */
   createPlayer() {
-    const preferAudio = this.getPreferAudio();
-    const audioContext = this.getAudioContext();
-    debug.log("preferAudio:", preferAudio);
-    this.audioPlayer = new Chaimu({
+    if (this.audioPlayer?.player) void this.audioPlayer.player.clear();
+    this.audioPlayer = new ForkAudioEngine({
       video: this.video,
       debug: Boolean(DEBUG_MODE),
-      fetchFn: GM_fetch,
-      fetchOpts: {
-        timeout: 0,
-      },
-      preferAudio,
     });
-    if (preferAudio && audioContext) {
-      (this.audioPlayer as any).audioContext = audioContext;
-    }
     return this;
   }
 
