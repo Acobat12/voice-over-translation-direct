@@ -52,7 +52,6 @@
 [vot-cli-link]: https://github.com/FOSWLY/vot-cli
 [yabrowser-link]: https://browser.yandex.com
 [yatranslate-link]: https://translate.yandex.ru/
-[contributors-link]: https://github.com/Acobat12/voice-over-translation-direct/graphs/contributors
 
 <!-- Content -->
 
@@ -64,7 +63,7 @@
 
 > All rights to the original software belong to their respective owners. This extension is not affiliated with the original rights holders.
 
-Voice-over translation is now available beyond [Yandex Browser][yabrowser-link]. Thanks to the **[Yandex.Translate][yatranslate-link]** team and all [contributors][contributors-link] helping improve this project.
+This fork extends voice-over video translation in the browser. It is based on the original VOT project and uses the **[Yandex.Translate][yatranslate-link]** translation service. The fork is maintained by [Acobat12](https://github.com/Acobat12).
 
 ## Known extension conflicts
 
@@ -73,14 +72,11 @@ Voice-over translation is now available beyond [Yandex Browser][yabrowser-link].
 
 ## Publishing local videos
 
-This fork provides two ways to expose local videos through a temporary public link:
-
-1. **`PublicVideoLauncher`** — a cross-platform desktop app for Windows, macOS, and Linux
-2. **`start_public_video.ps1` / `start_public_video.bat`** — helper scripts for manual launching directly from a video folder
+To expose a local video through a temporary public link, use **`PublicVideoLauncher`**, a cross-platform desktop app for Windows, macOS, and Linux.
 
 > [!IMPORTANT]
 > **`vot.user.js` is required** for local video translation.  
-> Without it, `PublicVideoLauncher` and the helper scripts can expose a local video through a temporary public link, but translation itself will not work.
+> Without it, `PublicVideoLauncher` can expose a local video through a temporary public link, but translation itself will not work.
 
 ### PublicVideoLauncher
 
@@ -376,7 +372,9 @@ If the app or local publishing flow has already downloaded the portable helper t
 
 ### Install Native Extension for Firefox
 
-1. Open [Releases][vot-releases], click `vot-extension-firefox-<version>.xpi`, and confirm installation in Firefox
+**Recommended:** install the extension from [Mozilla Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/vot-%D0%B7%D0%B0%D0%BA%D0%B0%D0%B4%D1%80%D0%BE%D0%B2%D1%8B%D0%B9-%D0%BF%D0%B5%D1%80%D0%B5%D0%B2%D0%BE%D0%B4-%D0%B2%D0%B8%D0%B4%D0%B5%D0%BE/).
+
+**Alternative:** download `vot-extension-firefox-<version>.xpi` from [GitHub Releases][vot-releases] and install it through Firefox if the browser accepts the package. Updates may reach Mozilla's add-on store later than GitHub releases due to the review process.
 
 ### Safari installation
 
@@ -392,7 +390,7 @@ Download `vot-safari.user.zip` from [Releases][vot-releases], extract it and ins
 - Smart subtitle layout that adapts line width and text size to player dimensions
 - Display AI-generated subtitles
 - Display site-provided subtitles (for example, auto-translated YouTube subtitles)
-- Save subtitles in `.srt`, `.vtt`, and `.json` formats
+- Save subtitles in `.srt`, `.vtt`, `.ass`, and `.json` formats
 - Save translated audio as `.mp3`
 - Separate volume sliders for original and translated audio
 - Adaptive volume (Smart Ducking): duck original audio while translated speech is playing (not supported in Safari)
