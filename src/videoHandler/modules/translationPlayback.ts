@@ -1,5 +1,11 @@
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
 
+import {
+  discardForkAudio,
+  forgetForkAudio,
+  lookupForkAudio,
+  rememberForkAudio,
+} from "../../core/forkAudioEngine";
 import { isTranslationDownloadHost } from "../../core/hostPolicies";
 import { notifyTranslationFailureIfNeeded } from "../../core/translationErrors";
 import { t } from "../../localization/localizationProvider";
@@ -254,6 +260,51 @@ async function requestApplyAndCacheTranslation(
     onTranslationWaiting?: () => void;
   },
 ): Promise<TranslationAudioResult | null> {
+  const alias = JSON.stringify([
+    options.videoData.host,
+    options.videoData.url,
+    options.cacheKey,
+  ]);
+  const signal = self.actionsAbortController.signal;
+  let cachedApplied = false;
+  const cached = await lookupForkAudio(alias, signal, () => {
+    forgetForkAudio(alias);
+    if (cachedApplied && !self.isActionStale(options.actionContext)) {
+      void self
+        .refreshTranslationAudio()
+        .catch((error) =>
+          console.warn("[FORK][AudioCache] recovery failed", error),
+        );
+    }
+  });
+  if (cached) {
+    try {
+      if (self.isActionStale(options.actionContext)) return null;
+      await self.updateTranslation(
+        cached.url,
+        options.actionContext,
+        cached.usedLivelyVoice,
+      );
+      if (self.isActionStale(options.actionContext)) return null;
+      const player = self.audioPlayer.player as { hasLocalCache?: boolean };
+      if (player.hasLocalCache) {
+        cachedApplied = true;
+        const result = {
+          url: cached.url,
+          usedLivelyVoice: cached.usedLivelyVoice,
+        };
+        if (options.onBeforeCache) await options.onBeforeCache(result);
+        return result;
+      }
+    } catch (error) {
+      console.warn("[FORK][AudioCache] cached playback failed", error);
+    } finally {
+      discardForkAudio(cached.url);
+    }
+    forgetForkAudio(alias);
+  }
+  if (self.isActionStale(options.actionContext)) return null;
+
   const translateRes = await requestTranslationAudio(self.translationHandler, {
     videoData: options.videoData,
     requestLang: options.requestLang,
@@ -278,6 +329,12 @@ async function requestApplyAndCacheTranslation(
   if (options.onBeforeCache) {
     await options.onBeforeCache(translateRes);
   }
+
+  rememberForkAudio(
+    alias,
+    self.audioPlayer.player.src,
+    translateRes.usedLivelyVoice,
+  );
 
   setTranslationCacheValue({
     cacheKey: options.cacheKey,
