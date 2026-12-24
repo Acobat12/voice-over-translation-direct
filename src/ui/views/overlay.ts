@@ -4,6 +4,7 @@ import type { VideoHandler } from "../..";
 import { maxAudioVolume } from "../../config/config";
 import { EventImpl } from "../../core/eventImpl";
 import { localizationProvider } from "../../localization/localizationProvider";
+import { getSummaryLocaleStrings } from "../../summarizer/i18n";
 import type { Direction, Position } from "../../types/components/votRail";
 import type { StorageData } from "../../types/storage";
 import type { ButtonLayout, OverlayMount } from "../../types/uiManager";
@@ -87,6 +88,7 @@ export class OverlayView {
       OverlayViewEventMap["click:restoreTranslation"]
     >(),
     "click:subtitles": new EventImpl<OverlayViewEventMap["click:subtitles"]>(),
+    "click:summary": new EventImpl<OverlayViewEventMap["click:summary"]>(),
     "select:voiceMode": new EventImpl<
       OverlayViewEventMap["select:voiceMode"]
     >(),
@@ -442,8 +444,18 @@ export class OverlayView {
     }
     if (this.useRailLayout && this.votButton instanceof VOTRail) {
       this.votButton.showSubtitlesButton(true);
+      this.votButton.showSummaryButton(true);
+      const targetSummaryLang =
+        this.videoHandler?.summarizerController?.resolveTargetSummaryLanguage() ||
+        this.data.responseLanguage ||
+        this.videoHandler?.translateToLang ||
+        localizationProvider.lang ||
+        globalThis.navigator?.language ||
+        "en";
+      const summaryStrings = getSummaryLocaleStrings(targetSummaryLang);
       this.votButton.setButtonLabels({
         subtitles: localizationProvider.get("VOTSubtitles"),
+        summary: `${summaryStrings.buttonLabel} (YandexGPT)`,
         pip: "Picture in picture",
         menu: localizationProvider.get("VOTSettings"),
       });
@@ -799,6 +811,16 @@ export class OverlayView {
     return this;
   }
 
+  syncSummaryButtonUi(state: "off" | "loading" | "on" = "off"): this {
+    if (!this.useRailLayout || !(this.votButton instanceof VOTRail)) {
+      return this;
+    }
+
+    this.votButton.showSummaryButton(true);
+    this.votButton.setSummaryState(state);
+    return this;
+  }
+
   private setVoiceModeMenuOpen(open: boolean): void {
     if (
       !this.voiceModeMenu ||
@@ -1109,6 +1131,28 @@ export class OverlayView {
       this.votButton.subtitlesButton.addEventListener(
         "keydown",
         activateOnKey(handleOpenSubtitles),
+        { signal },
+      );
+
+      const handleSummaryClick = () => {
+        this.setVoiceModeMenuOpen(false);
+        closeMenu();
+        this.events["click:summary"].dispatch();
+      };
+
+      this.votButton.summaryButton.addEventListener(
+        "click",
+        (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          handleSummaryClick();
+        },
+        { signal },
+      );
+
+      this.votButton.summaryButton.addEventListener(
+        "keydown",
+        activateOnKey(handleSummaryClick),
         { signal },
       );
     }

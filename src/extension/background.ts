@@ -79,6 +79,7 @@ const MAX_INLINE_BINARY_RESPONSE_BYTES = 512 * 1024;
 const DNR_RULE_ID_YANDEX_HEADERS = 9001;
 const DNR_RULE_ID_YOUTUBEI_ORIGIN = 9002;
 const DNR_RULE_ID_GOOGLEVIDEO_HEADERS = 9003;
+const DNR_RULE_ID_YANDEX_SUMMARY_HEADERS = 9004;
 const dnrAppliedSignatures = new Map<number, string>();
 let dnrRuleUpdateQueue: Promise<void> = Promise.resolve();
 
@@ -317,6 +318,55 @@ async function ensureDnrOriginStripRuleForYoutubei(url: string): Promise<void> {
   };
 
   await queueDnrSessionRuleUpdate(DNR_RULE_ID_YOUTUBEI_ORIGIN, signature, rule);
+}
+
+function isYandexSummaryUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      parsed.protocol === "https:" &&
+      (host === "300.ya.ru" || host.endsWith(".300.ya.ru"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function ensureDnrOriginStripRuleForYandexSummary(
+  url: string,
+): Promise<void> {
+  if (!hasDnr()) return;
+  if (!isYandexSummaryUrl(url)) return;
+
+  const requestHeaders: DnrRequestHeader[] = [
+    { header: "Origin", operation: "remove" },
+    { header: "Referer", operation: "remove" },
+  ];
+  const signature = JSON.stringify({
+    v: 1,
+    headers: signatureFromDnrRequestHeaders(requestHeaders),
+  });
+
+  const rule = {
+    id: DNR_RULE_ID_YANDEX_SUMMARY_HEADERS,
+    priority: 1,
+    action: {
+      type: "modifyHeaders",
+      requestHeaders,
+    },
+    condition: {
+      urlFilter: "||300.ya.ru/",
+      resourceTypes: ["xmlhttprequest"],
+      tabIds: [-1],
+    },
+  };
+
+  await queueDnrSessionRuleUpdate(
+    DNR_RULE_ID_YANDEX_SUMMARY_HEADERS,
+    signature,
+    rule,
+  );
 }
 
 async function ensureDnrStripRuleForGooglevideo(url: string): Promise<void> {
@@ -639,6 +689,7 @@ ext?.runtime?.onConnect?.addListener?.((port: unknown) => {
       try {
         await ensureDnrStripRuleForGooglevideo(url);
         await ensureDnrOriginStripRuleForYoutubei(url);
+        await ensureDnrOriginStripRuleForYandexSummary(url);
         await ensureDnrHeaderRuleForYandex(url, forbiddenHeaders);
       } catch (e) {
         console.warn(

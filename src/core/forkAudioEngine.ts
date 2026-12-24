@@ -390,7 +390,10 @@ export function forgetForkAudio(alias: string) {
   } catch {}
 }
 
-const preparedAudio = new Map<string, { key: string; failed: () => void }>();
+const preparedAudio = new Map<
+  string,
+  { key: string; blob: Blob; failed: () => void }
+>();
 export async function lookupForkAudio(
   alias: string,
   signal: AbortSignal,
@@ -427,7 +430,7 @@ export async function lookupForkAudio(
       });
       if (signal.aborted) return null;
       const url = URL.createObjectURL(blob);
-      preparedAudio.set(url, { key: record.key, failed });
+      preparedAudio.set(url, { key: record.key, blob, failed });
       pinAudio(record.key);
       console.info("[FORK][AudioCache] cache hit before API", {
         bytes: blob.size,
@@ -523,9 +526,92 @@ export class ForkNativeAudioPlayer {
   private cacheTask: Promise<void> | null = null;
   private fallbackUrl = "";
   private lastRateUpdate = 0;
+  private rmsTimeline: Float32Array | null = null;
+  private readonly rmsWindowSec = 0.05;
 
   private readonly getAudioContextFn?: () => AudioContext | undefined;
   private readonly shouldUseWebAudioFn?: () => boolean;
+
+  getCurrentRms(): number | undefined {
+    const timeline = this.rmsTimeline;
+    if (!timeline || timeline.length === 0) {
+      return undefined;
+    }
+    const a = this.audio;
+    if (a.paused || a.ended || a.readyState < 2) {
+      return 0;
+    }
+    const idx = Math.floor(Math.max(0, a.currentTime) / this.rmsWindowSec);
+    if (idx < 0 || idx >= timeline.length) {
+      return 0;
+    }
+    return timeline[idx];
+  }
+
+  private scheduleRmsTimelineAnalysis(blob: Blob, generation: number): void {
+    // Only needed when Web Audio AnalyserNode isn't attached (e.g. Safari or suspended ctx)
+    if (this.webAudioAttached || this.rmsTimeline) return;
+    if (!blob || blob.size === 0 || blob.size > 45 * 1048576) return;
+
+    const OfflineCtx =
+      globalThis.OfflineAudioContext ??
+      (
+        globalThis as typeof globalThis & {
+          webkitOfflineAudioContext?: typeof OfflineAudioContext;
+        }
+      ).webkitOfflineAudioContext;
+    if (typeof OfflineCtx !== "function") return;
+
+    void (async () => {
+      try {
+        const arrayBuffer = await blob.arrayBuffer();
+        if (generation !== this.sourceGeneration) return;
+        const offline = new OfflineCtx(1, 1, 44100);
+        const decoded = await offline.decodeAudioData(arrayBuffer);
+        if (generation !== this.sourceGeneration) return;
+
+        const sampleRate = decoded.sampleRate || 44100;
+        const windowSamples = Math.max(
+          1,
+          Math.round(sampleRate * this.rmsWindowSec),
+        );
+        const totalLength = decoded.length;
+        const channels = Math.min(decoded.numberOfChannels, 2);
+        if (totalLength <= 0 || channels <= 0) return;
+
+        const ch0 = decoded.getChannelData(0);
+        const ch1 = channels > 1 ? decoded.getChannelData(1) : null;
+        const bucketCount = Math.ceil(totalLength / windowSamples);
+        const timeline = new Float32Array(bucketCount);
+
+        for (let bucket = 0; bucket < bucketCount; bucket += 1) {
+          const start = bucket * windowSamples;
+          const end = Math.min(totalLength, start + windowSamples);
+          const count = end - start;
+          if (count <= 0) continue;
+          let sumSq = 0;
+          if (ch1) {
+            for (let i = start; i < end; i += 1) {
+              const s = 0.5 * (ch0[i] + ch1[i]);
+              sumSq += s * s;
+            }
+          } else {
+            for (let i = start; i < end; i += 1) {
+              const s = ch0[i];
+              sumSq += s * s;
+            }
+          }
+          timeline[bucket] = Math.sqrt(sumSq / count);
+        }
+
+        if (generation === this.sourceGeneration) {
+          this.rmsTimeline = timeline;
+        }
+      } catch {
+        // Ignore offline decode unsupported codecs.
+      }
+    })();
+  }
 
   private setMediaElementSrc(targetUrl: string): void {
     this.audio.muted = false;
@@ -897,11 +983,11 @@ export class ForkNativeAudioPlayer {
         throw new Error("Invalid audio blob");
       if (generation !== this.sourceGeneration || controller.signal.aborted)
         return false;
-      this.fallbackUrl = URL.createObjectURL(
-        blob.type.startsWith("audio/")
-          ? blob
-          : new Blob([blob], { type: "audio/mpeg" }),
-      );
+      const typedBlob = blob.type.startsWith("audio/")
+        ? blob
+        : new Blob([blob], { type: "audio/mpeg" });
+      this.fallbackUrl = URL.createObjectURL(typedBlob);
+      this.scheduleRmsTimelineAnalysis(typedBlob, generation);
       this.setMediaElementSrc(this.fallbackUrl);
       console.info("[FORK][NativeAudio] recovery MP3 loaded", {
         status: response.status,
@@ -938,6 +1024,7 @@ export class ForkNativeAudioPlayer {
     if (this.localUrl) URL.revokeObjectURL(this.localUrl);
     this.localUrl = "";
     this.localFailed = false;
+    this.rmsTimeline = null;
   }
 
   private async cacheAudio(
@@ -992,6 +1079,7 @@ export class ForkNativeAudioPlayer {
           if (controller.signal.aborted || generation !== this.sourceGeneration)
             return;
           this.localUrl = URL.createObjectURL(blob);
+          this.scheduleRmsTimelineAnalysis(blob, generation);
           console.info("[FORK][AudioCache] cache hit; remote download skipped");
           select(this.localUrl);
           record.used = Date.now();
@@ -1055,12 +1143,13 @@ export class ForkNativeAudioPlayer {
           generation !== this.sourceGeneration
         )
           return;
-        this.localUrl = URL.createObjectURL(new Blob(parts, { type }));
+        const memBlob = new Blob(parts, { type });
+        this.localUrl = URL.createObjectURL(memBlob);
+        this.scheduleRmsTimelineAnalysis(memBlob, generation);
         console.info("[FORK][AudioCache] temporary download complete", {
           bytes: size,
         });
-        if (this.video.paused || isSafari || this.video.playbackRate !== 1)
-          this.useLocal();
+        if (this.video.paused || this.video.playbackRate !== 1) this.useLocal();
         return;
       }
       console.info("[FORK][AudioCache] cache miss; downloading");
@@ -1161,9 +1250,9 @@ export class ForkNativeAudioPlayer {
       )
         return;
       this.localUrl = URL.createObjectURL(blob);
+      this.scheduleRmsTimelineAnalysis(blob, generation);
       console.info("[FORK][AudioCache] complete", { bytes: blob.size });
-      if (this.video.paused || isSafari || this.video.playbackRate !== 1)
-        this.useLocal();
+      if (this.video.paused || this.video.playbackRate !== 1) this.useLocal();
     } catch (error) {
       if (!controller.signal.aborted)
         console.warn(
@@ -1577,6 +1666,7 @@ export class ForkNativeAudioPlayer {
       this.pinnedKey = prepared.key;
       this.localUrl = url;
       this.offlineFailure = prepared.failed;
+      this.scheduleRmsTimelineAnalysis(prepared.blob, generation);
       this.setMediaElementSrc(url);
       this.ensureWebAudioGraph();
       this.applyVolumeToNodes();

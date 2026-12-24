@@ -10,6 +10,7 @@ import {
 } from "../../config/config";
 import { isMobileYouTubeLikeSite } from "../../core/hostPolicies";
 import type { VideoHandler } from "../../index";
+import { VOTSummarizerController } from "../../summarizer/controller";
 import type { LanguageSelectKey } from "../../types/components/select";
 import debug from "../../utils/debug";
 import { GM_fetch, isProxyOnlyExtension, isSupportGMXhr } from "../../utils/gm";
@@ -154,6 +155,10 @@ export async function init(this: VideoHandler) {
   // Initialize UI elements and events.
   this.uiManager.initUI();
   this.uiManager.initUIEvents();
+  if (!this.summarizerController) {
+    this.summarizerController = new VOTSummarizerController(this);
+  }
+  this.summarizerController.init();
 
   if (isMobileYouTubeLikeSite(this.site)) {
     // Mobile/music YouTube does not have a reliable hover lifecycle, so keep

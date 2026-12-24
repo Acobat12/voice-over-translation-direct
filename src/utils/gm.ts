@@ -8,6 +8,7 @@ import { getErrorMessage, isAbortError, makeAbortError } from "./errors";
 import { getHeaders } from "./utils";
 
 const YANDEX_API_HOST = "api.browser.yandex.ru";
+const YANDEX_SUMMARY_HOST = "300.ya.ru";
 const GOOGLEVIDEO_HOST_SUFFIX = "googlevideo.com";
 const VOT_BACKEND_HOST_SUFFIX = "toil.cc";
 const WORKERS_DEV_HOST_SUFFIX = "workers.dev";
@@ -95,6 +96,7 @@ function shouldUseGmXhr(
     const lowerUrl = url.toLowerCase();
     return (
       lowerUrl.includes(YANDEX_API_HOST) ||
+      lowerUrl.includes(YANDEX_SUMMARY_HOST) ||
       lowerUrl.includes(GOOGLEVIDEO_HOST_SUFFIX) ||
       lowerUrl.includes(VOT_BACKEND_HOST_SUFFIX) ||
       lowerUrl.includes(WORKERS_DEV_HOST_SUFFIX) ||
@@ -105,6 +107,7 @@ function shouldUseGmXhr(
 
   return (
     isHostOrSubdomain(host, YANDEX_API_HOST) ||
+    isHostOrSubdomain(host, YANDEX_SUMMARY_HOST) ||
     isHostOrSubdomain(host, GOOGLEVIDEO_HOST_SUFFIX) ||
     isHostOrSubdomain(host, VOT_BACKEND_HOST_SUFFIX) ||
     isHostOrSubdomain(host, WORKERS_DEV_HOST_SUFFIX) ||

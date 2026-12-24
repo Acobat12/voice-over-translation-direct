@@ -480,12 +480,7 @@ function markAutoplayRecoveryPending(
   };
 
   const abortController = new AbortController();
-  const gestureEvents = [
-    "pointerdown",
-    "touchstart",
-    "click",
-    "keydown",
-  ] as const;
+  const gestureEvents = ["click", "touchend", "keydown"] as const;
   const onUserGesture = (event: Event) => {
     debug.log(
       "[FORK][audio] user gesture detected while autoplay recovery is pending",
@@ -496,6 +491,19 @@ function markAutoplayRecoveryPending(
       },
     );
     if (!event.isTrusted) return;
+    const target = event.target;
+    const votButtonContainer =
+      handler.uiManager?.votOverlayView?.votButton?.container;
+    if (
+      target instanceof Node &&
+      votButtonContainer instanceof Node &&
+      votButtonContainer.contains(target)
+    ) {
+      // Let VOT button's own click handler run resumePendingAutoplayRecovery("button")
+      // so capture-phase recovery doesn't race with bubble-phase toggle.
+      void handler.audioPlayer?.primeByGesture?.();
+      return;
+    }
     void handler.audioPlayer?.primeByGesture?.();
     void resumePendingAutoplayRecoveryInternal(
       handler,
@@ -1028,8 +1036,12 @@ function getTranslatedAudioRms(
   media: HTMLMediaElement,
 ): number | undefined {
   const player = handler.audioPlayer?.player as unknown as
-    | AudioPlayerLike
+    | (AudioPlayerLike & { getCurrentRms?: () => number | undefined })
     | undefined;
+  const precomputedRms = player?.getCurrentRms?.();
+  if (typeof precomputedRms === "number" && Number.isFinite(precomputedRms)) {
+    return precomputedRms;
+  }
   const analyserBundle = ensureSmartDuckingAnalyser(handler, player, media);
   if (!analyserBundle) return undefined;
 

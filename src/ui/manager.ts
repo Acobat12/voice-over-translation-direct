@@ -213,6 +213,11 @@ export class UIManager {
       container: this.getSubtitlesMountContainer(),
       tooltipLayoutRoot: mount.tooltipLayoutRoot,
     });
+    if (this.votGlobalPortal) {
+      this.videoHandler?.summarizerController?.updateMount(
+        this.votGlobalPortal,
+      );
+    }
 
     return this;
   }
@@ -285,6 +290,17 @@ export class UIManager {
           await this.videoHandler.toggleSubtitlesForCurrentLangPair();
         } catch (err) {
           debug.warn("[FORK] Failed to toggle subtitles", err);
+        }
+      })
+      .addEventListener("click:summary", async () => {
+        if (!this.videoHandler?.summarizerController) {
+          return;
+        }
+
+        try {
+          await this.videoHandler.summarizerController.toggleOrSummarize();
+        } catch (err) {
+          debug.warn("[FORK] Failed to toggle video summary", err);
         }
       })
       .addEventListener("click:settings", async () => {
@@ -384,8 +400,15 @@ export class UIManager {
         }
 
         this.runDetached(
-          this.videoHandler.changeSubtitlesLang(data),
+          this.videoHandler.changeSubtitlesLang(data).then(() => {
+            this.videoHandler?.summarizerController?.onTargetLanguageChanged();
+          }),
           "Failed to change subtitles language",
+        );
+      })
+      .addEventListener("select:toLanguage", (language) => {
+        this.videoHandler?.summarizerController?.onTargetLanguageChanged(
+          String(language),
         );
       });
   }
@@ -1186,6 +1209,12 @@ export class UIManager {
       })
       .addEventListener("select:menuLanguage", async () => {
         await this.reloadMenu();
+        if (this.votGlobalPortal) {
+          this.videoHandler?.summarizerController?.updateMount(
+            this.votGlobalPortal,
+          );
+        }
+        this.videoHandler?.summarizerController?.onTargetLanguageChanged();
       })
       .addEventListener("click:bugReport", () => {
         if (!this.videoHandler) {

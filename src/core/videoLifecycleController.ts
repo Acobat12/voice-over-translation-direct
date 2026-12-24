@@ -391,7 +391,13 @@ export class VideoLifecycleController {
       });
       this.scheduleAutoRetry(this.lifecycleGeneration, sourceKey);
       if (this.shouldDeferAutoStartup()) {
+        if (this.host.data.autoTranslate && this.host.firstPlay) {
+          this.scheduleDeferredAutoStartup(this.lifecycleGeneration, sourceKey);
+        }
         return;
+      }
+      if (this.host.data.autoTranslate && this.host.firstPlay) {
+        await this.host.translationOrchestrator.runAutoTranslationIfEligible();
       }
       await this.runAutoSubtitlesIfEnabled(this.lifecycleGeneration);
       return;

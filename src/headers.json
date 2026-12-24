@@ -1,7 +1,7 @@
 {
   "name": "[FORK] - Voice Over Translation",
   "description": "A small extension that adds a Yandex Browser video translation to other browsers",
-  "version": "1.11.8.32",
+  "version": "1.11.9.2",
   "author": "Toil, SashaXser, MrSoczekXD, mynovelhost, sodapng, Acobat12",
   "namespace": "vot-direct",
   "icon": "https://raw.githubusercontent.com/Acobat12/voice-over-translation-direct/master/src/extension/icons/icon-128.png",
@@ -195,6 +195,8 @@
     "https://gist.githubusercontent.com/ilyhalight/6eb5bb4dffc7ca9e3c57d6933e2452f3/raw/7ab38af2228d0bed13912e503bc8a9ee4b11828d/gm-addstyle-polyfill.js"
   ],
   "connect": [
+    "api.browser.yandex.ru",
+    "300.ya.ru",
     "cloud-api.yandex.com",
     "oauth.yandex.ru",
     "yandex.ru",

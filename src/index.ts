@@ -32,6 +32,7 @@ import { localizationProvider } from "./localization/localizationProvider";
 import type { ProcessedSubtitles } from "./subtitles/processor";
 import type { SubtitleFontFamily } from "./subtitles/types";
 import { SubtitlesWidget } from "./subtitles/widget";
+import type { VOTSummarizerController } from "./summarizer/controller";
 import type { Status } from "./types/components/votRail";
 import type { StorageData } from "./types/storage";
 import type { OverlayMount } from "./types/uiManager";
@@ -274,6 +275,7 @@ export class VideoHandler {
   lifecycleController!: VideoLifecycleController;
   translationHandler!: VOTTranslationHandler;
   videoManager!: VOTVideoManager;
+  summarizerController?: VOTSummarizerController;
 
   // Subtitles received directly from API (Yandex) when available
   yandexSubtitles: ProcessedSubtitles | null = null;
@@ -1239,8 +1241,9 @@ export class VideoHandler {
   /**
    * Called when the video can play.
    */
-  setCanPlay() {
-    return this.lifecycleController.setCanPlay();
+  async setCanPlay() {
+    await this.lifecycleController.setCanPlay();
+    this.summarizerController?.syncForVideoChange();
   }
 
   isOverlayInteractiveNode(node: unknown): boolean {
@@ -1969,6 +1972,8 @@ export class VideoHandler {
       this.subtitlesWidget = undefined;
     }
     this.interactionChecker?.destroy();
+    this.summarizerController?.destroy();
+    this.summarizerController = undefined;
     this.uiManager.release();
     if (
       (globalThis as Record<string, unknown>)[

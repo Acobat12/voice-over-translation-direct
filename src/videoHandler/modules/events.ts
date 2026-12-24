@@ -782,6 +782,21 @@ function bindVideoLifecycleEvents(ctx: ExtraEventsContext): void {
   };
   add(self.video, "canplay", () => {
     if (self.site.host === "rutube" && self.video.src) return;
+    const sourceAudioState = self.syncSourceAudioAvailabilityUi({
+      forceVisible: true,
+    });
+    if (
+      sourceAudioState.ready &&
+      self.data?.autoTranslate &&
+      self.firstPlay &&
+      !self.hasActiveSource()
+    ) {
+      void self.translationOrchestrator
+        .runAutoTranslationIfEligible()
+        .catch((error) => {
+          debug.log("[FORK] Failed to retry auto-translate on canplay", error);
+        });
+    }
     queueSetCanPlay();
   });
   for (const eventName of [
@@ -797,7 +812,14 @@ function bindVideoLifecycleEvents(ctx: ExtraEventsContext): void {
       if (self.site.host === "tiktok") {
         checkTikTokVideoSwitch();
       }
-      if (eventName === "play" || eventName === "playing") {
+      if (eventName === "play") {
+        void self.primePlaybackByGesture("video-play");
+      }
+      if (
+        eventName === "play" ||
+        eventName === "playing" ||
+        eventName === "loadeddata"
+      ) {
         console.log("[FORK][source-audio] play event received", {
           eventName,
           host: self.site.host,
@@ -943,6 +965,10 @@ export function rebindOverlayVisibilityTargets(this: VideoHandler) {
   const { addMany } = createScopedListeners(signal);
   bindOverlayHoverFocusEvents(addMany, overlayButton, overlayVisibility);
   bindOverlayHoverFocusEvents(addMany, overlayMenu, overlayVisibility);
+  const summaryPanel = this.summarizerController?.getPanelElement();
+  if (summaryPanel) {
+    bindOverlayHoverFocusEvents(addMany, summaryPanel, overlayVisibility);
+  }
 }
 export function isOverlayInteractiveNode(
   this: VideoHandler,
@@ -952,9 +978,13 @@ export function isOverlayInteractiveNode(
   const overlayView = this.uiManager?.votOverlayView;
   const buttonContainer = overlayView?.votButton?.container;
   const menuContainer = overlayView?.votMenu?.container;
-  return (
+  const voiceModeMenuContainer = overlayView?.voiceModeMenu?.container;
+  return Boolean(
     (buttonContainer instanceof Node && buttonContainer.contains(node)) ||
-    (menuContainer instanceof Node && menuContainer.contains(node))
+      (menuContainer instanceof Node && menuContainer.contains(node)) ||
+      (voiceModeMenuContainer instanceof Node &&
+        voiceModeMenuContainer.contains(node)) ||
+      this.summarizerController?.containsNode(node),
   );
 }
 export function getAutoHideDelay(this: VideoHandler): number {

@@ -411,6 +411,15 @@
 .vot-rail .vot-subtitles-button[data-subtitles-state="off"] {
   color: #bdbdbd;
 }
+.vot-rail .vot-summary-button[data-summary-state="off"] {
+  color: #bdbdbd;
+}
+.vot-rail .vot-summary-button[data-summary-state="on"],
+.vot-rail .vot-summary-button[data-summary-state="loading"] {
+  background: rgba(252, 63, 29, 0.18);
+  color: #ff6e4e;
+  fill: currentColor;
+}
 .vot-rail .vot-subtitles-spinner {
   animation: vot-rail-spin 0.9s linear infinite;
 }

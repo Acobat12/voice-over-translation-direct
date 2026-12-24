@@ -11,6 +11,7 @@ import {
   MENU_ICON,
   PIP_ICON_SVG,
   SUBTITLES_ICON,
+  SUMMARY_SPARKLES_ICON,
   TRANSLATE_ICON_SVG,
   VOICE_WAVE_ICON,
 } from "../icons";
@@ -43,6 +44,7 @@ export default class VOTRail {
   translateLabel: HTMLElement;
   translateChevron: HTMLElement;
   subtitlesButton: HTMLElement;
+  summaryButton: HTMLElement;
   pipButton: HTMLElement;
   menuButton: HTMLElement;
   separator2: HTMLElement;
@@ -71,6 +73,7 @@ export default class VOTRail {
     this.translateLabel = elements.translateLabel;
     this.translateChevron = elements.translateChevron;
     this.subtitlesButton = elements.subtitlesButton;
+    this.summaryButton = elements.summaryButton;
     this.pipButton = elements.pipButton;
     this.menuButton = elements.menuButton;
     this.separator2 = this.pipButton;
@@ -133,6 +136,19 @@ export default class VOTRail {
     render(SUBTITLES_OFF_ICON, subtitlesButton);
     subtitlesButton.setAttribute("title", "Subtitles");
 
+    const summaryButton = UI.createEl("vot-block", [
+      "vot-rail-button",
+      "vot-rail-button-secondary",
+      "vot-summary-button",
+    ]);
+    UI.makeButtonLike(summaryButton, {
+      ariaLabel: "Пересказ (YandexGPT)",
+    });
+    summaryButton.dataset.summaryState = "off";
+    summaryButton.setAttribute("aria-pressed", "false");
+    render(SUMMARY_SPARKLES_ICON, summaryButton);
+    summaryButton.setAttribute("title", "Пересказ (YandexGPT)");
+
     const pipButton = UI.createEl("vot-block", [
       "vot-rail-button",
       "vot-rail-button-secondary",
@@ -157,7 +173,13 @@ export default class VOTRail {
     render(MENU_ICON, menuButton);
     menuButton.setAttribute("title", "Menu");
 
-    container.append(translateGroup, subtitlesButton, pipButton, menuButton);
+    container.append(
+      translateGroup,
+      subtitlesButton,
+      summaryButton,
+      pipButton,
+      menuButton,
+    );
 
     return {
       container,
@@ -166,6 +188,7 @@ export default class VOTRail {
       translateLabel,
       translateChevron,
       subtitlesButton,
+      summaryButton,
       pipButton,
       menuButton,
     };
@@ -182,16 +205,23 @@ export default class VOTRail {
 
   setButtonLabels({
     subtitles,
+    summary,
     pip,
     menu,
   }: {
     subtitles?: string;
+    summary?: string;
     pip?: string;
     menu?: string;
   }) {
     if (subtitles) {
       this.subtitlesButton.setAttribute("aria-label", subtitles);
       this.subtitlesButton.setAttribute("title", subtitles);
+    }
+
+    if (summary) {
+      this.summaryButton.setAttribute("aria-label", summary);
+      this.summaryButton.setAttribute("title", summary);
     }
 
     if (pip) {
@@ -230,6 +260,23 @@ export default class VOTRail {
 
   showSubtitlesButton(visible: boolean) {
     this.subtitlesButton.hidden = !visible;
+    return this;
+  }
+
+  setSummaryState(state: "off" | "loading" | "on") {
+    const button = this.summaryButton;
+    button.dataset.summaryState = state;
+    button.setAttribute("aria-pressed", String(state === "on"));
+    button.setAttribute("aria-busy", String(state === "loading"));
+    render(
+      state === "loading" ? SUBTITLES_LOADING_ICON : SUMMARY_SPARKLES_ICON,
+      button,
+    );
+    return this;
+  }
+
+  showSummaryButton(visible: boolean) {
+    this.summaryButton.hidden = !visible;
     return this;
   }
 

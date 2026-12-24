@@ -8,6 +8,7 @@ export type OverlayEventType =
   | "click:settings"
   | "click:pip"
   | "click:subtitles"
+  | "click:summary"
   | "click:downloadTranslation"
   | "click:downloadSubtitles"
   | "click:translate"
@@ -31,6 +32,7 @@ export type OverlayViewEventMap = {
   "click:settings": [];
   "click:pip": [];
   "click:subtitles": [];
+  "click:summary": [];
   "click:downloadTranslation": [];
   "click:downloadSubtitles": [];
   "click:translate": [];
