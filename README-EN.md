@@ -65,6 +65,25 @@
 
 This fork extends voice-over video translation in the browser. It is based on the [original Voice Over Translation project](https://github.com/ilyhalight/voice-over-translation) and uses the **[Yandex.Translate][yatranslate-link]** translation service.
 
+---
+
+## AI Video Summarization (YandexGPT)
+
+The extension allows you to get a concise summary of a YouTube video without having to watch it in full.
+
+### Key Features
+
+- AI-powered video summarization using YandexGPT.
+- Key moments with clickable timestamps.
+- Support for over 60 summary languages.
+- Independent language selection for summaries and voice-over translation.
+- Export of summaries with key moments and timestamps.
+- Dedicated panel for viewing video summaries.
+
+The list of supported languages can be expanded based on user requests. If your preferred language is missing, please submit a request in the [Issues][vot-issues] section.
+
+---
+
 ## VOT on Android without a browser extension
 
 **[VOTandTube](https://github.com/Acobat12/VOTandTube)** is a separate Android app based on NewPipe with built-in voice-over translation. Videos can be played and translated directly in the app, without installing a browser extension, Tampermonkey, or userscripts.
