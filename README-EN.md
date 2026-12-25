@@ -80,7 +80,9 @@ The extension allows you to get a concise summary of a YouTube video without hav
 - Export of summaries with key moments and timestamps.
 - Dedicated panel for viewing video summaries.
 
-The list of supported languages can be expanded based on user requests. If your preferred language is missing, please submit a request in the [Issues][vot-issues] section.
+The list of languages supported by **YandexGPT AI video summarization** can be expanded based on user requests. If your preferred summary language is missing, please submit a request in the [Issues](https://github.com/Acobat12/voice-over-translation-direct/issues) section.
+
+**Note:** Adding new AI summary languages does not expand the list of supported voice-over translation languages.
 
 ---
 
