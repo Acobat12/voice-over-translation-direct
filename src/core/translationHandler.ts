@@ -1438,9 +1438,18 @@ export class VOTTranslationHandler {
   }
 
   private isYandexDiskStreamUrl(url: string): boolean {
-    return /^https:\/\/streaming\.disk\.yandex\.net\/.+\.m3u8(?:[?#].*)?$/i.test(
-      String(url || ""),
-    );
+    try {
+      const parsed = new URL(url);
+      const pathname = parsed.pathname.toLowerCase();
+      return (
+        parsed.protocol === "https:" &&
+        parsed.hostname === "streaming.disk.yandex.net" &&
+        pathname.length > "/.m3u8".length &&
+        pathname.endsWith(".m3u8")
+      );
+    } catch {
+      return false;
+    }
   }
 
   private extractYandexDiskStreamTargetFromPlayerState(): YandexDiskResolvedTarget | null {

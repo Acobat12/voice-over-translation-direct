@@ -53,10 +53,7 @@ type StoredVOTSession = {
   uuid: string;
   expiresAt: number;
 };
-type VOTSessionStorage = Pick<
-  typeof votStorage,
-  "getRaw" | "setRaw" | "deleteRaw"
->;
+type VOTSessionStorage = Pick<typeof votStorage, "deleteRaw">;
 
 function getCurrentUnixTimestampSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -131,6 +128,10 @@ function isStoredVOTSession(value: unknown): value is StoredVOTSession {
 }
 
 export class VOTSessionStorageCache {
+  // Session secrets must never be written to localStorage or GM storage.
+  // Reuse them only within the running JavaScript context.
+  private static readonly memorySessions = new Map<string, StoredVOTSession>();
+
   constructor(private readonly storage: VOTSessionStorage = votStorage) {}
 
   private getStorageKey(host: string): string {
@@ -142,14 +143,17 @@ export class VOTSessionStorageCache {
     currentSessions: VOTSessions = {},
   ): Promise<VOTSessions> {
     const storageKey = this.getStorageKey(host);
-    const rawStoredSession = await this.storage.getRaw<unknown>(storageKey);
+    // Remove any plaintext secret left behind by older versions.
+    await this.storage.deleteRaw(storageKey);
+    const rawStoredSession =
+      VOTSessionStorageCache.memorySessions.get(storageKey);
     if (!isStoredVOTSession(rawStoredSession)) {
       return currentSessions;
     }
 
     const nowMs = Date.now();
     if (rawStoredSession.expiresAt <= nowMs) {
-      await this.storage.deleteRaw(storageKey);
+      VOTSessionStorageCache.memorySessions.delete(storageKey);
       return currentSessions;
     }
 
@@ -173,19 +177,21 @@ export class VOTSessionStorageCache {
     sessions: VOTSessions | undefined,
   ): Promise<void> {
     const storageKey = this.getStorageKey(host);
+    // Clear legacy durable copies whether or not a valid session exists.
+    await this.storage.deleteRaw(storageKey);
     const translationSession =
       sanitizeVOTSessions(sessions)["video-translation"];
     if (!translationSession) {
-      await this.storage.deleteRaw(storageKey);
+      VOTSessionStorageCache.memorySessions.delete(storageKey);
       return;
     }
 
-    await this.storage.setRaw(storageKey, {
+    VOTSessionStorageCache.memorySessions.set(storageKey, {
       secretKey: translationSession.secretKey,
       uuid: translationSession.uuid,
       expiresAt:
         (translationSession.timestamp + translationSession.expires) * 1000,
-    } satisfies StoredVOTSession);
+    });
   }
 }
 

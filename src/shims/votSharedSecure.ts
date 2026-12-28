@@ -72,14 +72,11 @@ export async function getSecYaHeaders(
 }
 
 export function getUUID(): string {
-  const hexDigits = "0123456789ABCDEF";
-  let uuid = "";
-
-  for (let index = 0; index < 32; index += 1) {
-    uuid += hexDigits[Math.floor(Math.random() * 16)];
-  }
-
-  return uuid;
+  const bytes = new Uint8Array(16);
+  getBrowserCrypto().getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
 }
 
 export async function getHmacSha1(

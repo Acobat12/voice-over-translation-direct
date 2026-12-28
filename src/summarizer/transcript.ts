@@ -323,7 +323,7 @@ export function parseTimedSubtitlePayload(rawText: string): {
       continue;
     }
 
-    if (/-->/.test(line)) continue;
+    if (line.includes("-->") || line.includes("--!>")) continue;
 
     const cleanLine = decodeHtmlEntities(
       stripCaptionMarkup(line.replace(/\{[^}]*\}/g, " "), " ").trim(),

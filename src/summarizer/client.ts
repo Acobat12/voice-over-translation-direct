@@ -311,18 +311,47 @@ export async function generateBriefViaGeminiWeb(
     : run();
 }
 
+const PRIVATE_CLOUD_HOSTS = new Set([
+  "drive.google.com",
+  "docs.google.com",
+  "yadi.sk",
+  "cloud.mail.ru",
+  "disk.yandex.az",
+  "disk.yandex.by",
+  "disk.yandex.co.il",
+  "disk.yandex.com",
+  "disk.yandex.com.am",
+  "disk.yandex.com.ge",
+  "disk.yandex.com.tr",
+  "disk.yandex.ee",
+  "disk.yandex.kz",
+  "disk.yandex.lt",
+  "disk.yandex.lv",
+  "disk.yandex.md",
+  "disk.yandex.net",
+  "disk.yandex.ru",
+  "disk.yandex.tj",
+  "disk.yandex.tm",
+  "disk.yandex.uz",
+]);
+
 function isPrivateCloudHostOrUrl(videoKey: string, videoUrl: string): boolean {
-  const combined = `${videoKey} ${videoUrl}`.toLowerCase();
-  return (
-    combined.includes("googledrive") ||
-    combined.includes("drive.google.com") ||
-    combined.includes("docs.google.com") ||
-    combined.includes("yandexdisk") ||
-    combined.includes("disk.yandex.") ||
-    combined.includes("yadi.sk") ||
-    combined.includes("cloudmailru") ||
-    combined.includes("cloud.mail.ru")
-  );
+  // The controller builds internal keys as provider:videoId.
+  if (/^(?:googledrive|yandexdisk|cloudmailru)(?::.+)?$/i.test(videoKey)) {
+    return true;
+  }
+
+  const isCloudUrl = (value: string): boolean => {
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+      return PRIVATE_CLOUD_HOSTS.has(url.hostname.toLowerCase());
+    } catch {
+      return false;
+    }
+  };
+
+  return isCloudUrl(videoKey) || isCloudUrl(videoUrl);
 }
 
 function rebalanceFullTimelineOverview(summary: SummaryResult): string[] {
