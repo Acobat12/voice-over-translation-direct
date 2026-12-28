@@ -32,6 +32,7 @@ import { localizationProvider } from "./localization/localizationProvider";
 import type { ProcessedSubtitles } from "./subtitles/processor";
 import type { SubtitleFontFamily } from "./subtitles/types";
 import { SubtitlesWidget } from "./subtitles/widget";
+import { startAliceWorker } from "./summarizer/aliceWorker";
 import type { VOTSummarizerController } from "./summarizer/controller";
 import type { Status } from "./types/components/votRail";
 import type { StorageData } from "./types/storage";
@@ -2253,6 +2254,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  const isGoogleDriveEmbedFrame =
+    iframeMode &&
+    currentHost === "youtube.googleapis.com" &&
+    globalThis.location.pathname.startsWith("/embed");
+  if (isGoogleDriveEmbedFrame) {
+    void ensureRuntimeActivated("google-drive-embed", logBootstrap).catch(
+      (err) => {
+        console.error(
+          "[FORK] Failed to activate Google Drive embed bridge",
+          err,
+        );
+      },
+    );
+  }
+
   const bootstrapMode = resolveBootstrapMode({
     isIframe: isIframe(),
     href: String(globalThis.location.href || ""),
@@ -2349,7 +2365,9 @@ async function main(): Promise<void> {
 
 const DOM_BOOTSTRAP_ATTR = "data-vot-bootstrap-active";
 
-if (document.documentElement.hasAttribute(DOM_BOOTSTRAP_ATTR)) {
+if (startAliceWorker()) {
+  // Dedicated Alice tab: do not start video observers.
+} else if (document.documentElement.hasAttribute(DOM_BOOTSTRAP_ATTR)) {
   logBootstrap("dom bootstrap already initialized, skipping duplicate run");
 } else {
   document.documentElement.setAttribute(DOM_BOOTSTRAP_ATTR, "1");
