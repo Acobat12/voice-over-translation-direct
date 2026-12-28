@@ -9,6 +9,8 @@ import { getHeaders } from "./utils";
 
 const YANDEX_API_HOST = "api.browser.yandex.ru";
 const YANDEX_SUMMARY_HOST = "300.ya.ru";
+const YANDEX_TRANSLATE_HOST_SUFFIX = "translate.yandex.net";
+const BING_TRANSLATE_HOST = "www.bing.com";
 const GOOGLEVIDEO_HOST_SUFFIX = "googlevideo.com";
 const VOT_BACKEND_HOST_SUFFIX = "toil.cc";
 const WORKERS_DEV_HOST_SUFFIX = "workers.dev";
@@ -83,31 +85,18 @@ function isHostOrSubdomain(host: string, targetHost: string): boolean {
   return host === targetHost || host.endsWith(`.${targetHost}`);
 }
 
-function shouldUseGmXhr(
-  host: string | undefined,
-  url: string,
-  forceGmXhr = false,
-): boolean {
+function shouldUseGmXhr(host: string | undefined, forceGmXhr = false): boolean {
   if (forceGmXhr) {
     return true;
   }
 
-  if (!host) {
-    const lowerUrl = url.toLowerCase();
-    return (
-      lowerUrl.includes(YANDEX_API_HOST) ||
-      lowerUrl.includes(YANDEX_SUMMARY_HOST) ||
-      lowerUrl.includes(GOOGLEVIDEO_HOST_SUFFIX) ||
-      lowerUrl.includes(VOT_BACKEND_HOST_SUFFIX) ||
-      lowerUrl.includes(WORKERS_DEV_HOST_SUFFIX) ||
-      lowerUrl.includes(ONRENDER_HOST_SUFFIX) ||
-      lowerUrl.includes(CLOUDFLARE_DNS_HOST)
-    );
-  }
+  if (!host) return false;
 
   return (
     isHostOrSubdomain(host, YANDEX_API_HOST) ||
     isHostOrSubdomain(host, YANDEX_SUMMARY_HOST) ||
+    isHostOrSubdomain(host, YANDEX_TRANSLATE_HOST_SUFFIX) ||
+    isHostOrSubdomain(host, BING_TRANSLATE_HOST) ||
     isHostOrSubdomain(host, GOOGLEVIDEO_HOST_SUFFIX) ||
     isHostOrSubdomain(host, VOT_BACKEND_HOST_SUFFIX) ||
     isHostOrSubdomain(host, WORKERS_DEV_HOST_SUFFIX) ||
@@ -390,7 +379,7 @@ export async function GM_fetch(
       : timeout;
 
   const performRequest = async (): Promise<Response> => {
-    if (shouldUseGmXhr(host, urlStr, forceGmXhr)) {
+    if (shouldUseGmXhr(host, forceGmXhr)) {
       debug.log("GM_fetch: routing request via GM_xmlhttpRequest", {
         host: host ?? "unknown",
         reason: forceGmXhr ? "forced" : "host-policy",
