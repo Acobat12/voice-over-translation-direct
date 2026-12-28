@@ -130,7 +130,18 @@ html:not([dark]):has(ytd-app) {
   backdrop-filter: blur(12px);
   box-sizing: border-box;
   font-family: "Roboto", "Segoe UI", Arial, sans-serif;
-  text-align: left;
+  text-align: start;
+}
+
+@media (max-width: 440px) {
+  .yt-summary-drawer {
+    right: 8px;
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    top: 48px;
+    bottom: 8px;
+    max-height: calc(100vh - 56px);
+  }
 }
 
 .yt-summary-drawer * {
@@ -147,7 +158,9 @@ html:not([dark]):has(ytd-app) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px 12px 16px;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 12px 12px 14px;
   border-bottom: 1px solid var(--yts-border);
   cursor: grab;
   user-select: none;
@@ -162,7 +175,10 @@ html:not([dark]):has(ytd-app) {
 .yt-summary-header-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
   font-size: 15px;
   font-weight: 600 !important;
   color: var(--yts-text-primary);
@@ -171,13 +187,28 @@ html:not([dark]):has(ytd-app) {
 .yt-summary-header-title svg {
   width: 18px;
   height: 18px;
+  flex: 0 0 18px;
+  flex-shrink: 0;
   fill: var(--yts-accent);
   color: var(--yts-accent);
+}
+
+.yt-summary-header-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .yt-summary-badge {
   display: inline-flex;
   align-items: center;
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px 7px;
   border-radius: 6px;
   font-size: 11px;
@@ -189,12 +220,24 @@ html:not([dark]):has(ytd-app) {
   text-transform: uppercase;
 }
 
+@media (max-width: 340px) {
+  .yt-summary-badge {
+    display: none;
+  }
+}
+
 .yt-summary-lang-select {
   appearance: none;
   -webkit-appearance: none;
-  height: 24px;
+  flex: 0 1 116px;
+  width: 100%;
+  min-width: 54px;
   max-width: 116px;
-  padding: 0 20px 0 8px;
+  height: 24px;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-inline-start: 8px;
+  padding-inline-end: 20px;
   border-radius: 6px;
   font-size: 11.5px;
   font-weight: 600 !important;
@@ -206,7 +249,13 @@ html:not([dark]):has(ytd-app) {
   border: 1px solid var(--yts-border);
   cursor: pointer;
   outline: none;
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.yt-summary-drawer[dir="rtl"] .yt-summary-lang-select {
+  background-position: left 4px center;
 }
 
 .yt-summary-lang-select:hover {
@@ -222,13 +271,20 @@ html:not([dark]):has(ytd-app) {
 .yt-summary-header-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 64%;
 }
 
 .yt-summary-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 32px;
+  flex-shrink: 0;
+  min-width: 32px;
   width: 32px;
   height: 32px;
   border-radius: 16px;
@@ -257,7 +313,7 @@ html:not([dark]):has(ytd-app) {
   content: attr(data-copied-label);
   position: absolute;
   bottom: -28px;
-  right: 0;
+  inset-inline-end: 0;
   background: #111;
   color: #fff;
   font-size: 11px;
@@ -311,6 +367,34 @@ html:not([dark]):has(ytd-app) {
   border-bottom: 1px dashed var(--yts-border);
 }
 
+/* Short overview uses the same palette as the existing summary panel. */
+.yt-summary-brief-card {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--yts-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 4px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.yt-summary-brief-title {
+  color: var(--yts-text-primary);
+  font-size: 13.5px;
+  font-weight: 700 !important;
+}
+
+.yt-summary-brief-body {
+  margin: 0;
+  color: var(--yts-text-primary);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
 .yt-summary-overview-card {
   background: linear-gradient(
     135deg,
@@ -318,7 +402,7 @@ html:not([dark]):has(ytd-app) {
     rgba(255, 255, 255, 0.03) 100%
   );
   border: 1px solid rgba(252, 63, 29, 0.25);
-  border-left: 3px solid var(--yts-accent);
+  border-inline-start: 3px solid var(--yts-accent);
   border-radius: 10px;
   padding: 12px 14px;
   margin-bottom: 4px;
@@ -406,7 +490,7 @@ html:not([dark]):has(ytd-app) {
 
 .yt-summary-overview-item {
   position: relative;
-  padding-left: 16px;
+  padding-inline-start: 16px;
   font-size: 13px;
   line-height: 1.45;
   color: var(--yts-text-primary);
@@ -415,7 +499,7 @@ html:not([dark]):has(ytd-app) {
 .yt-summary-overview-item::before {
   content: "✦";
   position: absolute;
-  left: 1px;
+  inset-inline-start: 1px;
   top: 0;
   color: var(--yts-accent);
   font-size: 11px;
@@ -520,7 +604,7 @@ html:not([dark]):has(ytd-app) {
 
 .yt-summary-thesis {
   position: relative;
-  padding-left: 14px;
+  padding-inline-start: 14px;
   font-size: 13px;
   line-height: 1.45;
   color: var(--yts-text-secondary);
@@ -529,7 +613,7 @@ html:not([dark]):has(ytd-app) {
 .yt-summary-thesis::before {
   content: "•";
   position: absolute;
-  left: 2px;
+  inset-inline-start: 2px;
   color: var(--yts-accent);
   font-weight: bold;
 }
@@ -643,4 +727,73 @@ html:not([dark]):has(ytd-app) {
   100% {
     background-position: -200% 0;
   }
+}
+
+.yt-summary-debug-diagnostics {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--yts-border);
+  background: rgba(128, 128, 128, 0.08);
+  font-size: 11.5px;
+  color: var(--yts-text-secondary);
+}
+
+.yt-summary-debug-diagnostics > summary {
+  cursor: pointer;
+  font-weight: 500;
+  user-select: none;
+}
+
+.yt-summary-optional-actions {
+  margin-block: 0.75rem;
+  font-size: 0.875rem;
+
+  > summary {
+    cursor: pointer;
+  }
+
+  > button {
+    margin-block-start: 0.5rem;
+    margin-inline-end: 0.5rem;
+  }
+
+  > button:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+}
+
+.yt-summary-debug-pre {
+  margin: 6px 0 0;
+  padding: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.38;
+}
+
+.yt-summary-alice-import-status {
+  padding: 6px 12px;
+  color: var(--yts-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.yt-summary-partial-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  color: var(--yts-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.yt-summary-partial-notice .yt-summary-retry-btn {
+  margin-top: 0;
+  padding: 4px 10px;
+  font-size: 12px;
 }
