@@ -902,7 +902,60 @@ export async function toggleSubtitlesForCurrentLangPair(this: VideoHandler) {
   return this;
 }
 
+// On-demand preparation must not depend on the display preference.
+const preparationLoads = new WeakMap<
+  VideoHandler,
+  { key: string; url: string; task: Promise<void> }
+>();
+const PREPARATION_ATTEMPTS = 4;
+const PREPARATION_RETRY_MS = 5_000;
+
 export async function loadSubtitles(this: VideoHandler, prepare = false) {
+  if (!prepare) return loadSubtitlesOnce.call(this, false);
+  const key = getCurrentSubtitlesCacheKey(this);
+  const url = this.videoData?.url;
+  if (!key || !url) return loadSubtitlesOnce.call(this, true);
+  const existing = preparationLoads.get(this);
+  if (existing?.key === key && existing.url === url) return existing.task;
+  const current = () =>
+    getCurrentSubtitlesCacheKey(this) === key && this.videoData?.url === url;
+  const ready = () =>
+    this.subtitlesCacheKey === key &&
+    this.subtitles.some(
+      (s) =>
+        s.source === "yandex" &&
+        langMatches(s.language, getPreferredSubtitlesLanguage(this)),
+    );
+  const task = (async () => {
+    for (
+      let attempt = 0;
+      attempt < PREPARATION_ATTEMPTS && current();
+      attempt++
+    ) {
+      if (ready()) return;
+      await loadSubtitlesOnce.call(this, true);
+      if (!current() || ready()) return;
+      if (attempt + 1 < PREPARATION_ATTEMPTS) {
+        debug.log(
+          "[FORK][subtitles] waiting for Yandex subtitles",
+          attempt + 1,
+        );
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, PREPARATION_RETRY_MS),
+        );
+      }
+    }
+  })();
+  preparationLoads.set(this, { key, url, task });
+  try {
+    await task;
+  } finally {
+    if (preparationLoads.get(this)?.task === task)
+      preparationLoads.delete(this);
+  }
+}
+
+async function loadSubtitlesOnce(this: VideoHandler, prepare = false) {
   if (!this.videoData?.videoId) {
     console.error(
       `[FORK] ${localizationProvider.getDefault("VOTNoVideoIDFound")}`,
@@ -982,7 +1035,6 @@ export async function loadSubtitles(this: VideoHandler, prepare = false) {
     let cachedSubs = this.cacheManager.getSubtitles(cacheKey);
 
     if (
-      prepare ||
       !cachedSubs?.some(
         (s) =>
           s.source === "yandex" && langMatches(s.language, subtitleLanguage),
@@ -1041,4 +1093,53 @@ export async function loadSubtitles(this: VideoHandler, prepare = false) {
   }
 
   await this.updateSubtitlesLangSelect();
+}
+
+// Read subtitle content for a summary without selecting or displaying a track.
+export async function fetchSubtitlesForSummary(handler: VideoHandler) {
+  const video = handler.videoData;
+  if (!video?.videoId) return;
+  const current = () =>
+    handler.videoData?.videoId === video.videoId &&
+    handler.videoData?.url === video.url;
+  await handler.loadSubtitles(true);
+  if (!current()) return;
+  const tracks = getIndexedSubtitleDescriptors(handler.subtitles)
+    .map(({ descriptor }) => descriptor)
+    .sort((a, b) => score(b) - score(a));
+  function score(s: SubtitleDescriptor) {
+    return (
+      (langMatches(s.language, "ru") ? 4 : 0) + (s.source === "yandex" ? 2 : 0)
+    );
+  }
+  for (const track of tracks.slice(0, 4)) {
+    if (!current()) return;
+    try {
+      const url = proxifyYandexSubtitlesUrl(track.url, {
+        translateProxyEnabled: handler.data?.translateProxyEnabled,
+        proxyWorkerHost: handler.data?.proxyWorkerHost,
+        proxyServerPreset: handler.data?.proxyServerPreset,
+      });
+      const result = await SubtitlesProcessor.fetchSubtitles({ ...track, url });
+      if (!current()) return;
+      const chars = result.subtitles.reduce(
+        (n, cue) => n + (cue.text?.trim().length ?? 0),
+        0,
+      );
+      if (chars > 100) {
+        console.info("[VOT Summary] Background subtitles ready", {
+          language: track.language,
+          source: track.source,
+          cues: result.subtitles.length,
+          chars,
+        });
+        return { cues: result.subtitles, language: track.language };
+      }
+    } catch {
+      /* Try the next available track. */
+    }
+  }
+  console.warn("[VOT Summary] Background subtitle text unavailable", {
+    tracks: tracks.length,
+  });
 }
