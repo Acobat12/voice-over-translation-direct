@@ -11,14 +11,19 @@
  *  5) Browser language (`navigator.language`)
  */
 
+import { dispatchGoogleDriveBridgeSync } from "../core/google-drive-bridge";
 import type { VideoHandler } from "../index";
 import { localizationProvider } from "../localization/localizationProvider";
 import type { CacheSubtitle } from "../types/core/cacheManager";
 import { isAbortError } from "../utils/errors";
 import { isIframe } from "../utils/iframeConnector";
 import { isMobileYouTubePage } from "../utils/pageContext";
+import { fetchSubtitlesForSummary } from "../videoHandler/modules/subtitles";
+import { MAX_ALICE_HAR_BYTES } from "./aliceBrief";
+import type { SummaryResult } from "./cache";
 import {
   extractYouTubeVideoId,
+  type SummaryProgress,
   sharedVideoSummarizer,
   type YandexVideoSummarizer,
 } from "./client";
@@ -27,6 +32,13 @@ import {
   getSummaryLocaleStrings,
   normalizeTargetSummaryLang,
 } from "./i18n";
+import {
+  countNeuroResponses,
+  type NeuroDiagnosticAction,
+  type NeuroDiagnosticView,
+  neuroDiagnosticsEnabled,
+  saveNeuroResponses,
+} from "./neuroDiagnostics";
 import { SummaryDrawerPanel } from "./panel";
 import {
   createYouTubeActionSummaryButton,
@@ -35,6 +47,42 @@ import {
 } from "./youtubeActionButton";
 
 const SUMMARY_CUSTOM_LANG_STORAGE_KEY = "vot_summary_custom_lang_v1";
+
+export type BridgedSummaryViewMode = "empty" | "loading" | "summary" | "error";
+
+export type BridgedSummarySnapshot = {
+  railState: "off" | "loading" | "on";
+  buttonLabel: string;
+  open: boolean;
+  language: string;
+  viewMode: BridgedSummaryViewMode;
+  loadingProgress?: Partial<SummaryProgress>;
+  summaryData?: SummaryResult | null;
+  errorMessage?: string | null;
+  neuroDiagnostics?: NeuroDiagnosticView;
+};
+
+function extractGoogleDriveDocIdFromUrl(rawUrl: string): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(
+      rawUrl,
+      globalThis.location?.href || "https://drive.google.com",
+    );
+    const fromQuery = parsed.searchParams.get("docid")?.trim();
+    if (fromQuery) return fromQuery;
+    const fromPath = /\/file\/d\/([A-Za-z0-9_-]{10,})/i
+      .exec(parsed.pathname)?.[1]
+      ?.trim();
+    if (fromPath) return fromPath;
+  } catch {
+    // Fallback regex below.
+  }
+  const match =
+    /[?&]docid=([A-Za-z0-9_-]{10,})/i.exec(rawUrl) ||
+    /\/file\/d\/([A-Za-z0-9_-]{10,})/i.exec(rawUrl);
+  return match?.[1]?.trim() || null;
+}
 
 export class VOTSummarizerController {
   private readonly videoHandler: VideoHandler;
@@ -49,6 +97,15 @@ export class VOTSummarizerController {
   private manualLanguageOverride: string | null = null;
   private isLoading = false;
   private isSummaryReady = false;
+  private bridgedOpen = false;
+  private bridgedViewMode: BridgedSummaryViewMode = "empty";
+  private lastLoadingProgress: Partial<SummaryProgress> = {};
+  private lastSummaryData: SummaryResult | null = null;
+  private lastErrorMessage: string | null = null;
+  private reduceAbortController: AbortController | null = null;
+  private aliceImportController: AbortController | null = null;
+  private neuroDiagnosticMessage = "";
+  private currentButtonLabel = "Summary (YandexGPT)";
   private destroyed = false;
 
   private readonly onYouTubeNavigate = () => {
@@ -201,6 +258,133 @@ export class VOTSummarizerController {
     this.applyLanguageChangeInternal(resolved);
   }
 
+  private isTopFrameSummaryBridgeActive(): boolean {
+    return (
+      String(this.videoHandler.site?.host || "").toLowerCase() ===
+        "googledrive" &&
+      (globalThis as Record<string, unknown>)
+        .__VOT_GOOGLE_DRIVE_TOP_FRAME_CONNECTED__ === true
+    );
+  }
+
+  private isDrawerOpen(): boolean {
+    return this.isTopFrameSummaryBridgeActive()
+      ? this.bridgedOpen
+      : Boolean(this.panel?.isOpen());
+  }
+
+  onTopFrameBridgeConnected(): void {
+    if (this.destroyed) return;
+    if (this.panel?.isOpen()) {
+      this.bridgedOpen = true;
+      this.panel.hide();
+    }
+    this.syncButtonsUi();
+  }
+
+  getBridgeSnapshot(): BridgedSummarySnapshot {
+    const open = this.isDrawerOpen();
+    const railState: "off" | "loading" | "on" = this.isLoading
+      ? "loading"
+      : open || this.isSummaryReady
+        ? "on"
+        : "off";
+    return {
+      railState,
+      buttonLabel: this.currentButtonLabel,
+      open,
+      language: this.activeSummaryLang,
+      viewMode: this.bridgedViewMode,
+      loadingProgress: this.lastLoadingProgress,
+      summaryData: this.lastSummaryData,
+      errorMessage: this.lastErrorMessage,
+      ...(neuroDiagnosticsEnabled && {
+        neuroDiagnostics: this.getNeuroDiagnosticView(),
+      }),
+    };
+  }
+
+  private getNeuroDiagnosticView(): NeuroDiagnosticView | undefined {
+    if (!neuroDiagnosticsEnabled || !this.lastSummaryData) return;
+    return {
+      responses: countNeuroResponses(this.lastSummaryData.videoId),
+      reducing: Boolean(this.reduceAbortController),
+      message: this.neuroDiagnosticMessage,
+    };
+  }
+
+  async runNeuroDiagnostic(action: NeuroDiagnosticAction): Promise<void> {
+    if (!neuroDiagnosticsEnabled || this.destroyed || this.isLoading) return;
+    const summary = this.lastSummaryData;
+    if (!summary) return;
+    if (action === "save") {
+      const saved = await saveNeuroResponses(summary.videoId).catch(
+        () => false,
+      );
+      if (
+        !saved &&
+        !this.destroyed &&
+        this.lastSummaryData?.videoId === summary.videoId
+      ) {
+        this.neuroDiagnosticMessage = "Could not save the JSON report.";
+        this.syncButtonsUi();
+      }
+      return;
+    }
+    if (this.reduceAbortController) return;
+    const client = this.videoHandler.votClient;
+    if (!client) {
+      this.neuroDiagnosticMessage = "No VOT Direct session is available.";
+      this.syncButtonsUi();
+      return;
+    }
+    const controller = new AbortController();
+    this.reduceAbortController = controller;
+    this.neuroDiagnosticMessage = "";
+    this.syncButtonsUi();
+    try {
+      const result = await this.summarizer.runDiagnosticReduce(summary, {
+        signal: controller.signal,
+        getNeuroSession: () => client.getSession("neuroapi"),
+      });
+      if (!controller.signal.aborted) {
+        const warning =
+          result.hadTruncationStub || result.overviewTruncationStub
+            ? " The service indicated truncation."
+            : "";
+        this.neuroDiagnosticMessage = `Reduce returned ${result.theses.length} takeaways and ${result.chapters.length} chapters.${warning}`;
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const description = String(error instanceof Error ? error.message : "");
+        this.neuroDiagnosticMessage =
+          /^(?:There are no chapters|The chapters contain|No usable VOT|Yandex text (?:summarization|polling) HTTP \d{3}|Text summarization request timed out)/.test(
+            description,
+          )
+            ? description
+            : "Yandex could not complete the Reduce test.";
+      }
+    } finally {
+      if (this.reduceAbortController === controller) {
+        this.reduceAbortController = null;
+        this.syncButtonsUi();
+      }
+    }
+  }
+
+  closeFromBridge(): void {
+    if (this.destroyed) return;
+    this.bridgedOpen = false;
+    this.panel?.hide();
+    this.syncButtonsUi();
+  }
+
+  async retryFromBridge(): Promise<void> {
+    if (this.destroyed) return;
+    this.bridgedOpen = true;
+    await this.runSummarization(true);
+  }
+
   private applyLanguageChangeInternal(resolved: string): void {
     const changed = resolved !== this.activeSummaryLang;
     this.activeSummaryLang = resolved;
@@ -209,13 +393,17 @@ export class VOTSummarizerController {
     this.panel?.setLanguage(resolved);
 
     if (!changed) {
+      dispatchGoogleDriveBridgeSync();
       return;
     }
 
-    if (this.panel?.isOpen() || this.isLoading) {
+    if (this.isDrawerOpen() || this.isLoading) {
       void this.runSummarization(false);
     } else {
       this.isSummaryReady = false;
+      this.lastSummaryData = null;
+      this.lastErrorMessage = null;
+      this.bridgedViewMode = "empty";
       this.syncButtonsUi();
     }
   }
@@ -226,12 +414,15 @@ export class VOTSummarizerController {
       buttonLabel: string;
       buttonTooltip: string;
     }) => {
+      const fullButtonLabel = `${strings.buttonLabel} (YandexGPT)`;
+      this.currentButtonLabel = fullButtonLabel;
       this.ytActionBtn?.setLabels(strings.buttonLabel, strings.buttonTooltip);
       this.videoHandler.uiManager?.votOverlayView?.votButton?.setButtonLabels?.(
         {
-          summary: `${strings.buttonLabel} (YandexGPT)`,
+          summary: fullButtonLabel,
         },
       );
+      dispatchGoogleDriveBridgeSync();
     };
 
     applyStrings(getSummaryLocaleStrings(lang));
@@ -339,6 +530,11 @@ export class VOTSummarizerController {
         onLanguageSelect: (selectedLang) => {
           this.onDrawerLanguageSelected(selectedLang);
         },
+        ...(neuroDiagnosticsEnabled && {
+          onNeuroDiagnostic: (action: NeuroDiagnosticAction) =>
+            void this.runNeuroDiagnostic(action),
+          onAliceHarImport: (file: File) => this.importAliceHar(file),
+        }),
       });
       this.videoHandler.rebindOverlayVisibilityTargets?.();
     } else {
@@ -347,6 +543,61 @@ export class VOTSummarizerController {
     }
 
     return this.panel;
+  }
+
+  private async importAliceHar(file: File): Promise<boolean> {
+    const target = this.resolveVideoTarget();
+    if (!target || file.size > MAX_ALICE_HAR_BYTES) {
+      throw new Error("Cannot import this HAR.");
+    }
+    this.aliceImportController?.abort();
+    const controller = new AbortController();
+    this.aliceImportController = controller;
+    const language = this.resolveTargetSummaryLanguage();
+    const current = this.lastSummaryData;
+    const baseline =
+      current?.videoId === target.videoKey &&
+      current.summaryLanguage === language
+        ? current
+        : {
+            videoId: target.videoKey,
+            title: target.title || "",
+            sharingUrl: "",
+            keypoints: [],
+            overallTheses: [],
+            summaryLanguage: language,
+          };
+
+    try {
+      const { summary } = await this.summarizer.importAliceBrief(
+        await file.text(),
+        baseline,
+        target.videoUrl,
+        language,
+        controller.signal,
+      );
+      if (
+        controller.signal.aborted ||
+        this.resolveVideoTarget()?.videoKey !== target.videoKey ||
+        this.resolveTargetSummaryLanguage() !== language
+      ) {
+        throw new DOMException("Import cancelled", "AbortError");
+      }
+      if (summary.briefSummaryProvider !== "alice") return false;
+      this.requestAbortController?.abort();
+      this.requestAbortController = null;
+      this.isLoading = false;
+      this.isSummaryReady = true;
+      this.bridgedViewMode = "summary";
+      this.lastSummaryData = summary;
+      this.lastErrorMessage = null;
+      this.panel?.renderSummary(summary, (seconds) => this.seekTo(seconds));
+      this.syncButtonsUi();
+      return true;
+    } finally {
+      if (this.aliceImportController === controller)
+        this.aliceImportController = null;
+    }
   }
 
   updateMount(portalHost?: HTMLElement): void {
@@ -380,6 +631,31 @@ export class VOTSummarizerController {
   } | null {
     const pageUrl = globalThis.location?.href || "";
     const vd = this.videoHandler.videoData;
+    const siteHost = String(this.videoHandler.site?.host || "").toLowerCase();
+
+    if (siteHost === "googledrive") {
+      const driveDocId =
+        (vd?.videoId && !vd.videoId.startsWith("http")
+          ? vd.videoId.trim()
+          : null) ||
+        (vd?.url ? extractGoogleDriveDocIdFromUrl(vd.url) : null) ||
+        extractGoogleDriveDocIdFromUrl(pageUrl);
+      const bridgedTitle = String(
+        (globalThis as Record<string, unknown>)
+          .__VOT_GOOGLE_DRIVE_TOP_FRAME_TITLE__ ?? "",
+      )
+        .replace(/\s*[-–—]\s*Google\s+(?:Drive|Диск)\s*$/iu, "")
+        .trim();
+
+      if (driveDocId) {
+        return {
+          videoKey: `googledrive:${driveDocId}`,
+          videoUrl: `https://drive.google.com/file/d/${driveDocId}/view`,
+          title: vd?.title || bridgedTitle || vd?.localizedTitle,
+        };
+      }
+    }
+
     const ytFromPage = extractYouTubeVideoId(pageUrl);
     const ytFromVd =
       (vd?.videoId ? extractYouTubeVideoId(vd.videoId) : null) ??
@@ -425,10 +701,22 @@ export class VOTSummarizerController {
     }
 
     this.activeVideoKey = nextKey;
+    if (neuroDiagnosticsEnabled) {
+      this.aliceImportController?.abort();
+      this.panel?.clearAliceImportStatus();
+      this.reduceAbortController?.abort();
+      this.reduceAbortController = null;
+      this.neuroDiagnosticMessage = "";
+    }
     this.requestAbortController?.abort();
     this.requestAbortController = null;
     this.isLoading = false;
     this.isSummaryReady = false;
+    this.bridgedOpen = false;
+    this.bridgedViewMode = "empty";
+    this.lastLoadingProgress = {};
+    this.lastSummaryData = null;
+    this.lastErrorMessage = null;
 
     if (this.panel?.isOpen()) {
       this.panel.hide();
@@ -437,7 +725,7 @@ export class VOTSummarizerController {
   }
 
   private syncButtonsUi(): void {
-    const panelOpen = Boolean(this.panel?.isOpen());
+    const panelOpen = this.isDrawerOpen();
     const railState: "off" | "loading" | "on" = this.isLoading
       ? "loading"
       : panelOpen || this.isSummaryReady
@@ -449,6 +737,10 @@ export class VOTSummarizerController {
     );
     this.ytActionBtn?.setLoading(this.isLoading);
     this.ytActionBtn?.setActive(panelOpen || this.isSummaryReady);
+    if (neuroDiagnosticsEnabled) {
+      this.panel?.updateNeuroDiagnostics(this.getNeuroDiagnosticView());
+    }
+    dispatchGoogleDriveBridgeSync();
   }
 
   seekTo(seconds: number): void {
@@ -476,8 +768,35 @@ export class VOTSummarizerController {
     this.activeSummaryLang = targetLang;
     this.syncLocalizedUiLabels();
 
-    const panel = this.ensurePanel();
+    const useBridge = this.isTopFrameSummaryBridgeActive();
     const target = this.resolveVideoTarget();
+
+    if (useBridge) {
+      this.panel?.hide();
+      const renderedLang = this.lastSummaryData
+        ? normalizeTargetSummaryLang(
+            this.lastSummaryData.summaryLanguage ?? this.activeSummaryLang,
+          )
+        : null;
+      const matchesRendered =
+        Boolean(target) &&
+        this.isSummaryReady &&
+        this.bridgedViewMode === "summary" &&
+        this.lastSummaryData?.videoId === target?.videoKey &&
+        renderedLang === targetLang;
+
+      if ((!this.isLoading && matchesRendered) || this.isLoading) {
+        this.bridgedOpen = !this.bridgedOpen;
+        this.syncButtonsUi();
+        return;
+      }
+
+      this.bridgedOpen = true;
+      await this.runSummarization(false);
+      return;
+    }
+
+    const panel = this.ensurePanel();
     const rendered = panel.getRenderedState();
 
     if (
@@ -516,20 +835,35 @@ export class VOTSummarizerController {
   }
 
   private async runSummarization(forceRetry: boolean): Promise<void> {
+    if (neuroDiagnosticsEnabled) this.aliceImportController?.abort();
     const targetLang = this.resolveTargetSummaryLanguage();
     this.activeSummaryLang = targetLang;
     this.syncLocalizedUiLabels();
 
-    const panel = this.ensurePanel();
-    panel.show();
+    const useBridge = this.isTopFrameSummaryBridgeActive();
+    const panel = useBridge ? null : this.ensurePanel();
+    if (useBridge) {
+      this.bridgedOpen = true;
+      this.panel?.hide();
+    } else {
+      panel?.show();
+    }
 
     const strings = await ensureSummaryLocaleStrings(targetLang);
-    panel.setLanguage(targetLang);
+    panel?.setLanguage(targetLang);
+
+    if (!this.videoHandler.videoData?.videoId) {
+      try {
+        this.videoHandler.videoData = await this.videoHandler.getVideoData();
+      } catch {
+        // Handled below if target cannot be resolved.
+      }
+    }
 
     let target = this.resolveVideoTarget();
     if (!target) {
       try {
-        await this.videoHandler.getVideoData();
+        this.videoHandler.videoData = await this.videoHandler.getVideoData();
         target = this.resolveVideoTarget();
       } catch {
         // Handled below.
@@ -537,7 +871,10 @@ export class VOTSummarizerController {
     }
 
     if (!target) {
-      panel.renderError(strings.errorNoVideo, () => {
+      this.bridgedViewMode = "error";
+      this.lastErrorMessage = strings.errorNoVideo;
+      this.lastSummaryData = null;
+      panel?.renderError(strings.errorNoVideo, () => {
         void this.runSummarization(true);
       });
       this.syncButtonsUi();
@@ -555,29 +892,73 @@ export class VOTSummarizerController {
 
     this.isLoading = true;
     this.isSummaryReady = false;
+    this.bridgedViewMode = "loading";
+    this.lastLoadingProgress = { status: "starting" };
+    this.lastErrorMessage = null;
+    panel?.setLoading({ status: "starting" });
     this.syncButtonsUi();
-    panel.setLoading({ status: "starting" });
 
     try {
       let chaptersRendered = false;
       const initialSubs = await this.collectVotSubtitles();
+      const vd = this.videoHandler.videoData;
+      const translationHelpTerms = Array.isArray(vd?.translationHelp)
+        ? vd.translationHelp
+            .map((item) =>
+              typeof (item as { targetUrl?: string; text?: string })?.text ===
+              "string"
+                ? String((item as { text?: string }).text)
+                : "",
+            )
+            .filter(Boolean)
+        : undefined;
+
+      const siteHost = String(this.videoHandler.site?.host || "").toLowerCase();
+      const isPrivateCloudSite =
+        siteHost === "googledrive" ||
+        siteHost === "yandexdisk" ||
+        siteHost === "cloudmailru";
+      const videoDurationSec =
+        Number(vd?.duration) ||
+        Number(this.videoHandler.video?.duration) ||
+        undefined;
 
       const summaryResult = await this.summarizer.summarizeVideo(
         {
           videoKey: target.videoKey,
           videoUrl: target.videoUrl,
           targetLanguage: targetLang,
-          fallbackTitle: target.title,
+          fallbackTitle: vd?.title || target.title,
+          localizedTitle: vd?.localizedTitle,
+          description: vd?.description,
+          translationHelpTerms,
           votSubtitles: initialSubs,
+          loadedSubtitleLanguage:
+            vd?.detectedLanguage && vd.detectedLanguage !== "auto"
+              ? vd.detectedLanguage
+              : undefined,
           loadedSubtitleCues: this.videoHandler.yandexSubtitles?.subtitles,
+          videoDurationSec,
+          isPrivateCloudVideo: isPrivateCloudSite,
           fetchOnDemandSubtitles: async () => {
             try {
-              await this.videoHandler.loadSubtitles();
+              if (!this.videoHandler.videoData?.videoId) {
+                this.videoHandler.videoData =
+                  await this.videoHandler.getVideoData();
+              }
+              if (this.videoHandler.videoData?.detectedLanguage === "auto") {
+                await this.videoHandler.videoManager?.ensureDetectedLanguageForTranslation?.(
+                  this.videoHandler.videoData,
+                );
+              }
+              await this.videoHandler.loadSubtitles(true);
               return this.videoHandler.subtitles;
             } catch {
               return undefined;
             }
           },
+          fetchOnDemandSubtitleContent: () =>
+            fetchSubtitlesForSummary(this.videoHandler),
           getNeuroSession: this.videoHandler.votClient
             ? () => this.videoHandler.votClient.getSession("neuroapi")
             : undefined,
@@ -586,7 +967,12 @@ export class VOTSummarizerController {
           signal: controller.signal,
           onProgress: (progress) => {
             if (!chaptersRendered && !controller.signal.aborted) {
-              panel.setLoading(progress);
+              this.bridgedViewMode = "loading";
+              this.lastLoadingProgress = progress;
+              if (!this.isTopFrameSummaryBridgeActive()) {
+                panel?.setLoading(progress);
+              }
+              dispatchGoogleDriveBridgeSync();
             }
           },
           onChaptersReady: (intermediate) => {
@@ -594,8 +980,13 @@ export class VOTSummarizerController {
             chaptersRendered = true;
             this.isLoading = false;
             this.isSummaryReady = true;
+            this.bridgedViewMode = "summary";
+            this.lastSummaryData = { ...intermediate };
+            this.lastErrorMessage = null;
+            if (!this.isTopFrameSummaryBridgeActive()) {
+              panel?.renderSummary(intermediate, (sec) => this.seekTo(sec));
+            }
             this.syncButtonsUi();
-            panel.renderSummary(intermediate, (sec) => this.seekTo(sec));
           },
         },
       );
@@ -604,27 +995,37 @@ export class VOTSummarizerController {
 
       this.isLoading = false;
       this.isSummaryReady = true;
-      this.syncButtonsUi();
+      this.bridgedViewMode = "summary";
+      this.lastSummaryData = { ...summaryResult };
+      this.lastErrorMessage = null;
 
-      if (!chaptersRendered) {
-        panel.renderSummary(summaryResult, (sec) => this.seekTo(sec));
-      } else if (summaryResult.overallTheses.length > 0) {
-        panel.updateOverview(summaryResult.overallTheses);
+      if (!this.isTopFrameSummaryBridgeActive()) {
+        if (!chaptersRendered) {
+          panel?.renderSummary(summaryResult, (sec) => this.seekTo(sec));
+        } else if (summaryResult.overallTheses.length > 0) {
+          panel?.updateOverview(summaryResult.overallTheses);
+        }
       }
+      this.syncButtonsUi();
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
         return;
       }
       this.isLoading = false;
       this.isSummaryReady = false;
-      this.syncButtonsUi();
       const message =
         err instanceof Error && err.message
           ? err.message
           : strings.errorDefault;
-      panel.renderError(message, () => {
-        void this.runSummarization(true);
-      });
+      this.bridgedViewMode = "error";
+      this.lastErrorMessage = message;
+      this.lastSummaryData = null;
+      if (!this.isTopFrameSummaryBridgeActive()) {
+        panel?.renderError(message, () => {
+          void this.runSummarization(true);
+        });
+      }
+      this.syncButtonsUi();
     } finally {
       if (this.requestAbortController === controller) {
         this.requestAbortController = null;
@@ -636,6 +1037,11 @@ export class VOTSummarizerController {
 
   destroy(): void {
     this.destroyed = true;
+    if (neuroDiagnosticsEnabled) {
+      this.aliceImportController?.abort();
+      this.reduceAbortController?.abort();
+      this.reduceAbortController = null;
+    }
     this.requestAbortController?.abort();
     this.requestAbortController = null;
 
