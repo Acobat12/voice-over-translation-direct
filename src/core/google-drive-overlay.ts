@@ -1,8 +1,18 @@
 import { render } from "lit-html";
+import type { BridgedSummarySnapshot } from "../summarizer/controller";
+import {
+  getSummaryLocaleStrings,
+  normalizeTargetSummaryLang,
+} from "../summarizer/i18n";
+import {
+  type NeuroDiagnosticAction,
+  neuroDiagnosticsEnabled,
+} from "../summarizer/neuroDiagnostics";
 import {
   CHEVRON_ICON,
   MENU_ICON,
   PIP_ICON_SVG,
+  SUMMARY_SPARKLES_ICON,
   TRANSLATE_ICON_SVG,
 } from "../ui/icons";
 import { GOOGLE_DRIVE_BRIDGE_SYNC_EVENT } from "./google-drive-bridge";
@@ -34,11 +44,19 @@ let observedPlayerRoot: HTMLElement | null = null;
 let buttonObserver: MutationObserver | null = null;
 let observedButton: HTMLElement | null = null;
 let topFrameBridgeConnected = false;
+let fallbackSummarySnapshot: BridgedSummarySnapshot | null = null;
 
 type GoogleDriveBridgeCommand =
   | "translate"
   | "pip"
   | "menu"
+  | "summary-toggle"
+  | "summary-close"
+  | "summary-retry"
+  | "summary-neuro-reduce"
+  | "summary-neuro-save"
+  | "summary-seek"
+  | "summary-set-language"
   | "request-state"
   | "select-voice-mode"
   | "open-settings"
@@ -84,6 +102,7 @@ type GoogleDriveBridgeStatePayload = {
   canDownloadTranslation: boolean;
   canDownloadSubtitles: boolean;
   quickMenu: GoogleDriveQuickMenuStatePayload | null;
+  summary: BridgedSummarySnapshot | null;
 };
 
 function getHost(): string {
@@ -287,12 +306,13 @@ type OverlayNodes = {
   voiceModeMenu: HTMLElement | null;
 };
 
-type ProxyButtonKind = "translate" | "voice-menu" | "pip" | "menu";
+type ProxyButtonKind = "translate" | "voice-menu" | "summary" | "pip" | "menu";
 
 type GoogleDriveProxyControls = {
   container: HTMLElement;
   translateButton: HTMLButtonElement;
   voiceMenuButton: HTMLButtonElement;
+  summaryButton: HTMLButtonElement;
   pipButton: HTMLButtonElement;
   menuButton: HTMLButtonElement;
 };
@@ -367,6 +387,9 @@ function getExistingProxyControls(): GoogleDriveProxyControls | null {
   const voiceMenuButton = container.querySelector<HTMLButtonElement>(
     `[${GOOGLE_DRIVE_PROXY_BUTTON_ATTR}="voice-menu"]`,
   );
+  const summaryButton = container.querySelector<HTMLButtonElement>(
+    `[${GOOGLE_DRIVE_PROXY_BUTTON_ATTR}="summary"]`,
+  );
   const pipButton = container.querySelector<HTMLButtonElement>(
     `[${GOOGLE_DRIVE_PROXY_BUTTON_ATTR}="pip"]`,
   );
@@ -374,7 +397,13 @@ function getExistingProxyControls(): GoogleDriveProxyControls | null {
     `[${GOOGLE_DRIVE_PROXY_BUTTON_ATTR}="menu"]`,
   );
 
-  if (!translateButton || !voiceMenuButton || !pipButton || !menuButton) {
+  if (
+    !translateButton ||
+    !voiceMenuButton ||
+    !summaryButton ||
+    !pipButton ||
+    !menuButton
+  ) {
     return null;
   }
 
@@ -382,6 +411,7 @@ function getExistingProxyControls(): GoogleDriveProxyControls | null {
     container,
     translateButton,
     voiceMenuButton,
+    summaryButton,
     pipButton,
     menuButton,
   };
@@ -400,6 +430,10 @@ function findCurrentVotButtonPart(selector: string): HTMLElement | null {
 
 function findCurrentVoiceMenuButton(): HTMLElement | null {
   return findCurrentVotButtonPart(".vot-voice-menu-button");
+}
+
+function findCurrentSummaryButton(): HTMLElement | null {
+  return findCurrentVotButtonPart(".vot-summary-button");
 }
 
 function findCurrentPipButton(): HTMLElement | null {
@@ -486,11 +520,51 @@ type GoogleDriveActiveUiManager = {
   applyDriveUseLivelyVoice?: (value: boolean) => void;
 };
 
+type GoogleDriveActiveSummarizer = {
+  onTopFrameBridgeConnected?: () => void;
+  getBridgeSnapshot?: () => BridgedSummarySnapshot;
+  toggleOrSummarize?: () => Promise<void>;
+  closeFromBridge?: () => void;
+  retryFromBridge?: () => Promise<void>;
+  runNeuroDiagnostic?: (action: NeuroDiagnosticAction) => Promise<void>;
+  seekTo?: (seconds: number) => void;
+  onDrawerLanguageSelected?: (langCode: string) => void;
+};
+
 type GoogleDriveActiveHandler = {
   uiManager?: GoogleDriveActiveUiManager;
+  summarizerController?: GoogleDriveActiveSummarizer;
   ensureSubtitlesForCurrentLangPair?: () => Promise<void> | void;
   updateSubtitlesLangSelect?: () => Promise<void> | void;
 };
+
+async function wakeAndWaitForGoogleDriveHandler(
+  timeoutMs = 4500,
+): Promise<GoogleDriveActiveHandler | null> {
+  const existing = getActiveGoogleDriveHandler();
+  if (existing?.summarizerController) {
+    return existing;
+  }
+
+  if (!document.querySelector("video")) {
+    const cuedPlayButton = document.querySelector<HTMLElement>(
+      ".ytp-large-play-button, .ytp-cued-thumbnail-overlay",
+    );
+    cuedPlayButton?.click?.();
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 80));
+    const ready = getActiveGoogleDriveHandler();
+    if (ready?.summarizerController) {
+      ready.summarizerController.onTopFrameBridgeConnected?.();
+      return ready;
+    }
+  }
+
+  return getActiveGoogleDriveHandler();
+}
 
 function getActiveGoogleDriveHandler(): GoogleDriveActiveHandler | null {
   const value = (globalThis as Record<string, unknown>)[
@@ -519,6 +593,13 @@ function collectBridgeStatePayload(): GoogleDriveBridgeStatePayload {
       ? voiceState.loading
       : button?.dataset.loading === "true";
 
+  const handler = getActiveGoogleDriveHandler();
+  const controllerSummary =
+    handler?.summarizerController?.getBridgeSnapshot?.() ?? null;
+  if (controllerSummary) {
+    fallbackSummarySnapshot = null;
+  }
+
   return {
     status: button?.dataset.status ?? "none",
     loading: isLoading,
@@ -534,6 +615,7 @@ function collectBridgeStatePayload(): GoogleDriveBridgeStatePayload {
     canDownloadSubtitles:
       !getCurrentQuickMenuHeaderButtons().downloadSubtitles?.hidden,
     quickMenu,
+    summary: controllerSummary ?? fallbackSummarySnapshot,
   };
 }
 
@@ -587,6 +669,70 @@ async function executeBridgeCommand(
 
   if (command === "menu") {
     dispatchUnderlyingPrimaryAction(findCurrentMenuButton());
+    return;
+  }
+
+  if (command === "summary-close") {
+    fallbackSummarySnapshot = null;
+    handler?.summarizerController?.closeFromBridge?.();
+    postBridgeStateToParent();
+    return;
+  }
+
+  if (command === "summary-seek" && typeof value === "number") {
+    handler?.summarizerController?.seekTo?.(value);
+    return;
+  }
+
+  if (command === "summary-set-language" && typeof value === "string") {
+    const resolvedHandler = handler?.summarizerController
+      ? handler
+      : await wakeAndWaitForGoogleDriveHandler();
+    resolvedHandler?.summarizerController?.onDrawerLanguageSelected?.(value);
+    postBridgeStateToParent();
+    return;
+  }
+
+  if (
+    neuroDiagnosticsEnabled &&
+    (command === "summary-neuro-reduce" || command === "summary-neuro-save")
+  ) {
+    await handler?.summarizerController?.runNeuroDiagnostic?.(
+      command === "summary-neuro-reduce" ? "reduce" : "save",
+    );
+    return;
+  }
+
+  if (command === "summary-toggle" || command === "summary-retry") {
+    const resolvedHandler = handler?.summarizerController
+      ? handler
+      : await wakeAndWaitForGoogleDriveHandler();
+
+    if (!resolvedHandler?.summarizerController) {
+      const lang = normalizeTargetSummaryLang(
+        globalThis.navigator?.language || "ru",
+      );
+      const strings = getSummaryLocaleStrings(lang);
+      fallbackSummarySnapshot = {
+        railState: "off",
+        buttonLabel: `${strings.buttonLabel} (YandexGPT)`,
+        open: true,
+        language: lang,
+        viewMode: "error",
+        errorMessage: strings.errorNoVideo,
+      };
+      postBridgeStateToParent();
+      return;
+    }
+
+    fallbackSummarySnapshot = null;
+    resolvedHandler.summarizerController.onTopFrameBridgeConnected?.();
+    if (command === "summary-retry") {
+      void resolvedHandler.summarizerController.retryFromBridge?.();
+    } else {
+      void resolvedHandler.summarizerController.toggleOrSummarize?.();
+    }
+    postBridgeStateToParent();
     return;
   }
 
@@ -687,6 +833,19 @@ function handleTopFrameBridgeMessage(event: MessageEvent<unknown>): void {
   }
 
   const payload = data as Record<string, unknown>;
+  if (
+    typeof payload.topFrameTitle === "string" &&
+    payload.topFrameTitle.trim()
+  ) {
+    (
+      globalThis as Record<string, unknown>
+    ).__VOT_GOOGLE_DRIVE_TOP_FRAME_TITLE__ = payload.topFrameTitle.trim();
+  }
+  (
+    globalThis as Record<string, unknown>
+  ).__VOT_GOOGLE_DRIVE_TOP_FRAME_CONNECTED__ = true;
+  getActiveGoogleDriveHandler()?.summarizerController?.onTopFrameBridgeConnected?.();
+
   const kind = payload.kind;
   if (kind === "hello") {
     topFrameBridgeConnected = true;
@@ -707,6 +866,14 @@ function handleTopFrameBridgeMessage(event: MessageEvent<unknown>): void {
     command === "translate" ||
     command === "pip" ||
     command === "menu" ||
+    command === "summary-toggle" ||
+    command === "summary-close" ||
+    command === "summary-retry" ||
+    (neuroDiagnosticsEnabled &&
+      (command === "summary-neuro-reduce" ||
+        command === "summary-neuro-save")) ||
+    command === "summary-seek" ||
+    command === "summary-set-language" ||
     command === "request-state" ||
     command === "select-voice-mode" ||
     command === "open-settings" ||
@@ -781,6 +948,11 @@ function ensureGoogleDriveProxyControls(
     voiceMenuButton.setAttribute("aria-haspopup", "menu");
     voiceMenuButton.setAttribute("aria-expanded", "false");
 
+    const summaryButton = createProxyButton(
+      "summary",
+      SUMMARY_SPARKLES_ICON,
+      "Пересказ (YandexGPT)",
+    );
     const pipButton = createProxyButton(
       "pip",
       PIP_ICON_SVG,
@@ -790,12 +962,19 @@ function ensureGoogleDriveProxyControls(
     menuButton.setAttribute("aria-haspopup", "dialog");
     menuButton.setAttribute("aria-expanded", "false");
 
-    container.append(translateButton, voiceMenuButton, pipButton, menuButton);
+    container.append(
+      translateButton,
+      voiceMenuButton,
+      summaryButton,
+      pipButton,
+      menuButton,
+    );
 
     controls = {
       container,
       translateButton,
       voiceMenuButton,
+      summaryButton,
       pipButton,
       menuButton,
     };
@@ -805,6 +984,7 @@ function ensureGoogleDriveProxyControls(
     findCurrentVotButtonPart(".vot-translate-button"),
   );
   bindProxyButton(controls.voiceMenuButton, findCurrentVoiceMenuButton);
+  bindProxyButton(controls.summaryButton, findCurrentSummaryButton);
   bindProxyButton(controls.pipButton, findCurrentPipButton);
   bindProxyButton(controls.menuButton, findCurrentMenuButton);
 
@@ -859,6 +1039,7 @@ function syncProxyControlsState(
     ".vot-translate-button",
   );
   const voiceMenuSource = findCurrentVoiceMenuButton();
+  const summarySource = findCurrentSummaryButton();
   const pipSource = findCurrentPipButton();
   const menuSource = findCurrentMenuButton();
 
@@ -893,6 +1074,17 @@ function syncProxyControlsState(
   proxyControls.menuButton.setAttribute(
     "aria-expanded",
     menuSource?.getAttribute("aria-expanded") || "false",
+  );
+
+  const summaryState = summarySource?.dataset.state ?? "off";
+  proxyControls.summaryButton.dataset.state = summaryState;
+  proxyControls.summaryButton.setAttribute(
+    "aria-label",
+    summarySource?.getAttribute("aria-label") || "Пересказ (YandexGPT)",
+  );
+  proxyControls.summaryButton.classList.toggle(
+    "is-active",
+    summaryState === "on" || summaryState === "loading",
   );
 
   proxyControls.pipButton.hidden = Boolean(pipSource?.hidden);
