@@ -445,6 +445,10 @@ function installPageGmPolyfills() {
     return p;
   };
 
+  (globalThis as any).__votAliceTabs = {
+    open: (job: string) => request("alice_open", { job }),
+    close: (job: string) => request("alice_close", { job }),
+  };
   // GM4 promises API used by src/utils/storage.ts.
   (globalThis as any).GM = {
     getValue: <T>(key: string, def?: T) =>
