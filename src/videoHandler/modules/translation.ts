@@ -1270,9 +1270,7 @@ export async function validateAudioUrl(
     this.site.host === "yandexdisk" ||
     this.site.host === "googledrive" ||
     this.isMultiMethodS3(rawUrl) ||
-    this.isMultiMethodS3(directUrl) ||
-    directUrl.includes("vtrans.s3-private.mds.yandex.net") ||
-    directUrl.includes("/tts/prod/")
+    this.isMultiMethodS3(directUrl)
   ) {
     return audioUrl;
   }
