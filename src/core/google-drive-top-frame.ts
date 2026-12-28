@@ -10,6 +10,17 @@ import {
 } from "../config/config";
 import { createPkceAuthUrl } from "../core/auth";
 import { localizationProvider } from "../localization/localizationProvider";
+import type { BridgedSummarySnapshot } from "../summarizer/controller";
+import {
+  ensureSummaryLocaleStrings,
+  getSummaryLocaleStrings,
+  normalizeTargetSummaryLang,
+} from "../summarizer/i18n";
+import {
+  type NeuroDiagnosticAction,
+  neuroDiagnosticsEnabled,
+} from "../summarizer/neuroDiagnostics";
+import { SummaryDrawerPanel } from "../summarizer/panel";
 import type { SelectItem } from "../types/components/select";
 import type { Position, Status } from "../types/components/votRail";
 import type { StorageData } from "../types/storage";
@@ -69,12 +80,14 @@ type BridgeStatePayload = {
   canDownloadTranslation: boolean;
   canDownloadSubtitles: boolean;
   quickMenu: BridgeQuickMenuState | null;
+  summary?: BridgedSummarySnapshot | null;
 };
 
 type BridgeMessage =
   | {
       [GOOGLE_DRIVE_BRIDGE_FLAG]: true;
       kind: "hello";
+      topFrameTitle?: string;
     }
   | {
       [GOOGLE_DRIVE_BRIDGE_FLAG]: true;
@@ -87,7 +100,16 @@ type BridgeMessage =
       command:
         | "pip"
         | "translate"
+        | "summary-toggle"
+        | "summary-close"
+        | "summary-retry"
+        | "summary-neuro-reduce"
+        | "summary-neuro-save"
+        | "summary-seek"
+        | "summary-set-language"
         | "request-state"
+        | "select-voice-mode"
+        | "open-settings"
         | "download-translation"
         | "download-subtitles"
         | "set-from-language"
@@ -102,7 +124,9 @@ type BridgeMessage =
         | "set-show-video-slider"
         | "set-audio-booster"
         | "set-use-lively-voice";
+      mode?: "standard" | "lively";
       value?: string | number | boolean;
+      topFrameTitle?: string;
     };
 
 let installed = false;
@@ -124,6 +148,12 @@ let videoVolumeSlider: Slider | null = null;
 let translationVolumeSliderLabel: SliderLabel | null = null;
 let translationVolumeSlider: Slider | null = null;
 let settingsView: SettingsView | null = null;
+let summaryPanel: SummaryDrawerPanel | null = null;
+let summaryHandshakeTimer: ReturnType<typeof setTimeout> | null = null;
+let lastRenderedSummarySignature = "";
+let optimisticSummaryPending = false;
+let optimisticSummaryStartedAt = 0;
+let optimisticExpectedLanguage: string | null = null;
 let settingsData: Partial<StorageData> | null = null;
 let settingsInitPromise: Promise<Partial<StorageData>> | null = null;
 let currentState: BridgeStatePayload | null = null;
@@ -263,13 +293,14 @@ function postBridgeMessage(message: BridgeMessage): void {
 function postBridgeCommand(
   command: Extract<BridgeMessage, { kind: "command" }>["command"],
   extra: Partial<
-    Pick<Extract<BridgeMessage, { kind: "command" }>, "value">
+    Pick<Extract<BridgeMessage, { kind: "command" }>, "value" | "mode">
   > = {},
 ): void {
   postBridgeMessage({
     [GOOGLE_DRIVE_BRIDGE_FLAG]: true,
     kind: "command",
     command,
+    topFrameTitle: document.title,
     ...extra,
   });
 }
@@ -598,8 +629,8 @@ function cleanupLegacyTopFrameUi(): void {
     `[${GOOGLE_DRIVE_TOP_FRAME_ROOT_ATTR}="1"]`,
     ".vot-google-drive-top-frame-menu",
     ".vot-voice-mode-menu",
-    ".vot-voice-mode-menu",
     ".vot-dialog-container",
+    "#yt-summary-drawer-panel",
   ];
 
   for (const selector of selectors) {
@@ -608,10 +639,231 @@ function cleanupLegacyTopFrameUi(): void {
     }
   }
 
+  clearSummaryHandshakeTimer();
+  summaryPanel = null;
+  lastRenderedSummarySignature = "";
+  optimisticSummaryPending = false;
+  optimisticSummaryStartedAt = 0;
+  optimisticExpectedLanguage = null;
   settingsView = null;
   settingsData = null;
   settingsInitPromise = null;
   voiceModeMenu = null;
+}
+
+function resolveInitialTopFrameSummaryLanguage(): string {
+  try {
+    const savedOverride = globalThis.localStorage?.getItem(
+      "vot_summary_custom_lang_v1",
+    );
+    if (savedOverride?.trim()) {
+      return normalizeTargetSummaryLang(savedOverride);
+    }
+  } catch {
+    // Ignore storage restrictions.
+  }
+
+  const menuOverride = localizationProvider.langOverride;
+  const responseLang = settingsData?.responseLanguage || calculatedResLang;
+  if (
+    menuOverride &&
+    menuOverride !== "auto" &&
+    (!responseLang || responseLang === "en")
+  ) {
+    return normalizeTargetSummaryLang(menuOverride);
+  }
+  if (responseLang) {
+    return normalizeTargetSummaryLang(String(responseLang));
+  }
+  if (localizationProvider.lang) {
+    return normalizeTargetSummaryLang(localizationProvider.lang);
+  }
+  return normalizeTargetSummaryLang(globalThis.navigator?.language || "ru");
+}
+
+function clearSummaryHandshakeTimer(): void {
+  if (summaryHandshakeTimer !== null) {
+    globalThis.clearTimeout(summaryHandshakeTimer);
+    summaryHandshakeTimer = null;
+  }
+}
+
+function armSummaryHandshakeTimer(targetLang: string): void {
+  clearSummaryHandshakeTimer();
+  optimisticSummaryStartedAt = Date.now();
+  summaryHandshakeTimer = globalThis.setTimeout(() => {
+    summaryHandshakeTimer = null;
+    if (!optimisticSummaryPending) {
+      return;
+    }
+    optimisticSummaryPending = false;
+    button?.setSummaryState("off");
+    const strings = getSummaryLocaleStrings(targetLang);
+    lastRenderedSummarySignature = "";
+    summaryPanel?.renderError(strings.errorNoVideo);
+  }, 8500);
+}
+
+function ensureSummaryPanel(): SummaryDrawerPanel {
+  const popupRoot = ensurePopupPortalRoot();
+  if (summaryPanel) {
+    summaryPanel.updateContainer(popupRoot);
+    return summaryPanel;
+  }
+
+  const initialLang = resolveInitialTopFrameSummaryLanguage();
+  summaryPanel = new SummaryDrawerPanel({
+    container: popupRoot,
+    language: initialLang,
+    ...(neuroDiagnosticsEnabled && {
+      onNeuroDiagnostic: (action: NeuroDiagnosticAction) => {
+        postBridgeCommand(
+          action === "reduce" ? "summary-neuro-reduce" : "summary-neuro-save",
+        );
+      },
+    }),
+    onClose: () => {
+      clearSummaryHandshakeTimer();
+      optimisticSummaryPending = false;
+      button?.setSummaryState(
+        currentState?.summary?.viewMode === "summary" ? "on" : "off",
+      );
+      postBridgeCommand("summary-close");
+    },
+    onTimecodeClick: (seconds) => {
+      postBridgeCommand("summary-seek", { value: seconds });
+    },
+    onRetry: () => {
+      const lang = normalizeTargetSummaryLang(
+        currentState?.summary?.language ||
+          resolveInitialTopFrameSummaryLanguage(),
+      );
+      optimisticSummaryPending = true;
+      optimisticExpectedLanguage = null;
+      lastRenderedSummarySignature = "";
+      summaryPanel?.setLoading({ status: "starting" });
+      summaryPanel?.show();
+      button?.setSummaryState("loading");
+      armSummaryHandshakeTimer(lang);
+      postBridgeCommand("summary-retry");
+    },
+    onLanguageSelect: (langCode) => {
+      const normalized = normalizeTargetSummaryLang(langCode);
+      try {
+        globalThis.localStorage?.setItem(
+          "vot_summary_custom_lang_v1",
+          normalized,
+        );
+      } catch {
+        // Ignore storage restrictions.
+      }
+      optimisticSummaryPending = true;
+      optimisticExpectedLanguage = normalized;
+      lastRenderedSummarySignature = "";
+      summaryPanel?.setLoading({ status: "starting" });
+      summaryPanel?.show();
+      button?.setSummaryState("loading");
+      armSummaryHandshakeTimer(normalized);
+      postBridgeCommand("summary-set-language", { value: normalized });
+      void ensureSummaryLocaleStrings(normalized).then((strings) => {
+        button?.setButtonLabels({
+          summary: `${strings.buttonLabel} (YandexGPT)`,
+        });
+      });
+    },
+  });
+
+  return summaryPanel;
+}
+
+function computeSummaryRenderSignature(
+  summary: BridgedSummarySnapshot,
+): string {
+  const data = summary.summaryData;
+  return [
+    summary.viewMode,
+    summary.language,
+    summary.loadingProgress?.status ?? "",
+    String(summary.loadingProgress?.approximateWaitingTime ?? ""),
+    summary.errorMessage ?? "",
+    data?.videoId ?? "",
+    data?.summaryLanguage ?? "",
+    data?.title ?? "",
+    String(data?.keypoints?.length ?? 0),
+    String(data?.overallTheses?.length ?? 0),
+    data?.overallTheses?.[0] ?? "",
+  ].join("|");
+}
+
+function applyBridgedSummaryState(
+  summary: BridgedSummarySnapshot | null,
+  currentButton: VOTRail,
+): void {
+  if (!summary) {
+    if (!optimisticSummaryPending) {
+      currentButton.setSummaryState("off");
+    }
+    return;
+  }
+
+  if (summary.buttonLabel) {
+    currentButton.setButtonLabels({
+      summary: summary.buttonLabel,
+    });
+  }
+
+  if (optimisticSummaryPending) {
+    const langMatchesExpected =
+      !optimisticExpectedLanguage ||
+      normalizeTargetSummaryLang(summary.language) ===
+        optimisticExpectedLanguage;
+    const isFreshSummaryEvent =
+      (langMatchesExpected && (summary.open || summary.viewMode !== "empty")) ||
+      Date.now() - optimisticSummaryStartedAt > 1200;
+    if (!isFreshSummaryEvent) {
+      return;
+    }
+    optimisticSummaryPending = false;
+    optimisticExpectedLanguage = null;
+    clearSummaryHandshakeTimer();
+  }
+
+  currentButton.setSummaryState(summary.railState);
+
+  if (!summary.open && !summaryPanel) {
+    return;
+  }
+
+  const panel = ensureSummaryPanel();
+  if (summary.language) {
+    panel.setLanguage(summary.language);
+  }
+
+  const nextSignature = computeSummaryRenderSignature(summary);
+  if (nextSignature !== lastRenderedSummarySignature) {
+    lastRenderedSummarySignature = nextSignature;
+    if (summary.viewMode === "loading") {
+      panel.setLoading(summary.loadingProgress ?? {});
+    } else if (summary.viewMode === "summary" && summary.summaryData) {
+      panel.renderSummary(summary.summaryData);
+    } else if (summary.viewMode === "error") {
+      const fallbackErr = getSummaryLocaleStrings(
+        summary.language || resolveInitialTopFrameSummaryLanguage(),
+      ).errorDefault;
+      panel.renderError(summary.errorMessage || fallbackErr);
+    }
+  }
+
+  if (neuroDiagnosticsEnabled) {
+    panel.updateNeuroDiagnostics(summary.neuroDiagnostics);
+  }
+  if (summary.open) {
+    if (!panel.isOpen()) {
+      panel.show();
+    }
+  } else if (panel.isOpen()) {
+    panel.hide();
+  }
 }
 
 function createPortalRoot(attrName: string, zIndex: string): HTMLElement {
@@ -977,8 +1229,12 @@ function ensureButton(): VOTRail {
   button.opacity = 1;
   button.showPiPButton(true);
   button.showSubtitlesButton(true);
+  const initialSummaryStrings = getSummaryLocaleStrings(
+    resolveInitialTopFrameSummaryLanguage(),
+  );
   button.setButtonLabels({
     subtitles: localizationProvider.get("VOTSubtitles"),
+    summary: `${initialSummaryStrings.buttonLabel} (YandexGPT)`,
     pip: "Picture in picture",
     menu: localizationProvider.get("VOTSettings"),
   });
@@ -1061,6 +1317,68 @@ function ensureButton(): VOTRail {
       (event.key === "Enter" || event.key === " ")
     ) {
       handleOpenSubtitles(event);
+    }
+  });
+
+  const handleToggleSummary = (event?: Event) => {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    setQuickMenuOpen(false);
+    setVoiceModeMenuOpen(false);
+
+    const panel = ensureSummaryPanel();
+    if (panel.isOpen()) {
+      clearSummaryHandshakeTimer();
+      optimisticSummaryPending = false;
+      panel.hide();
+      button?.setSummaryState(
+        currentState?.summary?.viewMode === "summary" ? "on" : "off",
+      );
+      postBridgeCommand("summary-close");
+      debugDriveTopFrame("Drive summary panel closed from button");
+      return;
+    }
+
+    const bridgedSummary = currentState?.summary;
+    const targetLang = normalizeTargetSummaryLang(
+      bridgedSummary?.language || resolveInitialTopFrameSummaryLanguage(),
+    );
+    panel.setLanguage(targetLang);
+
+    if (bridgedSummary?.viewMode === "summary" && bridgedSummary.summaryData) {
+      lastRenderedSummarySignature = "";
+      panel.renderSummary(bridgedSummary.summaryData);
+      panel.show();
+      button?.setSummaryState("on");
+      postBridgeCommand("summary-toggle");
+      debugDriveTopFrame("Drive cached summary opened");
+      return;
+    }
+
+    optimisticSummaryPending = true;
+    optimisticExpectedLanguage = null;
+    lastRenderedSummarySignature = "";
+    panel.setLoading({ status: "starting" });
+    panel.show();
+    button?.setSummaryState("loading");
+    armSummaryHandshakeTimer(targetLang);
+
+    postBridgeMessage({
+      [GOOGLE_DRIVE_BRIDGE_FLAG]: true,
+      kind: "hello",
+      topFrameTitle: document.title,
+    });
+    postBridgeCommand("summary-toggle");
+    debugDriveTopFrame("Drive summary button activated");
+  };
+
+  button.summaryButton.addEventListener("click", handleToggleSummary);
+  button.summaryButton.addEventListener("keydown", (event) => {
+    if (
+      event instanceof KeyboardEvent &&
+      (event.key === "Enter" || event.key === " ")
+    ) {
+      handleToggleSummary(event);
     }
   });
 
@@ -1608,6 +1926,7 @@ function applyBridgeState(state: BridgeStatePayload): void {
     state.voicePlaybackState || "idle";
   currentButton.showPiPButton(state.pipVisible ?? true);
   currentButton.setSubtitlesState(state.canDownloadSubtitles ? "on" : "off");
+  applyBridgedSummaryState(state.summary ?? null, currentButton);
 
   if (downloadTranslationButton) {
     downloadTranslationButton.hidden = !state.canDownloadTranslation;
@@ -1677,6 +1996,14 @@ function syncOverlayGeometry(): void {
     if (quickMenu && !quickMenu.hidden) {
       setQuickMenuOpen(false);
     }
+    if (voiceModeMenu && !voiceModeMenu.hidden) {
+      setVoiceModeMenuOpen(false);
+    }
+    if (summaryPanel?.isOpen()) {
+      clearSummaryHandshakeTimer();
+      optimisticSummaryPending = false;
+      summaryPanel.hide();
+    }
     return;
   }
 
@@ -1720,6 +2047,7 @@ function syncBridge(): void {
   postBridgeMessage({
     [GOOGLE_DRIVE_BRIDGE_FLAG]: true,
     kind: "hello",
+    topFrameTitle: document.title,
   });
   postBridgeCommand("request-state");
 }
@@ -1805,6 +2133,7 @@ function isEventInsideActiveUi(target: EventTarget | null): boolean {
     button?.container.contains(node) ||
       voiceModeMenu?.container.contains(node) ||
       quickMenu?.container.contains(node) ||
+      summaryPanel?.element.contains(node) ||
       ensureDialogPortalRoot().contains(node),
   );
 }
