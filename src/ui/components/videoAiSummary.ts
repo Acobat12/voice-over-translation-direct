@@ -1,6 +1,7 @@
 import YoutubeHelper from "../../core/youtubeHelper";
 import { localizationProvider } from "../../localization/localizationProvider";
 import { GM_fetch } from "../../utils/gm";
+import { stripCaptionMarkup } from "../../utils/subtitlePlainText";
 
 /** Optional AI summary: subtitle text + sampled video frames. No automatic uploads. */
 const MAX_TRANSCRIPT = 250000;
@@ -23,7 +24,7 @@ function transcriptFromTracks(video: HTMLVideoElement | null): string {
     if (track.kind !== "subtitles" && track.kind !== "captions") continue;
     if (!track.cues) continue;
     for (const cue of Array.from(track.cues)) {
-      const text = (cue as VTTCue).text?.replace(/<[^>]*>/g, "").trim();
+      const text = stripCaptionMarkup((cue as VTTCue).text ?? "").trim();
       if (text)
         lines.push(
           `${Math.floor(cue.startTime / 60)}:${String(Math.floor(cue.startTime % 60)).padStart(2, "0")} ${text}`,
@@ -87,7 +88,7 @@ function parseSubtitlePayload(raw: string): string {
           lastTime = start.reduce((sum, value) => sum * 60 + value, 0);
         return "";
       }
-      return `${formatTime(lastTime)} ${trimmed.replace(/<[^>]+>/g, "").trim()}`;
+      return `${formatTime(lastTime)} ${stripCaptionMarkup(trimmed).trim()}`;
     })
     .filter(Boolean)
     .join("\n")
