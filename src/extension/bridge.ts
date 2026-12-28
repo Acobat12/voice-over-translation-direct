@@ -20,7 +20,13 @@ import {
   TYPE_XHR_EVENT,
   TYPE_XHR_START,
 } from "./constants";
-import { ext, storageGet, storageRemove, storageSet } from "./webext";
+import {
+  aliceRuntimeMessage,
+  ext,
+  storageGet,
+  storageRemove,
+  storageSet,
+} from "./webext";
 import { isYandexApiHostname, shouldStripYandexHeader } from "./yandexHeaders";
 
 const BRIDGE_BOOT_KEY = "__VOT_EXT_BRIDGE_BOOTED__";
@@ -602,6 +608,15 @@ async function handleRequest(
   payload: AnyObject,
 ): Promise<unknown> {
   switch (action) {
+    case "alice_open":
+    case "alice_close": {
+      const result = await aliceRuntimeMessage({
+        type: action,
+        job: payload.job,
+      });
+      if (!result?.ok) throw new Error(result?.error || "Alice tab API failed");
+      return true;
+    }
     case "handshake": {
       // Provide manifest metadata to the MAIN-world prelude.
       const manifest = ext?.runtime?.getManifest?.() ?? {};
