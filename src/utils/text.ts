@@ -47,12 +47,49 @@ export function cleanText(title: string, description?: string): string {
   return trimToMaxLength(cleaned, MAX_TEXT_LENGTH);
 }
 
+export function normalizeCloudPlatformVideoTitle(
+  value: unknown,
+): string | undefined {
+  if (typeof value !== "string") return undefined;
+
+  let normalized = value
+    .replace(/\s*[-–—|•·]\s*Google\s+(?:Drive|Диск)\s*$/iu, "")
+    .replace(
+      /\s*[-–—|•·]\s*(?:Яндекс[\s.\u00A0]*Диск|Yandex[\s.\u00A0]*Disk|Яндекс\s*360)\s*$/iu,
+      "",
+    )
+    .replace(
+      /\s*[-–—|•·]\s*(?:Облако\s*Mail\.?(?:ru)?|Cloud\s*Mail\.?(?:ru)?|Mail\.?(?:ru)?\s*Облако)\s*$/iu,
+      "",
+    )
+    .replace(/\s*[-–—|•·]\s*(?:Dropbox|OneDrive|Box)\s*$/iu, "")
+    .trim();
+
+  // Strip raw media file extension only when preceded by a meaningful title (>= 3 chars)
+  const extStripped = normalized
+    .replace(/\.(?:mp4|mkv|mov|webm|avi|m4v|flv|ts|mpg|mpeg)$/iu, "")
+    .trim();
+  if (extStripped.length >= 3) {
+    normalized = extStripped;
+  }
+
+  if (
+    !normalized ||
+    /^(?:youtube|google\s*drive|google\s*диск|яндекс[\s.]*диск|yandex[\s.]*disk|облако\s*mail(?:\.ru)?|cloud\s*mail(?:\.ru)?)$/iu.test(
+      normalized,
+    )
+  ) {
+    return undefined;
+  }
+
+  return normalized;
+}
+
 export function normalizeGoogleDriveTitle(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
 
   const normalized = value
-    .replace(/\s*-\s*Google Drive\s*$/i, "")
-    .replace(/\s*-\s*Google Диск\s*$/i, "")
+    .replace(/\s*[-–—]\s*Google\s+(?:Drive|Диск)\s*$/iu, "")
     .trim();
 
   return normalized || undefined;
