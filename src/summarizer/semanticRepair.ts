@@ -251,7 +251,7 @@ function declineCanonicalFirstDeclension(
     return base + (soft ? "ю" : "у");
   }
   if (/е$/u.test(surf)) {
-    return base + "е";
+    return `${base}е`;
   }
   if (/[ыи]$/u.test(surf) && !/[ыи]$/iu.test(canonicalNom)) {
     const velarOrHush = /[гкхжшщч]$/iu.test(base);
@@ -642,10 +642,7 @@ export function repairSummarySemantics(
       // Ghost appears ONLY in the late third of chapters
       if (ghostChs[0] < lateBoundary) continue;
       // If early transcript exists and already mentions this exact name in the first 60%, it's a real character!
-      if (
-        transcriptEarlySlice &&
-        transcriptEarlySlice.includes(ghost.canonical.toLowerCase())
-      ) {
+      if (transcriptEarlySlice?.includes(ghost.canonical.toLowerCase())) {
         continue;
       }
 

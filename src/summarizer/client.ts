@@ -15,11 +15,7 @@ import type { CacheSubtitle } from "../types/core/cacheManager";
 import { isAbortError, makeAbortError } from "../utils/errors";
 import { GM_fetch } from "../utils/gm";
 import { getAliceVideoKey, parseAliceSummaryHar } from "./aliceBrief";
-import {
-  BRIEF_SUMMARY_VERSION,
-  briefLengthLimit,
-  buildBriefSummary,
-} from "./briefSummary";
+import { BRIEF_SUMMARY_VERSION, briefLengthLimit } from "./briefSummary";
 import {
   buildVersionedLocalizedCacheKey,
   SUMMARY_RAW_SOURCE_VERSION,
@@ -605,8 +601,8 @@ function isSessionValid(session: ClientSession | null | undefined): boolean {
 async function createDirectNeuroSession(
   signal?: AbortSignal,
 ): Promise<ClientSession> {
-  if (isSessionValid(fallbackNeuroSession)) {
-    return fallbackNeuroSession!;
+  if (fallbackNeuroSession && isSessionValid(fallbackNeuroSession)) {
+    return fallbackNeuroSession;
   }
 
   const uuid = getUUID();
@@ -980,14 +976,21 @@ export class YandexVideoSummarizer {
           !needsRawSourceSummaryUpgrade(candidate),
       );
 
+    const usableRaw = (
+      candidate: SummaryResult | null,
+    ): candidate is SummaryResult =>
+      usable(candidate) &&
+      (candidate.briefSummaryVersion === BRIEF_SUMMARY_VERSION ||
+        candidate.briefSummaryProvider === "gemini" ||
+        candidate.briefSummaryProvider === "alice");
     let raw = this.cache.get(rawKey);
-    if (!usable(raw)) {
+    if (!usableRaw(raw)) {
       const legacy =
         this.cache.get(buildLocalizedSummaryCacheKey(baseId, "ru")) ??
         this.cache.get(`${baseId}::lang_ru`) ??
         this.cache.get(baseId);
       if (
-        usable(legacy) &&
+        usableRaw(legacy) &&
         (!legacy.summaryLanguage || legacy.summaryLanguage === "ru")
       ) {
         raw = { ...legacy, videoId: baseId, summaryLanguage: "ru" };
@@ -1002,11 +1005,11 @@ export class YandexVideoSummarizer {
         raw = null;
       }
     }
-    const rawHit = usable(raw);
+    const rawHit = usableRaw(raw);
     console.info(
       "[VOT Summary] Cache",
       rawHit ? "HIT" : "MISS",
-      rawHit ? (raw?.briefSummaryProvider ?? "local") : "",
+      rawHit ? (raw?.briefSummaryProvider ?? "unavailable") : "",
     );
     const localized = this.cache.get(langKey);
     const duration =
@@ -1026,7 +1029,8 @@ export class YandexVideoSummarizer {
         (raw.briefSummary?.length ?? 0) > briefLengthLimit(raw.videoDurationSec)
       ) {
         raw.briefSummaryProvider = undefined;
-        raw.briefSummary = buildBriefSummary(raw);
+        raw.briefSummary = undefined;
+        raw.briefSummaryTranslated = undefined;
       }
       raw.briefSummaryVersion = BRIEF_SUMMARY_VERSION;
       this.cache.updateExisting(rawKey, raw);
@@ -1046,6 +1050,18 @@ export class YandexVideoSummarizer {
               targetLang &&
             !localized.briefSummaryTranslated));
       let hit = { ...localized, fromCache: true };
+      if (
+        !raw.briefSummary ||
+        (hit.briefSummaryProvider !== "gemini" &&
+          hit.briefSummaryProvider !== "alice")
+      ) {
+        hit = {
+          ...hit,
+          briefSummary: undefined,
+          briefSummaryProvider: undefined,
+          briefSummaryTranslated: undefined,
+        };
+      }
       if (!currentBrief || needsDirectTranslation) {
         try {
           const translatedBrief = await translateSummaryResult(
@@ -1087,7 +1103,7 @@ export class YandexVideoSummarizer {
       onChaptersReady?.(result);
       return result;
     }
-    if (neuroDiagnosticsEnabled && !usable(raw)) {
+    if (neuroDiagnosticsEnabled && !usableRaw(raw)) {
       const imported = await this.applyAliceBrief(
         {
           videoId: baseId,
@@ -1106,7 +1122,7 @@ export class YandexVideoSummarizer {
         return imported;
       }
     }
-    if (!usable(raw)) {
+    if (!usableRaw(raw)) {
       let task = this.sourceInFlight.get(baseId);
       if (!task) {
         this.cache.deleteVideoSummaries(baseId);
@@ -1134,9 +1150,11 @@ export class YandexVideoSummarizer {
             this.cache.set(
               rawKey,
               result,
-              result.incompleteSummary || result.summaryMayBeIncomplete
-                ? 30 * 60_000
-                : undefined,
+              !result.briefSummary
+                ? 5 * 60_000
+                : result.incompleteSummary || result.summaryMayBeIncomplete
+                  ? 30 * 60_000
+                  : undefined,
             );
             return result;
           })
@@ -1191,7 +1209,8 @@ export class YandexVideoSummarizer {
         (raw.briefSummary?.length ?? 0) > briefLengthLimit(raw.videoDurationSec)
       ) {
         raw.briefSummaryProvider = undefined;
-        raw.briefSummary = buildBriefSummary(raw);
+        raw.briefSummary = undefined;
+        raw.briefSummaryTranslated = undefined;
       }
       raw.briefSummaryVersion = BRIEF_SUMMARY_VERSION;
       this.cache.updateExisting(rawKey, raw);
@@ -1247,9 +1266,11 @@ export class YandexVideoSummarizer {
     this.cache.set(
       langKey,
       result,
-      canonical.incompleteSummary || canonical.summaryMayBeIncomplete
-        ? 30 * 60_000
-        : undefined,
+      !canonical.briefSummary
+        ? 5 * 60_000
+        : canonical.incompleteSummary || canonical.summaryMayBeIncomplete
+          ? 30 * 60_000
+          : undefined,
     );
     const finalResult = neuroDiagnosticsEnabled
       ? await this.applyAliceBrief(result, targetLang, signal)
@@ -1374,7 +1395,13 @@ export class YandexVideoSummarizer {
       const started = performance.now();
       const material = `Название видео: ${target.fallbackTitle || ""}\n\nСубтитры (${source.language}):\n${source.text}`;
       try {
-        for (const transport of ["gemini", "alice"] as const) {
+        const retryable = new Set<"gemini" | "alice">();
+        const transports = ["gemini", "alice", "gemini", "alice"] as const;
+        for (const [index, transport] of transports.entries()) {
+          if (index >= 2 && !retryable.has(transport)) continue;
+          if (index >= 2) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 4000));
+          }
           if (signal.aborted) return "";
           if (
             transport === "gemini" &&
@@ -1419,7 +1446,22 @@ export class YandexVideoSummarizer {
                 transport === "gemini" ? "success" : "alice-success";
               return result;
             }
+            retryable.add(transport);
           } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            if (
+              !signal.aborted &&
+              (controller.signal.aborted ||
+                /HTTP (?:408|5\d\d)\b|timeout|timed out|network|failed to fetch|empty (?:Gemini|Alice) response|истекло ожидание/iu.test(
+                  message,
+                )) &&
+              !/HTTP (?:401|403|429)\b|limit|quota|captcha|лимит/iu.test(
+                message,
+              )
+            ) {
+              retryable.add(transport);
+            }
             console.warn(
               "[VOT Summary] Provider failed",
               transport,
@@ -1429,7 +1471,7 @@ export class YandexVideoSummarizer {
             clearTimeout(timer);
             signal.removeEventListener("abort", abort);
           }
-          briefDebug.reason = transport + "-failed";
+          briefDebug.reason = `${transport}-failed`;
         }
         return "";
       } finally {
@@ -1522,7 +1564,7 @@ export class YandexVideoSummarizer {
     const geminiText = await geminiTask;
     checkAbort();
     // Gemini produces Russian independently of the Yandex source language.
-    // Do not mix languages in the shared cache: use the existing local fallback
+    // Do not mix languages in the shared cache. Leave the brief absent
     // when the source language is not Russian.
     const briefText = summary.summaryLanguage === "ru" ? geminiText : "";
     if (briefText) {
@@ -1531,11 +1573,11 @@ export class YandexVideoSummarizer {
     } else {
       if (geminiText) briefDebug.reason = "source-language-mismatch";
       summary.briefSummaryProvider = undefined;
-      summary.briefSummary = buildBriefSummary(summary);
+      summary.briefSummary = undefined;
     }
     console.info(
       "[VOT Summary] Final provider",
-      summary.briefSummaryProvider ?? "local",
+      summary.briefSummaryProvider ?? "unavailable",
       briefDebug,
     );
     summary.briefSummaryVersion = BRIEF_SUMMARY_VERSION;

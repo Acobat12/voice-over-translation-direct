@@ -1211,8 +1211,8 @@ ext?.runtime?.onMessage?.addListener?.(
       respond({ ok: false, error: "Invalid Alice tab request" });
       return;
     }
-    const key = "vot-alice-tab-v1:" + job;
-    const url = "https://alice.yandex.ru/#votjob=" + job;
+    const key = `vot-alice-tab-v1:${job}`;
+    const url = `https://alice.yandex.ru/#votjob=${job}`;
     void (async () => {
       try {
         const previous = (await storageGet<Record<string, any>>(key))[key];

@@ -21,7 +21,7 @@ export async function withAliceSession<T>(
   if (!native && typeof GM_openInTab !== "function")
     throw new Error("Alice tab API unavailable");
   const id = crypto.randomUUID(),
-    key = "vot-alice-worker-v1:" + id;
+    key = `vot-alice-worker-v1:${id}`;
   let tab: ReturnType<typeof GM_openInTab> | undefined;
   let seq = 0;
   const check = () => {
@@ -47,7 +47,7 @@ export async function withAliceSession<T>(
     await aliceStorage.set(key, { state: "queued", created: Date.now() });
     if (native) await native.open(id);
     else
-      tab = GM_openInTab("https://alice.yandex.ru/#votjob=" + id, {
+      tab = GM_openInTab(`https://alice.yandex.ru/#votjob=${id}`, {
         active: false,
         insert: true,
       });

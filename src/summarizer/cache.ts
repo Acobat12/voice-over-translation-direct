@@ -217,7 +217,7 @@ export class SummaryCache<
         }
       }
       for (const [id, record] of russian) {
-        const rawKey = this.getStorageKey(id + "::raw");
+        const rawKey = this.getStorageKey(`${id}::raw`);
         const old = this.readStorage(rawKey);
         if (!old || old.expiresAt <= Date.now() || old.data.incompleteSummary)
           this.writeStorage(rawKey, record);
@@ -341,7 +341,7 @@ export class SummaryCache<
   deleteVideoSummaries(videoKey: string): void {
     const id = normalizeSummaryCacheKey(videoKey);
     const matches = (key: string) =>
-      key === id || key === id + "::raw" || key.startsWith(id + "::lang_");
+      key === id || key === `${id}::raw` || key.startsWith(`${id}::lang_`);
     for (const key of this.memory.keys())
       if (matches(key)) this.memory.delete(key);
     try {

@@ -618,10 +618,7 @@ export class VOTSummarizerController {
   containsNode(node: Node): boolean {
     const panelEl = this.panel?.element;
     const ytBtnEl = this.ytActionBtn?.getElement();
-    return Boolean(
-      (panelEl && panelEl.contains(node)) ||
-        (ytBtnEl && ytBtnEl.contains(node)),
-    );
+    return Boolean(panelEl?.contains(node) || ytBtnEl?.contains(node));
   }
 
   private resolveVideoTarget(): {

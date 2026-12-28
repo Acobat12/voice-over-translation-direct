@@ -11,7 +11,7 @@ export function startAliceWorker(): boolean {
     (typeof GM === "undefined" || typeof GM.getValue !== "function")
   )
     return false;
-  const key = "vot-alice-worker-v1:" + id;
+  const key = `vot-alice-worker-v1:${id}`;
   const initial = aliceStorage.get(key);
   const LIMIT = 90000;
   let job = null;
@@ -77,7 +77,7 @@ export function startAliceWorker(): boolean {
         q.id = h.messageId;
         q.rid = p.header?.request_id;
         q.phase = "waiting";
-        say(q.label + ": отправлено " + actual.length + " символов.");
+        say(`${q.label}: отправлено ${actual.length} символов.`);
       }
       return;
     }
@@ -86,7 +86,7 @@ export function startAliceWorker(): boolean {
       !((q.id && h.refMessageId === q.id) || (q.rid && j.request_id === q.rid))
     )
       return;
-    if (h.name === "InputStartAck") say(q.label + ": сервер принял запрос.");
+    if (h.name === "InputStartAck") say(`${q.label}: сервер принял запрос.`);
     if (h.name === "VinsResponse" && p.response?.is_streaming !== true) {
       q.error = "Обычный ответ вместо генерации";
     }
@@ -98,7 +98,7 @@ export function startAliceWorker(): boolean {
       if (t) {
         q.text = t;
       }
-      say(q.label + ": генерация, " + q.text.length + " символов");
+      say(`${q.label}: генерация, ${q.text.length} символов`);
       if (j.is_last === true) {
         if (!t.trim()) q.error = "Финальный кадр без текста.";
         else if (
@@ -195,7 +195,7 @@ export function startAliceWorker(): boolean {
     throw Error(
       job !== token
         ? "Операция отменена."
-        : stage + ": истекло ожидание (" + ms / 1000 + " с).",
+        : `${stage}: истекло ожидание (${ms / 1000} с).`,
     );
   }
   async function ask(token, message, label) {
@@ -242,7 +242,7 @@ export function startAliceWorker(): boolean {
     );
     if (compareMessage(message, editor()?.value)) throw Error("Текст изменён.");
     q.phase = "sending";
-    say(label + ": ожидаю регистрацию отправки");
+    say(`${label}: ожидаю регистрацию отправки`);
     log("send clicked", { sockets: socketCount });
     b.click();
     await waitFor(

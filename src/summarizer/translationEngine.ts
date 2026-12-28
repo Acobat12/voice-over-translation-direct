@@ -2438,10 +2438,11 @@ async function executeDirectTranslationPass(
 
       const finalSlots: string[] = [];
       for (let i = 0; i < slotCount; i += 1) {
-        if (typeof slots[i] !== "string" || !slots[i]!.trim()) {
+        const slot = slots[i];
+        if (typeof slot !== "string" || !slot.trim()) {
           throw new Error(`Provider ${provider} left empty slot ${i}`);
         }
-        finalSlots.push(slots[i]!);
+        finalSlots.push(slot);
       }
 
       let dominantProvider: TranslationProviderId = provider;

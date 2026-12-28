@@ -5,6 +5,7 @@
  * inline 60+ language selector in header, and fullscreen container re-parenting.
  */
 
+import { splitBriefIntoDisplayParagraphs } from "./briefSummary";
 import type { SummaryResult } from "./cache";
 import type { SummaryProgress } from "./client";
 import {
@@ -20,6 +21,11 @@ import {
   type SummaryLocaleStrings,
 } from "./i18n";
 
+import type {
+  NeuroDiagnosticAction,
+  NeuroDiagnosticView,
+} from "./neuroDiagnostics";
+
 export class SummaryDrawerPanel {
   readonly element: HTMLElement;
   private container: HTMLElement;
@@ -28,6 +34,12 @@ export class SummaryDrawerPanel {
   private readonly onTimecodeClick?: (seconds: number) => void;
   private readonly onRetry?: () => void;
   private readonly onLanguageSelect?: (langCode: string) => void;
+
+  private readonly onNeuroDiagnostic?: (action: NeuroDiagnosticAction) => void;
+  private readonly onAliceHarImport?: (file: File) => Promise<boolean>;
+  private diagnosticEl: HTMLElement | null = null;
+  private importStatus: HTMLElement | null = null;
+  private importGeneration = 0;
 
   private headerEl: HTMLElement | null = null;
   private headerTitleTextEl: HTMLElement | null = null;
@@ -50,6 +62,8 @@ export class SummaryDrawerPanel {
     onTimecodeClick,
     onRetry,
     onLanguageSelect,
+    onNeuroDiagnostic,
+    onAliceHarImport,
   }: {
     container?: HTMLElement;
     language?: string;
@@ -58,6 +72,8 @@ export class SummaryDrawerPanel {
     onTimecodeClick?: (seconds: number) => void;
     onRetry?: () => void;
     onLanguageSelect?: (langCode: string) => void;
+    onNeuroDiagnostic?: (action: NeuroDiagnosticAction) => void;
+    onAliceHarImport?: (file: File) => Promise<boolean>;
   } = {}) {
     this.doc = doc;
     this.container = container ?? doc.body ?? doc.documentElement;
@@ -67,12 +83,38 @@ export class SummaryDrawerPanel {
     this.onTimecodeClick = onTimecodeClick;
     this.onRetry = onRetry;
     this.onLanguageSelect = onLanguageSelect;
+    this.onNeuroDiagnostic = onNeuroDiagnostic;
+    this.onAliceHarImport = onAliceHarImport;
 
     this.element = this.doc.createElement("div");
     this.initDOM();
     this.initDragging();
     this.initEventGuards();
     void this.refreshAsyncStrings();
+  }
+
+  clearAliceImportStatus(): void {
+    this.importGeneration++;
+    if (this.importStatus) this.importStatus.textContent = "";
+  }
+
+  updateNeuroDiagnostics(view?: NeuroDiagnosticView): void {
+    const el = this.diagnosticEl;
+    if (!el) return;
+    clearElement(el);
+    el.hidden = !view;
+    if (!view) return;
+    const status = this.doc.createElement("span");
+    status.textContent = `${view.responses} responses. ${view.message}`;
+    el.appendChild(status);
+    for (const action of ["reduce", "save"] as const) {
+      const button = this.doc.createElement("button");
+      button.type = "button";
+      button.textContent = action === "reduce" ? "Reduce" : "Save JSON";
+      button.disabled = view.reducing || (action === "save" && !view.responses);
+      button.addEventListener("click", () => this.onNeuroDiagnostic?.(action));
+      el.appendChild(button);
+    }
   }
 
   private initDOM(): void {
@@ -138,6 +180,47 @@ export class SummaryDrawerPanel {
       createSummaryElement(this.doc, "div", "yt-summary-empty-msg"),
     );
     this.element.append(header, content);
+    if (this.onNeuroDiagnostic || this.onAliceHarImport) {
+      const tools = this.doc.createElement("div");
+      tools.className = "yt-summary-diagnostic-tools";
+      if (this.onNeuroDiagnostic) {
+        this.diagnosticEl = this.doc.createElement("div");
+        this.diagnosticEl.hidden = true;
+        tools.appendChild(this.diagnosticEl);
+      }
+      if (this.onAliceHarImport) {
+        const input = this.doc.createElement("input");
+        input.type = "file";
+        input.accept = ".har,.json";
+        input.setAttribute("aria-label", "Import Alice HAR");
+        this.importStatus = this.doc.createElement("span");
+        input.addEventListener(
+          "change",
+          async () => {
+            const file = input.files?.[0];
+            input.value = "";
+            if (!file) return;
+            const generation = ++this.importGeneration;
+            if (this.importStatus) this.importStatus.textContent = "Importing…";
+            try {
+              const ok = await this.onAliceHarImport?.(file);
+              if (generation === this.importGeneration && this.importStatus) {
+                this.importStatus.textContent = ok
+                  ? "Imported"
+                  : "No usable response";
+              }
+            } catch {
+              if (generation === this.importGeneration && this.importStatus) {
+                this.importStatus.textContent = "Import failed";
+              }
+            }
+          },
+          { signal: this.abortController.signal },
+        );
+        tools.append(input, this.importStatus);
+      }
+      this.element.insertBefore(tools, content);
+    }
 
     this.headerEl = this.element.querySelector(".yt-summary-drawer-header");
     this.headerTitleTextEl = this.element.querySelector(
@@ -466,6 +549,44 @@ export class SummaryDrawerPanel {
       this.contentEl.appendChild(titleEl);
     }
 
+    const brief = summaryData.briefSummary?.trim();
+    if (brief || summaryData.briefDiagnostics) {
+      const card = createSummaryElement(
+        this.doc,
+        "div",
+        "yt-summary-brief-card",
+      );
+      const title = createSummaryElement(
+        this.doc,
+        "div",
+        "yt-summary-brief-title",
+      );
+      title.textContent = `📝 ${this.strings.briefTitle}`;
+      card.appendChild(title);
+      if (brief) {
+        for (const paragraph of splitBriefIntoDisplayParagraphs(brief)) {
+          const body = createSummaryElement(
+            this.doc,
+            "p",
+            "yt-summary-brief-body",
+          );
+          body.textContent = paragraph;
+          card.appendChild(body);
+        }
+      } else {
+        const retry = createSummaryElement(
+          this.doc,
+          "button",
+          "yt-summary-retry-btn",
+        );
+        retry.type = "button";
+        retry.textContent = this.strings.retryButton;
+        retry.addEventListener("click", () => this.onRetry?.());
+        card.appendChild(retry);
+      }
+      this.contentEl.appendChild(card);
+    }
+
     // Top Overview Card
     const overviewCard = this.doc.createElement("div");
     overviewCard.className = "yt-summary-overview-card";
@@ -661,6 +782,14 @@ export class SummaryDrawerPanel {
     if (this.currentSummary.title) {
       lines.push(`📌 ${this.currentSummary.title}`);
       lines.push("");
+    }
+
+    if (this.currentSummary.briefSummary?.trim()) {
+      lines.push(
+        `📝 ${this.strings.briefTitle}`,
+        this.currentSummary.briefSummary,
+        "",
+      );
     }
 
     if (this.currentSummary.overallTheses.length > 0) {

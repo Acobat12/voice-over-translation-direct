@@ -10,7 +10,7 @@ import {
 } from "./transcriptSemantics";
 
 // Version only the brief; existing chapter translations remain valid and reusable.
-export const BRIEF_SUMMARY_VERSION = 7;
+export const BRIEF_SUMMARY_VERSION = 8;
 
 export function briefLengthLimit(seconds?: number): number {
   if (!seconds || !Number.isFinite(seconds)) return 1200;

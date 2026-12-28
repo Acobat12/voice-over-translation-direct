@@ -785,8 +785,9 @@ export async function ensureSummaryLocaleStrings(
   if (BUILTIN_TEMPLATES[lang] || BUILTIN_TEMPLATES[base]) {
     return getSummaryLocaleStrings(lang);
   }
-  if (dynamicTemplateCache.has(lang)) {
-    return hydrateTemplate(dynamicTemplateCache.get(lang)!);
+  const cachedTemplate = dynamicTemplateCache.get(lang);
+  if (cachedTemplate !== undefined) {
+    return hydrateTemplate(cachedTemplate);
   }
 
   let pending = dynamicTemplatePromises.get(lang);

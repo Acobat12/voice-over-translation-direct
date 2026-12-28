@@ -66,7 +66,7 @@ export function buildContextParagraphs(
       )
         flush();
       if (!current) startSec = cue.startSec;
-      current = current ? current + " " + piece : piece;
+      current = current ? `${current} ${piece}` : piece;
     }
   }
   flush();
