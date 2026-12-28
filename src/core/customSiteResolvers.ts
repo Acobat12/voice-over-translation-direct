@@ -74,6 +74,18 @@ function pickBestDirectSource(direct: any): string {
   );
 }
 
+function isOdyseeThumbnailHost(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      parsed.hostname.toLowerCase() === "thumbnails.odycdn.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isRejectedMediaResource(url: string): boolean {
   const lower = url.toLowerCase();
   const isManifest =
@@ -203,7 +215,7 @@ export async function resolveCustomSiteVideo(
         lower.includes(".png") ||
         lower.includes(".webp") ||
         lower.includes("/speech/") ||
-        lower.includes("thumbnails.odycdn.com")
+        isOdyseeThumbnailHost(url)
       );
     };
 
