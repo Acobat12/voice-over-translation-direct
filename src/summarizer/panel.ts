@@ -5,6 +5,7 @@
  * inline 60+ language selector in header, and fullscreen container re-parenting.
  */
 
+import { splitBriefIntoDisplayParagraphs } from "./briefSummary";
 import type { SummaryResult } from "./cache";
 import type { SummaryProgress } from "./client";
 import { clearElement, setSafeHTML } from "./domUtils";
@@ -15,6 +16,12 @@ import {
   normalizeTargetSummaryLang,
   type SummaryLocaleStrings,
 } from "./i18n";
+import {
+  type NeuroDiagnosticAction,
+  type NeuroDiagnosticView,
+  neuroDiagnosticsEnabled,
+} from "./neuroDiagnostics";
+import { isSummaryDebugDiagnosticsEnabled } from "./translationEngine";
 
 const ICONS = {
   SPARKLES: `<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg>`,
@@ -25,6 +32,27 @@ const ICONS = {
   ERROR: `<svg viewBox="0 0 24 24" width="40" height="40"><path fill="#e53935" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>`,
 };
 
+const RTL_LANG_CODES = new Set([
+  "ar",
+  "dv",
+  "fa",
+  "he",
+  "iw",
+  "ps",
+  "sd",
+  "ug",
+  "ur",
+  "yi",
+]);
+
+function isRtlSummaryLang(langCode: string): boolean {
+  const base = String(langCode || "")
+    .trim()
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  return RTL_LANG_CODES.has(base);
+}
+
 export class SummaryDrawerPanel {
   readonly element: HTMLElement;
   private container: HTMLElement;
@@ -33,6 +61,8 @@ export class SummaryDrawerPanel {
   private readonly onTimecodeClick?: (seconds: number) => void;
   private readonly onRetry?: () => void;
   private readonly onLanguageSelect?: (langCode: string) => void;
+  private readonly onNeuroDiagnostic?: (action: NeuroDiagnosticAction) => void;
+  private readonly onAliceHarImport?: (file: File) => Promise<boolean>;
 
   private headerEl: HTMLElement | null = null;
   private headerTitleTextEl: HTMLElement | null = null;
@@ -40,6 +70,7 @@ export class SummaryDrawerPanel {
   private contentEl: HTMLElement | null = null;
   private copyBtn: HTMLButtonElement | null = null;
   private closeBtn: HTMLButtonElement | null = null;
+  private aliceImportStatus: HTMLElement | null = null;
 
   private currentLanguage = "en";
   private strings: SummaryLocaleStrings = getSummaryLocaleStrings("en");
@@ -55,6 +86,8 @@ export class SummaryDrawerPanel {
     onTimecodeClick,
     onRetry,
     onLanguageSelect,
+    onNeuroDiagnostic,
+    onAliceHarImport,
   }: {
     container?: HTMLElement;
     language?: string;
@@ -63,8 +96,12 @@ export class SummaryDrawerPanel {
     onTimecodeClick?: (seconds: number) => void;
     onRetry?: () => void;
     onLanguageSelect?: (langCode: string) => void;
+    onNeuroDiagnostic?: (action: NeuroDiagnosticAction) => void;
+    onAliceHarImport?: (file: File) => Promise<boolean>;
   } = {}) {
     this.doc = doc;
+    this.onNeuroDiagnostic = onNeuroDiagnostic;
+    this.onAliceHarImport = onAliceHarImport;
     this.container = container ?? doc.body ?? doc.documentElement;
     this.currentLanguage = normalizeTargetSummaryLang(language);
     this.strings = getSummaryLocaleStrings(this.currentLanguage);
@@ -123,6 +160,9 @@ export class SummaryDrawerPanel {
     this.contentEl = this.element.querySelector(".yt-summary-drawer-content");
     this.copyBtn = this.element.querySelector(".yt-summary-btn-copy");
     this.closeBtn = this.element.querySelector(".yt-summary-btn-close");
+    if (neuroDiagnosticsEnabled && this.onAliceHarImport) {
+      this.initAliceHarImport(this.onAliceHarImport);
+    }
 
     this.populateLanguageOptions();
     this.applyHeaderLocalization();
@@ -168,6 +208,80 @@ export class SummaryDrawerPanel {
     this.container.appendChild(this.element);
   }
 
+  private initAliceHarImport(
+    importFile: (file: File) => Promise<boolean>,
+  ): void {
+    const actions = this.element.querySelector(".yt-summary-header-actions");
+    const button = this.doc.createElement("button");
+    button.type = "button";
+    button.className = "yt-summary-icon-btn";
+    button.textContent = "HAR";
+    button.title =
+      this.currentLanguage === "ru"
+        ? "Загрузить пересказ Алисы из локального HAR"
+        : "Import an Alice AI video summary from a local HAR file";
+    button.setAttribute("aria-label", button.title);
+
+    const input = this.doc.createElement("input");
+    input.type = "file";
+    input.hidden = true;
+    input.accept = ".har,.json,.txt,application/json,text/plain";
+
+    const status = this.doc.createElement("div");
+    this.aliceImportStatus = status;
+    status.className = "yt-summary-alice-import-status";
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    this.headerEl?.after(status);
+    actions?.prepend(button, input);
+
+    const { signal } = this.abortController;
+    button.addEventListener(
+      "click",
+      (event) => {
+        event.stopPropagation();
+        input.click();
+      },
+      { signal },
+    );
+    input.addEventListener(
+      "change",
+      async () => {
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file) return;
+        const ru = this.currentLanguage === "ru";
+        button.disabled = true;
+        this.clearAliceImportStatus();
+        try {
+          const applied = await importFile(file);
+          status.textContent = applied
+            ? ru
+              ? "Пересказ Алисы загружен из HAR."
+              : "Alice AI summary loaded from HAR."
+            : ru
+              ? "Пересказ сохранён. Перевод пока недоступен."
+              : "Summary saved. Translation is currently unavailable.";
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") return;
+          status.textContent = ru
+            ? "Проверьте, что HAR содержит завершённый пересказ открытого видео и не превышает 32 МиБ."
+            : "Use a HAR of up to 32 MiB with a completed summary for this video.";
+        } finally {
+          status.hidden = !status.textContent;
+          button.disabled = false;
+        }
+      },
+      { signal },
+    );
+  }
+
+  clearAliceImportStatus(): void {
+    if (!this.aliceImportStatus) return;
+    this.aliceImportStatus.textContent = "";
+    this.aliceImportStatus.hidden = true;
+  }
+
   populateLanguageOptions(): void {
     const select = this.langSelectEl;
     if (!select) return;
@@ -197,8 +311,11 @@ export class SummaryDrawerPanel {
   }
 
   private applyHeaderLocalization(): void {
+    this.element.dir = isRtlSummaryLang(this.currentLanguage) ? "rtl" : "ltr";
+
     if (this.headerTitleTextEl) {
       this.headerTitleTextEl.textContent = this.strings.drawerTitle;
+      this.headerTitleTextEl.title = this.strings.drawerTitle;
     }
     if (this.langSelectEl) {
       if (
@@ -209,13 +326,20 @@ export class SummaryDrawerPanel {
         this.populateLanguageOptions();
       }
       this.langSelectEl.value = this.currentLanguage;
+      const selectedOpt = this.langSelectEl.selectedOptions?.[0];
+      const fullLangTitle =
+        selectedOpt?.textContent?.trim() || this.currentLanguage.toUpperCase();
+      this.langSelectEl.title = fullLangTitle;
+      this.langSelectEl.setAttribute("aria-label", fullLangTitle);
     }
     if (this.copyBtn) {
       this.copyBtn.title = this.strings.copyTitle;
+      this.copyBtn.setAttribute("aria-label", this.strings.copyTitle);
       this.copyBtn.dataset.copiedLabel = this.strings.copiedToast;
     }
     if (this.closeBtn) {
       this.closeBtn.title = this.strings.closeTitle;
+      this.closeBtn.setAttribute("aria-label", this.strings.closeTitle);
     }
   }
 
@@ -426,8 +550,16 @@ export class SummaryDrawerPanel {
     const hasOverall =
       Array.isArray(summaryData?.overallTheses) &&
       summaryData.overallTheses.length > 0;
+    const hasAliceBrief =
+      neuroDiagnosticsEnabled &&
+      summaryData?.briefSummaryProvider === "alice" &&
+      Boolean(summaryData.briefSummary?.trim());
+    const hasSourceParagraphs =
+      hasAliceBrief ||
+      summaryData?.briefSummaryProvider === "yandex-video" ||
+      summaryData?.briefSummaryProvider === "gemini";
 
-    if (!hasKeypoints && !hasOverall) {
+    if (!hasKeypoints && !hasOverall && !hasAliceBrief) {
       const emptyEl = this.doc.createElement("div");
       emptyEl.className = "yt-summary-empty-msg";
       emptyEl.textContent = this.strings.noTheses;
@@ -441,6 +573,52 @@ export class SummaryDrawerPanel {
       titleEl.textContent = summaryData.title;
       this.contentEl.appendChild(titleEl);
     }
+
+    if (summaryData.incompleteSummary || summaryData.summaryMayBeIncomplete) {
+      const notice = this.doc.createElement("div");
+      notice.className = "yt-summary-partial-notice";
+      notice.setAttribute("role", "status");
+      const message = this.doc.createElement("div");
+      message.textContent = summaryData.incompleteSummary
+        ? this.strings.incompleteSummary
+        : this.strings.summaryMayBeIncomplete;
+      notice.appendChild(message);
+      if (summaryData.incompleteSummary && this.onRetry) {
+        const retry = this.doc.createElement("button");
+        retry.type = "button";
+        retry.className = "yt-summary-retry-btn";
+        retry.textContent = this.strings.retryButton;
+        retry.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.onRetry?.();
+        });
+        notice.appendChild(retry);
+      }
+      this.contentEl.appendChild(notice);
+    }
+
+    if (summaryData.briefSummary?.trim()) {
+      const briefCard = this.doc.createElement("section");
+      briefCard.className = "yt-summary-brief-card";
+      const heading = this.doc.createElement("div");
+      heading.className = "yt-summary-brief-title";
+      heading.textContent = this.strings.briefTitle;
+      briefCard.appendChild(heading);
+      const paragraphs = hasSourceParagraphs
+        ? summaryData.briefSummary.split(/\n(?:[ \t]*\n)+/u)
+        : splitBriefIntoDisplayParagraphs(summaryData.briefSummary);
+      for (const para of paragraphs) {
+        const body = this.doc.createElement("p");
+        body.className = "yt-summary-brief-body";
+        body.dir = "auto";
+        if (hasSourceParagraphs) body.style.whiteSpace = "pre-line";
+        body.textContent = para;
+        briefCard.appendChild(body);
+      }
+      this.contentEl.appendChild(briefCard);
+    }
+    if (!hasKeypoints && !hasOverall) return;
 
     // Top Overview Card
     const overviewCard = this.doc.createElement("div");
@@ -566,6 +744,110 @@ export class SummaryDrawerPanel {
 
       this.contentEl.appendChild(chaptersContainer);
     }
+
+    if (neuroDiagnosticsEnabled && this.onNeuroDiagnostic) {
+      this.renderNeuroDiagnostics();
+    }
+
+    // Debug-only v5 Diagnostics Card (hidden in normal UI so user interface is never cluttered)
+    if (summaryData.diagnostics && isSummaryDebugDiagnosticsEnabled()) {
+      const diag = summaryData.diagnostics;
+      const diagEl = this.doc.createElement("details");
+      diagEl.className = "yt-summary-debug-diagnostics";
+
+      const summaryHeader = this.doc.createElement("summary");
+      summaryHeader.textContent = `Debug v${diag.translationVersion}: ${diag.primaryProvider} (${diag.strategyUsed}) · ${diag.translationDurationMs}ms · reqs=${diag.requestCount}`;
+      diagEl.appendChild(summaryHeader);
+
+      const pre = this.doc.createElement("pre");
+      pre.className = "yt-summary-debug-pre";
+      const rows = [
+        `provider: ${diag.primaryProvider}`,
+        `briefProvider: ${summaryData.briefSummaryProvider || "local"}`,
+        `briefChars: ${summaryData.briefSummary?.length ?? 0}`,
+        summaryData.briefDiagnostics
+          ? `briefGeneration: ${JSON.stringify(summaryData.briefDiagnostics)}`
+          : "",
+        `strategy: ${diag.strategyUsed}`,
+        `route: ${diag.routeChain.join(" -> ") || "(cache)"}`,
+        diag.madladModel ? `madladModel: ${diag.madladModel}` : "",
+        diag.madladInstance ? `madladInstance: ${diag.madladInstance}` : "",
+        `requests: ${diag.requestCount} | retries: ${diag.retryCount} | errors: ${diag.errorCount}`,
+        `chunkSizes: [${diag.chunkCharSizes.join(", ")}]`,
+        `queueWaitMs: ${diag.queueWaitMs} | translateMs: ${diag.translationDurationMs}`,
+        `cacheHit: ${String(diag.cacheHit)} (${diag.cacheLayer || "miss"})`,
+        `breakdown: ${JSON.stringify(diag.providerBreakdown)}`,
+        diag.fallbackReasons.length > 0
+          ? `fallbacks: ${diag.fallbackReasons.join(" | ")}`
+          : "",
+        diag.transcriptFirst
+          ? `transcriptV6: ${JSON.stringify(diag.transcriptFirst)}`
+          : "",
+        diag.sourceQualityRepairs
+          ? `sourceRepairs: ${JSON.stringify(diag.sourceQualityRepairs)}`
+          : "",
+      ].filter(Boolean);
+      pre.textContent = rows.join("\n");
+      diagEl.appendChild(pre);
+      this.contentEl.appendChild(diagEl);
+    }
+  }
+
+  private renderNeuroDiagnostics(): void {
+    if (!neuroDiagnosticsEnabled) return;
+    const ru = this.currentLanguage === "ru";
+    const section = this.doc.createElement("details");
+    section.className =
+      "yt-summary-debug-diagnostics yt-summary-optional-actions";
+    const heading = this.doc.createElement("summary");
+    heading.textContent = ru ? "Тест YandexGPT" : "YandexGPT test";
+    section.appendChild(heading);
+    for (const [action, label] of [
+      [
+        "reduce",
+        ru ? "Пересказать главы ещё раз" : "Summarize the chapters again",
+      ],
+      ["save", ru ? "Сохранить ответы JSON" : "Save JSON responses"],
+    ] as const) {
+      const button = this.doc.createElement("button");
+      button.type = "button";
+      button.className = "yt-summary-retry-btn";
+      button.dataset.neuroAction = action;
+      button.disabled = true;
+      button.textContent = label;
+      button.addEventListener("click", () => this.onNeuroDiagnostic?.(action));
+      section.appendChild(button);
+    }
+    const status = this.doc.createElement("p");
+    status.dataset.neuroStatus = "true";
+    status.setAttribute("role", "status");
+    section.appendChild(status);
+    this.contentEl?.appendChild(section);
+  }
+
+  updateNeuroDiagnostics(state?: NeuroDiagnosticView): void {
+    if (!neuroDiagnosticsEnabled) return;
+    const save = this.contentEl?.querySelector<HTMLButtonElement>(
+      '[data-neuro-action="save"]',
+    );
+    const reduce = this.contentEl?.querySelector<HTMLButtonElement>(
+      '[data-neuro-action="reduce"]',
+    );
+    const status = this.contentEl?.querySelector<HTMLElement>(
+      "[data-neuro-status]",
+    );
+    if (!save || !reduce || !status) return;
+    save.disabled = !state?.responses;
+    reduce.disabled = !state || state.reducing;
+    const ru = this.currentLanguage === "ru";
+    status.textContent = state?.reducing
+      ? ru
+        ? "Ожидаем ответ YandexGPT…"
+        : "Waiting for YandexGPT…"
+      : state?.message ||
+        (ru
+          ? `Ответов в памяти: ${state?.responses ?? 0}`
+          : `Responses in memory: ${state?.responses ?? 0}`);
   }
 
   updateOverview(overallTheses: string[]): void {
@@ -631,6 +913,18 @@ export class SummaryDrawerPanel {
     if (this.currentSummary.title) {
       lines.push(`📌 ${this.currentSummary.title}`);
       lines.push("");
+    }
+
+    if (this.currentSummary.incompleteSummary) {
+      lines.push(this.strings.incompleteSummary, "");
+    }
+
+    if (this.currentSummary.briefSummary?.trim()) {
+      lines.push(
+        `📝 ${this.strings.briefTitle}`,
+        this.currentSummary.briefSummary,
+        "",
+      );
     }
 
     if (this.currentSummary.overallTheses.length > 0) {
