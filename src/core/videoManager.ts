@@ -106,7 +106,30 @@ function normalizeLocalTitleFromUrl(value: unknown): string | undefined {
   }
 }
 
+function extractGoogleDriveDocId(rawUrl: unknown): string | undefined {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(rawUrl, globalThis.location.href);
+    const docId =
+      parsed.searchParams.get("docid")?.trim() ||
+      /\/file\/d\/([A-Za-z0-9_-]{10,})/i.exec(parsed.pathname)?.[1]?.trim();
+    return docId || undefined;
+  } catch {
+    const match =
+      /[?&]docid=([A-Za-z0-9_-]{10,})/i.exec(rawUrl) ||
+      /\/file\/d\/([A-Za-z0-9_-]{10,})/i.exec(rawUrl);
+    return match?.[1]?.trim() || undefined;
+  }
+}
+
 function getGoogleDrivePageTitle(): string | undefined {
+  const bridgedTopFrameTitle = String(
+    (globalThis as Record<string, unknown>)
+      .__VOT_GOOGLE_DRIVE_TOP_FRAME_TITLE__ ?? "",
+  ).trim();
+
   const exactDriveTitle =
     Array.from(
       document.querySelectorAll('[data-is-tooltip-wrapper="true"] > span'),
@@ -129,13 +152,15 @@ function getGoogleDrivePageTitle(): string | undefined {
 
   const docTitle = String(document.title || "").trim();
 
-  const raw = exactDriveTitle || metaTitle || headerTitle || docTitle;
+  const raw =
+    bridgedTopFrameTitle ||
+    exactDriveTitle ||
+    metaTitle ||
+    headerTitle ||
+    docTitle;
   if (!raw) return undefined;
 
-  return raw
-    .replace(/\s*-\s*Google Drive\s*$/i, "")
-    .replace(/\s*-\s*Google Диск\s*$/i, "")
-    .trim();
+  return raw.replace(/\s*[-–—]\s*Google\s+(?:Drive|Диск)\s*$/iu, "").trim();
 }
 
 function isBadGoogleDriveTitle(value: unknown): boolean {
@@ -1225,8 +1250,36 @@ export class VOTVideoManager {
     }
 
     if (this.videoHandler.site.host === "googledrive") {
+      const fallbackDocId =
+        extractGoogleDriveDocId(pageUrl) ||
+        extractGoogleDriveDocId(url) ||
+        (!isBadGenericVideoId(videoId) && !isPageScopedVideoId(videoId, pageUrl)
+          ? String(videoId).trim()
+          : undefined);
+
+      if (
+        fallbackDocId &&
+        (Boolean(rawVideoDataError) ||
+          host !== "googledrive" ||
+          isBadGenericVideoId(videoId) ||
+          isPageScopedVideoId(videoId, pageUrl))
+      ) {
+        videoId = fallbackDocId;
+        url = `https://drive.google.com/file/d/${fallbackDocId}/view`;
+        host = "googledrive";
+      }
+
+      let embedPlayerSubtitles: RuntimeVideoData["subtitles"];
+      try {
+        embedPlayerSubtitles = YoutubeHelper.getSubtitles(
+          localizationProvider.lang,
+        );
+      } catch {
+        embedPlayerSubtitles = undefined;
+      }
+
       subtitles = mergeSubtitleDescriptors(
-        subtitles,
+        mergeSubtitleDescriptors(subtitles, embedPlayerSubtitles),
         getElementTrackSubtitles(this.videoHandler.video, "googledrive"),
       );
 
