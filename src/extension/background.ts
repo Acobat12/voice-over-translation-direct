@@ -18,10 +18,16 @@ import {
 } from "./bodySerialization";
 import { PORT_NAME } from "./constants";
 import {
+  aliceTabCreate,
+  aliceTabGet,
+  aliceTabRemove,
   ext,
   lastErrorMessage,
   notificationsClear,
   notificationsCreate,
+  storageGet,
+  storageRemove,
+  storageSet,
   tabsUpdate,
   windowsUpdate,
 } from "./webext";
@@ -80,6 +86,7 @@ const DNR_RULE_ID_YANDEX_HEADERS = 9001;
 const DNR_RULE_ID_YOUTUBEI_ORIGIN = 9002;
 const DNR_RULE_ID_GOOGLEVIDEO_HEADERS = 9003;
 const DNR_RULE_ID_YANDEX_SUMMARY_HEADERS = 9004;
+const DNR_RULE_ID_YANDEX_WEB_TRANSLATE_HEADERS = 9005;
 const dnrAppliedSignatures = new Map<number, string>();
 let dnrRuleUpdateQueue: Promise<void> = Promise.resolve();
 
@@ -364,6 +371,60 @@ async function ensureDnrOriginStripRuleForYandexSummary(
 
   await queueDnrSessionRuleUpdate(
     DNR_RULE_ID_YANDEX_SUMMARY_HEADERS,
+    signature,
+    rule,
+  );
+}
+
+function isYandexWebTranslateUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    return parsed.protocol === "https:" && host === "translate.yandex.net";
+  } catch {
+    return false;
+  }
+}
+
+async function ensureDnrOriginRuleForYandexWebTranslate(
+  url: string,
+): Promise<void> {
+  if (!hasDnr()) return;
+  if (!isYandexWebTranslateUrl(url)) return;
+
+  const requestHeaders: DnrRequestHeader[] = [
+    {
+      header: "Origin",
+      operation: "set",
+      value: "https://translate.yandex.ru",
+    },
+    {
+      header: "Referer",
+      operation: "set",
+      value: "https://translate.yandex.ru/",
+    },
+  ];
+  const signature = JSON.stringify({
+    v: 1,
+    headers: signatureFromDnrRequestHeaders(requestHeaders),
+  });
+
+  const rule = {
+    id: DNR_RULE_ID_YANDEX_WEB_TRANSLATE_HEADERS,
+    priority: 1,
+    action: {
+      type: "modifyHeaders",
+      requestHeaders,
+    },
+    condition: {
+      urlFilter: "|https://translate.yandex.net/",
+      resourceTypes: ["xmlhttprequest"],
+      tabIds: [-1],
+    },
+  };
+
+  await queueDnrSessionRuleUpdate(
+    DNR_RULE_ID_YANDEX_WEB_TRANSLATE_HEADERS,
     signature,
     rule,
   );
@@ -690,6 +751,7 @@ ext?.runtime?.onConnect?.addListener?.((port: unknown) => {
         await ensureDnrStripRuleForGooglevideo(url);
         await ensureDnrOriginStripRuleForYoutubei(url);
         await ensureDnrOriginStripRuleForYandexSummary(url);
+        await ensureDnrOriginRuleForYandexWebTranslate(url);
         await ensureDnrHeaderRuleForYandex(url, forbiddenHeaders);
       } catch (e) {
         console.warn(
@@ -1134,3 +1196,57 @@ ext?.notifications?.onClicked?.addListener?.((notificationId: string) => {
     void tabsUpdate(tabId, { active: true });
   }
 });
+
+// Only dedicated Alice tabs; never accept arbitrary URLs or tab IDs from pages.
+ext?.runtime?.onMessage?.addListener?.(
+  (msg: any, sender: any, respond: any) => {
+    if (msg?.type !== "alice_open" && msg?.type !== "alice_close") return;
+    const job = msg.job;
+    if (
+      typeof job !== "string" ||
+      !/^[a-f0-9-]{36}$/i.test(job) ||
+      sender.frameId !== 0 ||
+      !Number.isInteger(sender.tab?.id)
+    ) {
+      respond({ ok: false, error: "Invalid Alice tab request" });
+      return;
+    }
+    const key = "vot-alice-tab-v1:" + job;
+    const url = "https://alice.yandex.ru/#votjob=" + job;
+    void (async () => {
+      try {
+        const previous = (await storageGet<Record<string, any>>(key))[key];
+        if (msg.type === "alice_open") {
+          if (previous) throw new Error("Alice job already exists");
+          const tab = await aliceTabCreate(url);
+          if (typeof tab.id !== "number")
+            throw new Error("Missing Alice tab ID");
+          try {
+            await storageSet({ [key]: { owner: sender.tab.id, tab: tab.id } });
+          } catch (e) {
+            await aliceTabRemove(tab.id);
+            throw e;
+          }
+        } else if (previous) {
+          if (previous.owner !== sender.tab.id)
+            throw new Error("Alice job owner mismatch");
+          try {
+            const tab = await aliceTabGet(previous.tab).catch(() => null);
+            const current = tab?.pendingUrl || tab?.url;
+            if (
+              tab &&
+              (!current || new URL(current).hostname === "alice.yandex.ru")
+            )
+              await aliceTabRemove(previous.tab);
+          } finally {
+            await storageRemove(key);
+          }
+        }
+        respond({ ok: true });
+      } catch (e) {
+        respond({ ok: false, error: asErrorMessage(e) });
+      }
+    })();
+    return true;
+  },
+);
