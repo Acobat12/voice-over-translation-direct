@@ -39,6 +39,9 @@ type WebExtNamespace = {
     update?: (...args: unknown[]) => unknown;
   };
   tabs?: {
+    create?: (...args: unknown[]) => unknown;
+    remove?: (...args: unknown[]) => unknown;
+    get?: (...args: unknown[]) => unknown;
     update?: (...args: unknown[]) => unknown;
   };
   declarativeNetRequest?: {
@@ -183,4 +186,24 @@ export async function tabsUpdate(
     mapCbArgs: () => undefined,
     rejectOnLastError: false,
   });
+}
+
+export function aliceRuntimeMessage(message: unknown) {
+  return callAsync<any>(ext?.runtime?.sendMessage?.bind(ext.runtime), [
+    message,
+  ]);
+}
+export function aliceTabCreate(url: string) {
+  return callAsync<{ id?: number }>(ext?.tabs?.create?.bind(ext.tabs), [
+    { url, active: false },
+  ]);
+}
+export function aliceTabGet(id: number) {
+  return callAsync<{ url?: string; pendingUrl?: string }>(
+    ext?.tabs?.get?.bind(ext.tabs),
+    [id],
+  );
+}
+export function aliceTabRemove(id: number) {
+  return callAsync<void>(ext?.tabs?.remove?.bind(ext.tabs), [id]);
 }
