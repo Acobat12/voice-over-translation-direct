@@ -826,6 +826,9 @@ export class UIManager {
     );
     await this.videoHandler.ensureSubtitlesForCurrentLangPair?.();
     await this.videoHandler.updateSubtitlesLangSelect?.();
+    this.videoHandler.summarizerController?.onTargetLanguageChanged(
+      String(value),
+    );
     await this.restartDriveTranslationIfActive();
   }
 
@@ -835,6 +838,7 @@ export class UIManager {
     }
 
     await this.videoHandler.changeSubtitlesLang(value);
+    this.videoHandler.summarizerController?.onTargetLanguageChanged();
   }
 
   applyDriveVideoVolume(volume: number) {
