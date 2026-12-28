@@ -44,6 +44,7 @@ import type { FetchOpts } from "../types/utils/gm";
 import { createTimeoutSignal } from "../utils/abort";
 import { isAbortError, makeAbortError } from "../utils/errors";
 import { GM_fetch, isSupportGMXhr } from "../utils/gm";
+import { sanitizeAiBrief } from "./briefSummary";
 import type {
   SummaryKeypoint,
   SummaryResult,
@@ -2783,6 +2784,7 @@ export async function translateSummaryContextual(
   glossary: ResolvedEntityGlossary;
   canonicalEntityMap: Map<string, string>;
 }> {
+  summary = sanitizeAiBrief(summary);
   const glossary =
     options.glossary ?? buildVerifiedEntityGlossary(options.entityContext);
 
@@ -2866,19 +2868,12 @@ export async function translateSummaryContextual(
   // Keep the original paragraph breaks and pack consecutive pieces together.
   // A piece has to fit even the provider with the smallest context window.
   const briefPieceLimit = PROVIDER_PROFILES["madlad-400"].maxChunkChars - 6;
-  const videoBriefSlots =
-    summary.briefSummaryProvider === "yandex-video"
-      ? new Map<string, number>()
-      : undefined;
   const briefParts = briefText
     ? briefText.split(/(\r?\n(?:[ \t]*\r?\n)*)/u).map((part, index) => {
         if (index % 2 === 1) return part;
         const segments = splitContextText(prepText(part), briefPieceLimit).map(
           allocSlot,
         );
-        if (segments.length === 1) {
-          videoBriefSlots?.set(segments[0].text, segments[0].slotIndex);
-        }
         headerSegments.push(...segments);
         return segments.map(({ slotIndex }) => slotIndex);
       })
@@ -2888,11 +2883,7 @@ export async function translateSummaryContextual(
   for (const ov of summary.overallTheses) {
     if (ov?.trim()) {
       const prepared = prepText(ov);
-      const existingSlot = videoBriefSlots?.get(prepared);
-      if (existingSlot !== undefined) {
-        overallSlots.push(existingSlot);
-        continue;
-      }
+
       const seg = allocSlot(prepared);
       overallSlots.push(seg.slotIndex);
       headerSegments.push(seg);
@@ -2925,11 +2916,7 @@ export async function translateSummaryContextual(
     for (const th of kp.theses) {
       if (th?.trim()) {
         const prepared = prepText(th);
-        const existingSlot = videoBriefSlots?.get(prepared);
-        if (existingSlot !== undefined) {
-          thesisSlots.push(existingSlot);
-          continue;
-        }
+
         const seg = allocSlot(prepared);
         thesisSlots.push(seg.slotIndex);
         chapterSegments.push(seg);

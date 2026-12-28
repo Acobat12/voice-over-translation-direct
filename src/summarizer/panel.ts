@@ -5,7 +5,7 @@
  * inline 60+ language selector in header, and fullscreen container re-parenting.
  */
 
-import { splitBriefIntoDisplayParagraphs } from "./briefSummary";
+import { getAiBrief, splitBriefIntoDisplayParagraphs } from "./briefSummary";
 import type { SummaryResult } from "./cache";
 import type { SummaryProgress } from "./client";
 import {
@@ -549,8 +549,8 @@ export class SummaryDrawerPanel {
       this.contentEl.appendChild(titleEl);
     }
 
-    const brief = summaryData.briefSummary?.trim();
-    if (brief || summaryData.briefDiagnostics) {
+    const brief = getAiBrief(summaryData);
+    {
       const card = createSummaryElement(
         this.doc,
         "div",
@@ -784,12 +784,9 @@ export class SummaryDrawerPanel {
       lines.push("");
     }
 
-    if (this.currentSummary.briefSummary?.trim()) {
-      lines.push(
-        `📝 ${this.strings.briefTitle}`,
-        this.currentSummary.briefSummary,
-        "",
-      );
+    const brief = getAiBrief(this.currentSummary);
+    if (brief) {
+      lines.push(`📝 ${this.strings.briefTitle}`, brief, "");
     }
 
     if (this.currentSummary.overallTheses.length > 0) {

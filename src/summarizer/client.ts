@@ -15,7 +15,11 @@ import type { CacheSubtitle } from "../types/core/cacheManager";
 import { isAbortError, makeAbortError } from "../utils/errors";
 import { GM_fetch } from "../utils/gm";
 import { getAliceVideoKey, parseAliceSummaryHar } from "./aliceBrief";
-import { BRIEF_SUMMARY_VERSION, briefLengthLimit } from "./briefSummary";
+import {
+  BRIEF_SUMMARY_VERSION,
+  briefLengthLimit,
+  sanitizeAiBrief,
+} from "./briefSummary";
 import {
   buildVersionedLocalizedCacheKey,
   SUMMARY_RAW_SOURCE_VERSION,
@@ -817,7 +821,7 @@ export class YandexVideoSummarizer {
 
   private getAliceBriefCache(): SummaryCache<CachedAliceBrief> {
     this.aliceBriefCache ??= new SummaryCache<CachedAliceBrief>({
-      keyPrefix: "vot_alice_brief_v1_",
+      keyPrefix: "vot_alice_brief_v2_",
     });
     return this.aliceBriefCache;
   }
@@ -866,7 +870,11 @@ export class YandexVideoSummarizer {
           }
         : summary);
     return {
-      summary: await this.applyAliceBrief(fallback, normalized, signal),
+      summary: await this.applyAliceBrief(
+        sanitizeAiBrief(fallback),
+        normalized,
+        signal,
+      ),
       cacheHit: imported.cacheHit,
     };
   }
@@ -901,6 +909,8 @@ export class YandexVideoSummarizer {
             overallTheses: [],
             summaryLanguage: imported.summaryLanguage,
             briefSummary: imported.text,
+            briefSummaryProvider: "alice",
+            briefSummaryVersion: BRIEF_SUMMARY_VERSION,
           },
           targetLang,
           signal,
@@ -930,7 +940,12 @@ export class YandexVideoSummarizer {
         return summary;
       }
     }
-    return { ...summary, briefSummary: text, briefSummaryProvider: "alice" };
+    return {
+      ...summary,
+      briefSummary: text,
+      briefSummaryProvider: "alice",
+      briefSummaryVersion: BRIEF_SUMMARY_VERSION,
+    };
   }
 
   async summarizeVideo(
@@ -984,6 +999,10 @@ export class YandexVideoSummarizer {
         candidate.briefSummaryProvider === "gemini" ||
         candidate.briefSummaryProvider === "alice");
     let raw = this.cache.get(rawKey);
+    if (raw && sanitizeAiBrief(raw) !== raw) {
+      raw = sanitizeAiBrief(raw);
+      this.cache.updateExisting(rawKey, raw);
+    }
     if (!usableRaw(raw)) {
       const legacy =
         this.cache.get(buildLocalizedSummaryCacheKey(baseId, "ru")) ??
@@ -993,7 +1012,11 @@ export class YandexVideoSummarizer {
         usableRaw(legacy) &&
         (!legacy.summaryLanguage || legacy.summaryLanguage === "ru")
       ) {
-        raw = { ...legacy, videoId: baseId, summaryLanguage: "ru" };
+        raw = sanitizeAiBrief({
+          ...legacy,
+          videoId: baseId,
+          summaryLanguage: "ru",
+        });
         this.cache.set(
           rawKey,
           raw,
@@ -1049,7 +1072,7 @@ export class YandexVideoSummarizer {
             normalizeTargetSummaryLang(raw.summaryLanguage || "ru") !==
               targetLang &&
             !localized.briefSummaryTranslated));
-      let hit = { ...localized, fromCache: true };
+      let hit = sanitizeAiBrief({ ...localized, fromCache: true });
       if (
         !raw.briefSummary ||
         (hit.briefSummaryProvider !== "gemini" &&
@@ -1097,30 +1120,9 @@ export class YandexVideoSummarizer {
           // brief on a later cache hit without recreating the source.
         }
       }
-      const result = neuroDiagnosticsEnabled
-        ? await this.applyAliceBrief(hit, targetLang, signal)
-        : hit;
+      const result = sanitizeAiBrief(hit);
       onChaptersReady?.(result);
       return result;
-    }
-    if (neuroDiagnosticsEnabled && !usableRaw(raw)) {
-      const imported = await this.applyAliceBrief(
-        {
-          videoId: baseId,
-          title: target.localizedTitle || target.fallbackTitle || "",
-          sharingUrl: "",
-          keypoints: [],
-          overallTheses: [],
-          summaryLanguage: targetLang,
-          fromCache: true,
-        },
-        targetLang,
-        signal,
-      );
-      if (imported.briefSummaryProvider === "alice") {
-        onChaptersReady?.(imported);
-        return imported;
-      }
     }
     if (!usableRaw(raw)) {
       let task = this.sourceInFlight.get(baseId);
@@ -1215,7 +1217,7 @@ export class YandexVideoSummarizer {
       raw.briefSummaryVersion = BRIEF_SUMMARY_VERSION;
       this.cache.updateExisting(rawKey, raw);
     }
-    const canonical = raw;
+    const canonical = sanitizeAiBrief(raw);
     const entityContext =
       this.sourceContexts.get(baseId) ?? this.buildEntityContext(target);
     if (canonical.summaryLanguage !== targetLang) {
@@ -1272,9 +1274,7 @@ export class YandexVideoSummarizer {
           ? 30 * 60_000
           : undefined,
     );
-    const finalResult = neuroDiagnosticsEnabled
-      ? await this.applyAliceBrief(result, targetLang, signal)
-      : result;
+    const finalResult = sanitizeAiBrief(result);
     onChaptersReady?.(finalResult);
     return finalResult;
   }
@@ -1397,7 +1397,16 @@ export class YandexVideoSummarizer {
       try {
         const retryable = new Set<"gemini" | "alice">();
         const transports = ["gemini", "alice", "gemini", "alice"] as const;
+        const enabled: Record<"gemini" | "alice", boolean> = {
+          gemini: false,
+          alice: false,
+        };
+        if (!enabled.gemini && !enabled.alice) {
+          briefDebug.reason = "disabled";
+          return "";
+        }
         for (const [index, transport] of transports.entries()) {
+          if (!enabled[transport]) continue;
           if (index >= 2 && !retryable.has(transport)) continue;
           if (index >= 2) {
             await new Promise<void>((resolve) => setTimeout(resolve, 4000));

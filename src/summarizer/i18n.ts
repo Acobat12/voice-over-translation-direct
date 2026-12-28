@@ -7,6 +7,7 @@
 
 import { localizationProvider } from "../localization/localizationProvider";
 import { detect, translate } from "../utils/translateApis";
+import { sanitizeAiBrief } from "./briefSummary";
 import { SUMMARY_TRANSLATION_CACHE_VERSION, type SummaryResult } from "./cache";
 import type {
   ResolvedEntityGlossary,
@@ -1050,6 +1051,7 @@ export async function translateSummaryResult(
     isPrivateCloudVideo?: boolean;
   } = {},
 ): Promise<SummaryResult> {
+  summary = sanitizeAiBrief(summary);
   const toLang = normalizeTargetSummaryLang(targetLang);
 
   const sampleParts: string[] = [];
