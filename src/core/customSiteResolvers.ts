@@ -1,3 +1,19 @@
+function isKodikHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password &&
+      /^(?:[a-z0-9-]+\.)*kodik(?:player\.com|\.info|\.biz|\.cc|\.fun|\.pw|\.io|\.online|\.me)$/i.test(
+        url.hostname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 import { getStructuredVideoData } from "./customResolvers/structuredVideo";
 import { getTunnelPlayerContext } from "./tunnelPlayer";
 
@@ -278,11 +294,7 @@ export async function resolveCustomSiteVideo(
     }
 
     // Only use referrer if it's a known video platform that the API can process
-    if (
-      /^https?:\/\/([^/]+\.)?kodik(player\.com|\.info|\.biz|\.cc|\.fun|\.pw|\.io|\.online|\.me)\//i.test(
-        referrer,
-      )
-    ) {
+    if (isKodikHttpUrl(referrer)) {
       console.log("[FORK][custom][cdnvideohub] using kodik referrer", referrer);
       return {
         url: referrer,
@@ -329,15 +341,7 @@ export async function resolveCustomSiteVideo(
     const iframes = Array.from(document.querySelectorAll("iframe"));
     for (const iframe of iframes) {
       const src = String(iframe.src || iframe.getAttribute("src") || "").trim();
-      if (!src || src === "about:blank" || src.startsWith("javascript:")) {
-        continue;
-      }
-      // Prefer kodik iframes — supported natively by the API
-      if (
-        /kodik(player\.com|\.info|\.biz|\.cc|\.fun|\.pw|\.io|\.online|\.me)/i.test(
-          src,
-        )
-      ) {
+      if (isKodikHttpUrl(src)) {
         console.log("[FORK][custom][wikianimex] using kodik iframe src", src);
         return { url: src, videoId: src, title: document.title };
       }
