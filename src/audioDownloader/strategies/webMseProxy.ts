@@ -19,6 +19,10 @@ const STORE_KEY = "__VOT_MSE_CAPTURE_STORE__";
 const STREAM_TIMEOUT_MS = 30 * 60 * 1000;
 const MESSAGE_TIMEOUT_MS = 5 * 60 * 1000;
 
+function isYoutubeHostname(hostname: string): boolean {
+  return hostname === "youtube.com" || hostname.endsWith(".youtube.com");
+}
+
 function getBridgeWindow(): Window & typeof globalThis {
   try {
     const unsafe = (
@@ -26,7 +30,10 @@ function getBridgeWindow(): Window & typeof globalThis {
         unsafeWindow?: Window & typeof globalThis;
       }
     ).unsafeWindow;
-    if (unsafe?.document && unsafe.location?.hostname.endsWith("youtube.com")) {
+    if (
+      unsafe?.document &&
+      isYoutubeHostname(unsafe.location?.hostname ?? "")
+    ) {
       return unsafe;
     }
   } catch {}
@@ -39,7 +46,7 @@ function getBridgeWindow(): Window & typeof globalThis {
     ).wrappedJSObject;
     if (
       wrapped?.document &&
-      wrapped.location?.hostname.endsWith("youtube.com")
+      isYoutubeHostname(wrapped.location?.hostname ?? "")
     ) {
       return wrapped;
     }

@@ -403,6 +403,10 @@ function readInitialPlayerResponseFromDocument(
   }
 }
 
+function isYoutubeHostname(hostname: string): boolean {
+  return hostname === "youtube.com" || hostname.endsWith(".youtube.com");
+}
+
 function getMainWorldWindow(targetWindow: WebAbrWindow): WebAbrWindow {
   // Tampermonkey/Violentmonkey can expose the real page global as unsafeWindow.
   // Firefox userscript sandboxes can expose the underlying page object through
@@ -415,7 +419,7 @@ function getMainWorldWindow(targetWindow: WebAbrWindow): WebAbrWindow {
       const unsafe = unsafeWindow as WebAbrWindow;
       if (
         unsafe.document &&
-        unsafe.location?.hostname.endsWith("youtube.com")
+        isYoutubeHostname(unsafe.location?.hostname ?? "")
       ) {
         return unsafe;
       }
@@ -428,7 +432,10 @@ function getMainWorldWindow(targetWindow: WebAbrWindow): WebAbrWindow {
         unsafeWindow?: WebAbrWindow;
       }
     ).unsafeWindow;
-    if (unsafe?.document && unsafe.location?.hostname.endsWith("youtube.com")) {
+    if (
+      unsafe?.document &&
+      isYoutubeHostname(unsafe.location?.hostname ?? "")
+    ) {
       return unsafe;
     }
   } catch {}
@@ -441,7 +448,7 @@ function getMainWorldWindow(targetWindow: WebAbrWindow): WebAbrWindow {
     ).wrappedJSObject;
     if (
       wrapped?.document &&
-      wrapped.location?.hostname.endsWith("youtube.com")
+      isYoutubeHostname(wrapped.location?.hostname ?? "")
     ) {
       return wrapped;
     }
@@ -458,7 +465,7 @@ export function getTopPageWindow(targetWindow: WebAbrWindow): WebAbrWindow {
           wrappedJSObject?: WebAbrWindow;
         })
       | null;
-    if (top?.document && top.location?.hostname.endsWith("youtube.com")) {
+    if (top?.document && isYoutubeHostname(top.location?.hostname ?? "")) {
       try {
         return top.wrappedJSObject ?? top;
       } catch {

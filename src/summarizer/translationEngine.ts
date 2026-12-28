@@ -62,7 +62,6 @@ import {
   type VerifiedPersonEntity,
   wrapInvariantTechTermsHtml,
 } from "./entityGlossary";
-import { decodeHtmlEntities } from "./transcript";
 
 export const SUMMARY_TRANSLATION_VERSION = 8;
 
@@ -1664,8 +1663,20 @@ export function parseYandexHtmlPayload(
         .replace(/(<\/span>)([\p{L}\p{N}])/gu, "$1 $2");
     }
 
+    // Decode the translated HTML through a real parser. Removing tags with a
+    // regex can expose a new tag after adjacent tokens are concatenated.
+    // textContent is always plain text; it is never interpreted as markup.
+    if (typeof DOMParser === "undefined") return null;
+    let innerText: string;
+    try {
+      innerText =
+        new DOMParser().parseFromString(`<body>${inner}</body>`, "text/html")
+          .body.textContent ?? "";
+    } catch {
+      return null;
+    }
     const plain = postProcessTargetLanguageTypography(
-      decodeHtmlEntities(inner.replace(/<[^>]+>/g, ""))
+      innerText
         .replace(/\s+/g, " ")
         .replace(/\s+([.,;:!?])(?=\s|$)/g, "$1")
         .trim(),

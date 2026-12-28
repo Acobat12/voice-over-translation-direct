@@ -459,7 +459,8 @@ export async function* trySabrAudioChunks(
           : input.url;
     const url = new URL(requestUrl, targetWindow.location.href);
     const isSabrRequest =
-      url.hostname.endsWith("googlevideo.com") &&
+      (url.hostname === "googlevideo.com" ||
+        url.hostname.endsWith(".googlevideo.com")) &&
       url.pathname === "/videoplayback" &&
       url.searchParams.get("sabr") === "1";
     const method =

@@ -4,9 +4,7 @@
  * YouTube watch pages and avoids duplicates if a standalone userscript button is present.
  */
 
-import { appendSafeHTML } from "./domUtils";
-
-const AI_SPARKLES_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" focusable="false" aria-hidden="true"><path fill="currentColor" d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg>`;
+import { createSummaryIcon } from "./domUtils";
 
 export type YouTubeSummaryButtonHandle = {
   getElement: () => HTMLButtonElement;
@@ -36,7 +34,10 @@ export function createYouTubeActionSummaryButton({
 
   const iconSpan = doc.createElement("span");
   iconSpan.className = "yt-summary-btn-icon";
-  appendSafeHTML(iconSpan, AI_SPARKLES_SVG, doc);
+  const icon = createSummaryIcon(doc, "SPARKLES");
+  icon.setAttribute("focusable", "false");
+  icon.setAttribute("aria-hidden", "true");
+  iconSpan.append(icon);
 
   const textSpan = doc.createElement("span");
   textSpan.className = "yt-summary-btn-text";
