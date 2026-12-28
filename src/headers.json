@@ -1,7 +1,7 @@
 {
   "name": "[FORK] - Voice Over Translation",
   "description": "A small extension that adds a Yandex Browser video translation to other browsers",
-  "version": "1.11.9.2",
+  "version": "1.11.9.3",
   "author": "Toil, SashaXser, MrSoczekXD, mynovelhost, sodapng, Acobat12",
   "namespace": "vot-direct",
   "icon": "https://raw.githubusercontent.com/Acobat12/voice-over-translation-direct/master/src/extension/icons/icon-128.png",
@@ -179,9 +179,18 @@
     "*://*.trycloudflare.com/*",
     "*://*.ngrok-free.app/*",
     "*://*.ngrok-free.dev/*",
-    "*://*.ngrok.app/*"
+    "*://*.ngrok.app/*",
+    "https://alice.yandex.ru/*"
   ],
-  "grant": ["window.focus", "GM_xmlhttpRequest"],
+  "grant": [
+    "window.focus",
+    "GM_xmlhttpRequest",
+    "GM_openInTab",
+    "GM_getValue",
+    "GM_setValue",
+    "GM_deleteValue",
+    "unsafeWindow"
+  ],
   "exclude": [
     "*://accounts.youtube.com/*",
     "*://github.com/*",
@@ -195,8 +204,15 @@
     "https://gist.githubusercontent.com/ilyhalight/6eb5bb4dffc7ca9e3c57d6933e2452f3/raw/7ab38af2228d0bed13912e503bc8a9ee4b11828d/gm-addstyle-polyfill.js"
   ],
   "connect": [
+    "gemini.google.com",
     "api.browser.yandex.ru",
     "300.ya.ru",
+    "browser.translate.yandex.net",
+    "translate.yandex.net",
+    "translate.googleapis.com",
+    "clients5.google.com",
+    "darylalim-madlad-400-translate.hf.space",
+    "www.bing.com",
     "cloud-api.yandex.com",
     "oauth.yandex.ru",
     "yandex.ru",
