@@ -1,6 +1,6 @@
 import { downloadBlob } from "../utils/utils";
 
-export const neuroDiagnosticsEnabled = true;
+export const neuroDiagnosticsEnabled = false;
 //typeof VOT_NEURO_DIAGNOSTICS !== "undefined" && VOT_NEURO_DIAGNOSTICS;
 
 export type NeuroDiagnosticAction = "reduce" | "save";

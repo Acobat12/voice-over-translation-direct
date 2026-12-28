@@ -65,50 +65,6 @@ export function containsTruncationStub(texts: ReadonlyArray<string>): boolean {
   );
 }
 
-/**
- * Checks whether a cached raw Russian summary needs source-level re-processing
- * (e.g. contains legacy truncation stubs, lacks `rawSourceVersion >= 2` when
- * derived from text-only fallback without chapters, or has unsorted timecodes).
- */
-export function needsRawSourceSummaryUpgrade(
-  summary: SummaryResult | null | undefined,
-): boolean {
-  if (!summary) return true;
-
-  const allLines = [
-    ...(summary.overallTheses || []),
-    ...(summary.keypoints || []).flatMap((kp) => [
-      kp.title,
-      ...(kp.theses || []),
-    ]),
-  ];
-  if (allLines.some((line) => isYandexServiceStubNotice(line))) {
-    return true;
-  }
-
-  // Legacy text-only fallback entries that dropped all detailed chapters
-  if (
-    (!Array.isArray(summary.keypoints) || summary.keypoints.length === 0) &&
-    !summary.sharingUrl &&
-    Array.isArray(summary.overallTheses) &&
-    summary.overallTheses.length > 0 &&
-    (summary.rawSourceVersion ?? 0) < SUMMARY_RAW_SOURCE_VERSION
-  ) {
-    return true;
-  }
-
-  // Out-of-order chapter timestamps
-  if (Array.isArray(summary.keypoints) && summary.keypoints.length > 1) {
-    for (let i = 1; i < summary.keypoints.length; i += 1) {
-      if (summary.keypoints[i].startTime < summary.keypoints[i - 1].startTime) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
 export function formatSecondsToTimecode(seconds: number): string {
   const totalSec = Math.max(0, Math.floor(Number(seconds) || 0));
   const hours = Math.floor(totalSec / 3600);

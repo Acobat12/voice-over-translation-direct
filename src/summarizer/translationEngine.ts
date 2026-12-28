@@ -50,6 +50,7 @@ import type {
   SummaryResult,
   SummaryTranslationDiagnostics,
 } from "./cache";
+import { SUMMARY_TRANSLATION_CACHE_VERSION } from "./cache";
 import { splitContextText } from "./contextTranscript";
 import {
   applyPreTranslationTechGlossary,
@@ -63,10 +64,8 @@ import {
   type VerifiedPersonEntity,
   wrapInvariantTechTermsHtml,
 } from "./entityGlossary";
+export const SUMMARY_TRANSLATION_VERSION = SUMMARY_TRANSLATION_CACHE_VERSION;
 
-export const SUMMARY_TRANSLATION_VERSION = 8;
-
-export const EXPERIMENTAL_MADLAD_STORAGE_KEY = "vot_summary_exp_madlad_v6";
 export const SUMMARY_DEBUG_DIAGNOSTICS_STORAGE_KEY = "vot_summary_debug_v6";
 
 export const MADLAD_PRIMARY_INSTANCE_URL =
@@ -263,33 +262,7 @@ export function recordProviderFailure(
 }
 
 export function isExperimentalMadladEnabled(): boolean {
-  try {
-    const g = globalThis as Record<string, unknown>;
-    if (typeof g.__VOT_SUMMARY_EXP_MADLAD__ === "boolean") {
-      return g.__VOT_SUMMARY_EXP_MADLAD__;
-    }
-    return (
-      globalThis.localStorage?.getItem(EXPERIMENTAL_MADLAD_STORAGE_KEY) ===
-        "1" ||
-      globalThis.localStorage?.getItem("vot_summary_exp_madlad_v5") === "1"
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function setExperimentalMadladEnabled(enabled: boolean): void {
-  try {
-    (globalThis as Record<string, unknown>).__VOT_SUMMARY_EXP_MADLAD__ =
-      enabled;
-    if (enabled) {
-      globalThis.localStorage?.setItem(EXPERIMENTAL_MADLAD_STORAGE_KEY, "1");
-    } else {
-      globalThis.localStorage?.removeItem(EXPERIMENTAL_MADLAD_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage restrictions.
-  }
+  return false;
 }
 
 export function isSummaryDebugDiagnosticsEnabled(): boolean {
@@ -304,8 +277,7 @@ export function isSummaryDebugDiagnosticsEnabled(): boolean {
     return (
       globalThis.localStorage?.getItem(
         SUMMARY_DEBUG_DIAGNOSTICS_STORAGE_KEY,
-      ) === "1" ||
-      globalThis.localStorage?.getItem("vot_summary_debug_v5") === "1"
+      ) === "1"
     );
   } catch {
     return false;
@@ -2996,7 +2968,6 @@ export async function translateSummaryContextual(
 
     if (isSummaryDebugDiagnosticsEnabled()) {
       console.debug("[VOT][Summarizer v5 Diagnostics]", {
-        videoId: summary.videoId,
         fromLang,
         toLang,
         ...diagnostics,

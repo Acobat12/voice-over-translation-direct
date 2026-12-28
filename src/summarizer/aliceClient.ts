@@ -51,10 +51,6 @@ export async function withAliceSession<T>(
         active: false,
         insert: true,
       });
-    console.info(
-      "[VOT Alice] Background tab opened",
-      native ? "native" : "userscript",
-    );
     await wait((v) => v.state === "ready", 60000);
     return await run(async (prompt, requestSignal) => {
       check();
@@ -80,7 +76,6 @@ export async function withAliceSession<T>(
           .close(id)
           .catch(() => console.warn("[VOT Alice] Tab cleanup failed"));
       else tab?.close();
-      console.info("[VOT Alice] Session ended");
     }
   }
 }

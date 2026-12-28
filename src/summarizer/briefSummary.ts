@@ -1,7 +1,8 @@
-import type { SummaryResult } from "./cache";
+import { AI_CONFIG } from "./aiPipeline";
+import { CURRENT_BRIEF_VERSION, type SummaryResult } from "./cache";
 
-// Version only the brief; existing chapter translations remain valid and reusable.
-export const BRIEF_SUMMARY_VERSION = 9;
+// Reject briefs from earlier pipelines, including imported results.
+export const BRIEF_SUMMARY_VERSION = CURRENT_BRIEF_VERSION;
 
 export function briefLengthLimit(seconds?: number): number {
   if (!seconds || !Number.isFinite(seconds)) return 1200;
@@ -20,7 +21,8 @@ export function briefLengthLimit(seconds?: number): number {
 export function getAiBrief(summary: SummaryResult): string | undefined {
   return summary.briefSummaryVersion === BRIEF_SUMMARY_VERSION &&
     (summary.briefSummaryProvider === "gemini" ||
-      summary.briefSummaryProvider === "alice")
+      summary.briefSummaryProvider === "alice") &&
+    AI_CONFIG[summary.briefSummaryProvider].enabled
     ? summary.briefSummary?.trim() || undefined
     : undefined;
 }
@@ -32,6 +34,7 @@ export function sanitizeAiBrief(summary: SummaryResult): SummaryResult {
     briefSummary: undefined,
     briefSummaryProvider: undefined,
     briefSummaryTranslated: undefined,
+    briefSummaryLanguage: undefined,
     briefSummaryVersion: BRIEF_SUMMARY_VERSION,
   };
 }

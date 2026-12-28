@@ -16,7 +16,10 @@ export function startAliceWorker(): boolean {
   const LIMIT = 90000;
   let job = null;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const say = (s) => console.info("[VOT Alice]", s);
+  const debug = typeof DEBUG_MODE !== "undefined" && DEBUG_MODE;
+  const say = (s) => {
+    if (debug) console.info("[VOT Alice]", s);
+  };
 
   function extract(b) {
     return typeof b?.text === "string" && b.text.trim()
@@ -112,7 +115,10 @@ export function startAliceWorker(): boolean {
     }
   }
   const page = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const log = (stage, meta = {}) => console.info("[VOT Alice]", stage, meta);
+  const log = (stage, meta = {}) => {
+    if (/error|failed/.test(stage)) console.warn("[VOT Alice]", stage, meta);
+    else if (debug) console.info("[VOT Alice]", stage, meta);
+  };
   const Native = page.WebSocket;
   const wrap = (fn) =>
     typeof exportFunction === "function" ? exportFunction(fn, page) : fn;

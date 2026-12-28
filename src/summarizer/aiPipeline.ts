@@ -1,0 +1,143 @@
+/** Central generation policy. No runtime storage overrides or experimental results. */
+export type BriefProvider = "gemini" | "alice";
+
+export const AI_CONFIG = {
+  briefOrder: ["gemini", "alice"] as readonly BriefProvider[],
+  gemini: { enabled: true as boolean, inputBytes: 26_000, timeoutMs: 180_000 },
+  alice: { enabled: true as boolean, inputChars: 85_000, timeoutMs: 700_000 },
+  yandex: { inputChars: 24_000, timeoutMs: 180_000, pollLimit: 60 },
+  retry: { attempts: 2, delayMs: 4_000 },
+} as const;
+
+export function briefGenerationEnabled(): boolean {
+  return AI_CONFIG.briefOrder.some((provider) => AI_CONFIG[provider].enabled);
+}
+
+export function abortError(): Error {
+  return new DOMException("Summary request aborted", "AbortError");
+}
+
+export function checkAbort(signal?: AbortSignal): void {
+  if (signal?.aborted) throw abortError();
+}
+
+export function abortableDelay(
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+export function isRetryable(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  if (
+    /HTTP (?:400|401|403|404|429)\b|quota|captcha|rate.?limit|лимит/iu.test(
+      message,
+    )
+  )
+    return false;
+  return /HTTP (?:408|5\d\d)\b|timeout|timed out|network|failed to fetch|empty (?:Gemini|Alice|AI) response|истекло ожидание/iu.test(
+    message,
+  );
+}
+
+export async function runWithRetry<T>(
+  run: () => Promise<T>,
+  signal?: AbortSignal,
+  policy: { attempts: number; delayMs: number } = AI_CONFIG.retry,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    checkAbort(signal);
+    try {
+      const result = await run();
+      checkAbort(signal);
+      return result;
+    } catch (error) {
+      checkAbort(signal);
+      if (attempt >= policy.attempts || !isRetryable(error)) throw error;
+      await abortableDelay(policy.delayMs, signal);
+    }
+  }
+}
+
+/** Enforce a deadline even when a transport does not honor its AbortSignal. */
+export async function withDeadline<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  ms: number,
+  parent?: AbortSignal,
+): Promise<T> {
+  checkAbort(parent);
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  let abort: () => void = () => {};
+  const guard = new Promise<never>((_, reject) => {
+    abort = () => {
+      controller.abort();
+      reject(abortError());
+    };
+    parent?.addEventListener("abort", abort, { once: true });
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Provider timeout"));
+    }, ms);
+  });
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => run(controller.signal)),
+      guard,
+    ]);
+  } finally {
+    clearTimeout(timer!);
+    parent?.removeEventListener("abort", abort);
+  }
+}
+
+/** Retry transient failures once, then use the next explicit brief provider. */
+export async function generateWithProviders(
+  generate: (provider: BriefProvider, signal: AbortSignal) => Promise<string>,
+  signal?: AbortSignal,
+  policy: { attempts: number; delayMs: number } = AI_CONFIG.retry,
+): Promise<{ text: string; provider: BriefProvider } | undefined> {
+  for (const provider of AI_CONFIG.briefOrder) {
+    checkAbort(signal);
+    if (!AI_CONFIG[provider].enabled) continue;
+    try {
+      const text = await runWithRetry(
+        () =>
+          withDeadline(
+            async (requestSignal) => {
+              const result = (await generate(provider, requestSignal)).trim();
+              if (!result) throw new Error("Empty AI response");
+              return result;
+            },
+            AI_CONFIG[provider].timeoutMs,
+            signal,
+          ),
+        signal,
+        policy,
+      );
+      return { text, provider };
+    } catch (error) {
+      checkAbort(signal);
+      // Do not log prompts, credentials, response bodies or video URLs.
+      console.warn(
+        "[VOT Summary] Brief provider failed",
+        provider,
+        isRetryable(error) ? "transient" : "non-transient",
+      );
+    }
+  }
+  return undefined;
+}

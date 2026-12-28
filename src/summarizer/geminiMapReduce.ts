@@ -1,6 +1,7 @@
+import { AI_CONFIG, checkAbort } from "./aiPipeline";
 // Conservative UTF-8 byte budget, not an exact Gemini tokenizer or verified RPC limit.
 // Leave room for instructions and generated text within the assumed 32k context.
-export const GEMINI_INPUT_BUDGET = 26_000;
+export const GEMINI_INPUT_BUDGET = AI_CONFIG.gemini.inputBytes;
 const encoder = new TextEncoder();
 const size = (text: string) => encoder.encode(text).length;
 
@@ -48,20 +49,19 @@ export async function mapReduceGemini(
   signal?: AbortSignal,
   aliceBudget?: number,
 ): Promise<string> {
-  const check = () => {
-    if (signal?.aborted) throw new Error("Gemini generation aborted");
-  };
+  const check = () => checkAbort(signal);
   const request = async (material: string, stage: "map" | "final") => {
     check();
     const result = (await generate(material, stage)).trim();
     check();
-    if (!result) throw new Error("Empty Gemini response");
+    if (!result) throw new Error("Empty AI response");
     return result;
   };
   if (!text.trim()) return "";
   const budget = aliceBudget ?? GEMINI_INPUT_BUDGET;
   const measure = aliceBudget ? (value: string) => value.length : size;
-  const parts = splitGeminiMaterial(text, budget, measure);
+  // Reserve space for the fragment label and overlap context.
+  const parts = splitGeminiMaterial(text, budget - 1024, measure);
   if (parts.length === 1) return request(parts[0], "final");
   // Sequential requests avoid concurrent bursts on the unverified web transport.
   let notes: string[] = [];
@@ -82,13 +82,13 @@ export async function mapReduceGemini(
     items.map((item, i) => `Фрагмент ${i + 1}:\n${item}`).join("\n\n");
   // Hierarchical reduction if intermediate notes themselves exceed the budget.
   for (let depth = 0; measure(combine(notes)) > budget; depth++) {
-    if (depth >= 4) throw new Error("Gemini reduction did not converge");
+    if (depth >= 4) throw new Error("AI reduction did not converge");
     const material = combine(notes);
     const next: string[] = [];
     for (const part of splitGeminiMaterial(material, budget, measure))
       next.push(await request(part, "map"));
     if (measure(combine(next)) >= measure(material))
-      throw new Error("Gemini reduction did not shrink");
+      throw new Error("AI reduction did not shrink");
     notes = next;
   }
   return request(combine(notes), "final");

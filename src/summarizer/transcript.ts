@@ -700,9 +700,7 @@ export async function getVideoTranscript({
         cues:
           cues.length === parts.length
             ? truncateTimedCues(cues, maxChars)
-            : cues.length > 0
-              ? truncateTimedCues(cues, maxChars)
-              : undefined,
+            : undefined,
       };
     }
   }

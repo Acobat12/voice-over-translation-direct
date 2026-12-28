@@ -19,7 +19,6 @@ import { isAbortError } from "../utils/errors";
 import { isIframe } from "../utils/iframeConnector";
 import { isMobileYouTubePage } from "../utils/pageContext";
 import { fetchSubtitlesForSummary } from "../videoHandler/modules/subtitles";
-import { MAX_ALICE_HAR_BYTES } from "./aliceBrief";
 import type { SummaryResult } from "./cache";
 import {
   extractYouTubeVideoId,
@@ -32,13 +31,6 @@ import {
   getSummaryLocaleStrings,
   normalizeTargetSummaryLang,
 } from "./i18n";
-import {
-  countNeuroResponses,
-  type NeuroDiagnosticAction,
-  type NeuroDiagnosticView,
-  neuroDiagnosticsEnabled,
-  saveNeuroResponses,
-} from "./neuroDiagnostics";
 import { SummaryDrawerPanel } from "./panel";
 import {
   createYouTubeActionSummaryButton,
@@ -59,7 +51,6 @@ export type BridgedSummarySnapshot = {
   loadingProgress?: Partial<SummaryProgress>;
   summaryData?: SummaryResult | null;
   errorMessage?: string | null;
-  neuroDiagnostics?: NeuroDiagnosticView;
 };
 
 function extractGoogleDriveDocIdFromUrl(rawUrl: string): string | null {
@@ -102,9 +93,6 @@ export class VOTSummarizerController {
   private lastLoadingProgress: Partial<SummaryProgress> = {};
   private lastSummaryData: SummaryResult | null = null;
   private lastErrorMessage: string | null = null;
-  private reduceAbortController: AbortController | null = null;
-  private aliceImportController: AbortController | null = null;
-  private neuroDiagnosticMessage = "";
   private currentButtonLabel = "Summary (YandexGPT)";
   private destroyed = false;
 
@@ -298,78 +286,7 @@ export class VOTSummarizerController {
       loadingProgress: this.lastLoadingProgress,
       summaryData: this.lastSummaryData,
       errorMessage: this.lastErrorMessage,
-      ...(neuroDiagnosticsEnabled && {
-        neuroDiagnostics: this.getNeuroDiagnosticView(),
-      }),
     };
-  }
-
-  private getNeuroDiagnosticView(): NeuroDiagnosticView | undefined {
-    if (!neuroDiagnosticsEnabled || !this.lastSummaryData) return;
-    return {
-      responses: countNeuroResponses(this.lastSummaryData.videoId),
-      reducing: Boolean(this.reduceAbortController),
-      message: this.neuroDiagnosticMessage,
-    };
-  }
-
-  async runNeuroDiagnostic(action: NeuroDiagnosticAction): Promise<void> {
-    if (!neuroDiagnosticsEnabled || this.destroyed || this.isLoading) return;
-    const summary = this.lastSummaryData;
-    if (!summary) return;
-    if (action === "save") {
-      const saved = await saveNeuroResponses(summary.videoId).catch(
-        () => false,
-      );
-      if (
-        !saved &&
-        !this.destroyed &&
-        this.lastSummaryData?.videoId === summary.videoId
-      ) {
-        this.neuroDiagnosticMessage = "Could not save the JSON report.";
-        this.syncButtonsUi();
-      }
-      return;
-    }
-    if (this.reduceAbortController) return;
-    const client = this.videoHandler.votClient;
-    if (!client) {
-      this.neuroDiagnosticMessage = "No VOT Direct session is available.";
-      this.syncButtonsUi();
-      return;
-    }
-    const controller = new AbortController();
-    this.reduceAbortController = controller;
-    this.neuroDiagnosticMessage = "";
-    this.syncButtonsUi();
-    try {
-      const result = await this.summarizer.runDiagnosticReduce(summary, {
-        signal: controller.signal,
-        getNeuroSession: () => client.getSession("neuroapi"),
-      });
-      if (!controller.signal.aborted) {
-        const warning =
-          result.hadTruncationStub || result.overviewTruncationStub
-            ? " The service indicated truncation."
-            : "";
-        this.neuroDiagnosticMessage = `Reduce returned ${result.theses.length} takeaways and ${result.chapters.length} chapters.${warning}`;
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        const description = String(error instanceof Error ? error.message : "");
-        this.neuroDiagnosticMessage =
-          /^(?:There are no chapters|The chapters contain|No usable VOT|Yandex text (?:summarization|polling) HTTP \d{3}|Text summarization request timed out)/.test(
-            description,
-          )
-            ? description
-            : "Yandex could not complete the Reduce test.";
-      }
-    } finally {
-      if (this.reduceAbortController === controller) {
-        this.reduceAbortController = null;
-        this.syncButtonsUi();
-      }
-    }
   }
 
   closeFromBridge(): void {
@@ -530,11 +447,6 @@ export class VOTSummarizerController {
         onLanguageSelect: (selectedLang) => {
           this.onDrawerLanguageSelected(selectedLang);
         },
-        ...(neuroDiagnosticsEnabled && {
-          onNeuroDiagnostic: (action: NeuroDiagnosticAction) =>
-            void this.runNeuroDiagnostic(action),
-          onAliceHarImport: (file: File) => this.importAliceHar(file),
-        }),
       });
       this.videoHandler.rebindOverlayVisibilityTargets?.();
     } else {
@@ -543,61 +455,6 @@ export class VOTSummarizerController {
     }
 
     return this.panel;
-  }
-
-  private async importAliceHar(file: File): Promise<boolean> {
-    const target = this.resolveVideoTarget();
-    if (!target || file.size > MAX_ALICE_HAR_BYTES) {
-      throw new Error("Cannot import this HAR.");
-    }
-    this.aliceImportController?.abort();
-    const controller = new AbortController();
-    this.aliceImportController = controller;
-    const language = this.resolveTargetSummaryLanguage();
-    const current = this.lastSummaryData;
-    const baseline =
-      current?.videoId === target.videoKey &&
-      current.summaryLanguage === language
-        ? current
-        : {
-            videoId: target.videoKey,
-            title: target.title || "",
-            sharingUrl: "",
-            keypoints: [],
-            overallTheses: [],
-            summaryLanguage: language,
-          };
-
-    try {
-      const { summary } = await this.summarizer.importAliceBrief(
-        await file.text(),
-        baseline,
-        target.videoUrl,
-        language,
-        controller.signal,
-      );
-      if (
-        controller.signal.aborted ||
-        this.resolveVideoTarget()?.videoKey !== target.videoKey ||
-        this.resolveTargetSummaryLanguage() !== language
-      ) {
-        throw new DOMException("Import cancelled", "AbortError");
-      }
-      if (summary.briefSummaryProvider !== "alice") return false;
-      this.requestAbortController?.abort();
-      this.requestAbortController = null;
-      this.isLoading = false;
-      this.isSummaryReady = true;
-      this.bridgedViewMode = "summary";
-      this.lastSummaryData = summary;
-      this.lastErrorMessage = null;
-      this.panel?.renderSummary(summary, (seconds) => this.seekTo(seconds));
-      this.syncButtonsUi();
-      return true;
-    } finally {
-      if (this.aliceImportController === controller)
-        this.aliceImportController = null;
-    }
   }
 
   updateMount(portalHost?: HTMLElement): void {
@@ -698,13 +555,6 @@ export class VOTSummarizerController {
     }
 
     this.activeVideoKey = nextKey;
-    if (neuroDiagnosticsEnabled) {
-      this.aliceImportController?.abort();
-      this.panel?.clearAliceImportStatus();
-      this.reduceAbortController?.abort();
-      this.reduceAbortController = null;
-      this.neuroDiagnosticMessage = "";
-    }
     this.requestAbortController?.abort();
     this.requestAbortController = null;
     this.isLoading = false;
@@ -734,9 +584,6 @@ export class VOTSummarizerController {
     );
     this.ytActionBtn?.setLoading(this.isLoading);
     this.ytActionBtn?.setActive(panelOpen || this.isSummaryReady);
-    if (neuroDiagnosticsEnabled) {
-      this.panel?.updateNeuroDiagnostics(this.getNeuroDiagnosticView());
-    }
     dispatchGoogleDriveBridgeSync();
   }
 
@@ -832,7 +679,6 @@ export class VOTSummarizerController {
   }
 
   private async runSummarization(forceRetry: boolean): Promise<void> {
-    if (neuroDiagnosticsEnabled) this.aliceImportController?.abort();
     const targetLang = this.resolveTargetSummaryLanguage();
     this.activeSummaryLang = targetLang;
     this.syncLocalizedUiLabels();
@@ -879,9 +725,6 @@ export class VOTSummarizerController {
     }
 
     this.activeVideoKey = target.videoKey;
-    if (forceRetry) {
-      this.summarizer.deleteCachedForVideo(target.videoKey, targetLang);
-    }
 
     this.requestAbortController?.abort();
     const controller = new AbortController();
@@ -962,6 +805,7 @@ export class VOTSummarizerController {
         },
         {
           signal: controller.signal,
+          retry: forceRetry,
           onProgress: (progress) => {
             if (!chaptersRendered && !controller.signal.aborted) {
               this.bridgedViewMode = "loading";
@@ -1034,11 +878,6 @@ export class VOTSummarizerController {
 
   destroy(): void {
     this.destroyed = true;
-    if (neuroDiagnosticsEnabled) {
-      this.aliceImportController?.abort();
-      this.reduceAbortController?.abort();
-      this.reduceAbortController = null;
-    }
     this.requestAbortController?.abort();
     this.requestAbortController = null;
 

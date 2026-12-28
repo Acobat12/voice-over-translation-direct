@@ -3,9 +3,10 @@
  */
 
 export const DEFAULT_SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-export const DEFAULT_SUMMARY_KEY_PREFIX = "vot_ya_summary_v1_";
-export const SUMMARY_TRANSLATION_CACHE_VERSION = 8;
-export const SUMMARY_RAW_SOURCE_VERSION = 4;
+export const DEFAULT_SUMMARY_KEY_PREFIX = "vot_ya_summary_v2_";
+export const SUMMARY_TRANSLATION_CACHE_VERSION = 9;
+export const SUMMARY_RAW_SOURCE_VERSION = 5;
+export const CURRENT_BRIEF_VERSION = 10;
 
 export type SummaryKeypoint = {
   id: string | number;
@@ -32,7 +33,7 @@ export type SummaryTranslationDiagnostics = {
   translationDurationMs: number;
   fallbackReasons: string[];
   cacheHit: boolean;
-  cacheLayer?: "localized-v8" | "raw-source" | "miss";
+  cacheLayer?: "localized-v9" | "raw-source" | "miss";
   providerBreakdown: Record<string, number>;
   transcriptFirst?: {
     sourceLanguage: string;
@@ -76,9 +77,10 @@ export type SummaryResult = {
     elapsedMs: number;
     reason: string;
   };
-  briefSummaryProvider?: "alice" | "yandex-video" | "gemini";
+  briefSummaryProvider?: "alice" | "gemini";
   briefSummaryVersion?: number;
   briefSummaryTranslated?: boolean;
+  briefSummaryLanguage?: string;
   videoDurationSec?: number;
   summaryLanguage?: string;
   transcriptLanguage?: string;
@@ -146,88 +148,27 @@ export class SummaryCache<
   } = {}) {
     this.defaultTtlMs = defaultTtlMs;
     this.keyPrefix = keyPrefix;
-    this.purgeOutdatedLocalizedEntries();
   }
 
-  /**
-   * Removes outdated localized cache entries (`::lang_<code>` without current
-   * `::tr_v5` tag or with `translationVersion < 5`) so older v1–v4
-   * translations are never loaded after upgrading the translation engine, while
-   * keeping valid raw YandexGPT summaries (`::raw`, bare videoId, and untranslated
-   * Russian `::lang_ru` originals) intact.
-   */
-  private isOutdatedLocalizedEntry(
-    cacheKeyId: string,
-    data?: Partial<SummaryResult> | null,
-  ): boolean {
-    if (!cacheKeyId.includes("::lang_")) {
-      return false;
-    }
-    // Untranslated Russian original summaries remain valid across translation upgrades
+  private isCurrentRecord(id: string, data: T): boolean {
+    const summary = data as Partial<SummaryResult>;
     if (
-      /::lang_ru(?:$|::)/.test(cacheKeyId) &&
-      data?.summaryLanguage === "ru" &&
-      !data?.translationVersion
-    ) {
+      (id.endsWith("::raw") || id.includes("::lang_")) &&
+      (!Array.isArray(summary.keypoints) ||
+        !Array.isArray(summary.overallTheses) ||
+        summary.briefSummaryVersion !== CURRENT_BRIEF_VERSION ||
+        summary.keypoints.some((kp) => !kp || !Array.isArray(kp.theses)))
+    )
       return false;
-    }
-    const expectedTag = `::tr_v${SUMMARY_TRANSLATION_CACHE_VERSION}`;
-    if (!cacheKeyId.includes(expectedTag)) {
-      return true;
-    }
-    if (
-      typeof data?.translationVersion === "number" &&
-      data.translationVersion < SUMMARY_TRANSLATION_CACHE_VERSION
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  private purgeOutdatedLocalizedEntries(): void {
-    try {
-      const storage = globalThis.localStorage;
-      if (!storage) return;
-      const staleKeys: string[] = [];
-      const russian = new Map<string, CachedSummaryRecord<T>>();
-      for (let i = 0; i < storage.length; i += 1) {
-        const fullKey = storage.key(i);
-        if (!fullKey?.startsWith(this.keyPrefix)) continue;
-        const id = fullKey.slice(this.keyPrefix.length);
-        const stored = id.includes("::lang_ru")
-          ? this.readStorage(fullKey)?.data
-          : undefined;
-        const ruKey = id.match(/^(.*)::lang_ru(?:::tr_v\d+)?$/);
-        if (ruKey) {
-          const record = this.readStorage(fullKey);
-          if (
-            record &&
-            record.expiresAt > Date.now() &&
-            record.data.summaryLanguage === "ru" &&
-            !record.data.incompleteSummary &&
-            (record.data.keypoints?.length || record.data.overallTheses?.length)
-          ) {
-            const previous = russian.get(ruKey[1]);
-            if (!previous || previous.expiresAt < record.expiresAt)
-              russian.set(ruKey[1], record);
-          }
-        }
-        if (this.isOutdatedLocalizedEntry(id, stored)) {
-          staleKeys.push(fullKey);
-        }
-      }
-      for (const [id, record] of russian) {
-        const rawKey = this.getStorageKey(`${id}::raw`);
-        const old = this.readStorage(rawKey);
-        if (!old || old.expiresAt <= Date.now() || old.data.incompleteSummary)
-          this.writeStorage(rawKey, record);
-      }
-      for (const fullKey of staleKeys) {
-        storage.removeItem(fullKey);
-      }
-    } catch {
-      // Ignore storage access errors in restricted contexts.
-    }
+    if (id.endsWith("::raw"))
+      return summary.rawSourceVersion === SUMMARY_RAW_SOURCE_VERSION;
+    if (id.includes("::lang_"))
+      return (
+        id.endsWith(`::tr_v${SUMMARY_TRANSLATION_CACHE_VERSION}`) &&
+        summary.translationVersion === SUMMARY_TRANSLATION_CACHE_VERSION &&
+        summary.rawSourceVersion === SUMMARY_RAW_SOURCE_VERSION
+      );
+    return true;
   }
 
   private getStorageKey(id: string): string {
@@ -280,7 +221,10 @@ export class SummaryCache<
 
     const memRecord = this.memory.get(id);
     if (memRecord) {
-      if (memRecord.expiresAt > now) {
+      if (
+        memRecord.expiresAt > now &&
+        this.isCurrentRecord(id, memRecord.data)
+      ) {
         return memRecord.data;
       }
       this.memory.delete(id);
@@ -291,10 +235,7 @@ export class SummaryCache<
     const storageKey = this.getStorageKey(id);
     const stored = this.readStorage(storageKey);
     if (stored) {
-      if (
-        stored.expiresAt > now &&
-        !this.isOutdatedLocalizedEntry(id, stored.data)
-      ) {
+      if (stored.expiresAt > now && this.isCurrentRecord(id, stored.data)) {
         this.memory.set(id, stored);
         return stored.data;
       }

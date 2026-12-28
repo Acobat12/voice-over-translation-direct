@@ -14,7 +14,14 @@ import type { ClientSession } from "@vot.js/shared/types/secure";
 import type { CacheSubtitle } from "../types/core/cacheManager";
 import { isAbortError, makeAbortError } from "../utils/errors";
 import { GM_fetch } from "../utils/gm";
-import { getAliceVideoKey, parseAliceSummaryHar } from "./aliceBrief";
+import {
+  AI_CONFIG,
+  abortableDelay,
+  briefGenerationEnabled,
+  generateWithProviders,
+  runWithRetry,
+  withDeadline,
+} from "./aiPipeline";
 import {
   BRIEF_SUMMARY_VERSION,
   briefLengthLimit,
@@ -24,12 +31,11 @@ import {
   buildVersionedLocalizedCacheKey,
   SUMMARY_RAW_SOURCE_VERSION,
   SUMMARY_TRANSLATION_CACHE_VERSION,
-  SummaryCache,
+  type SummaryCache,
   type SummaryKeypoint,
   type SummaryResult,
   sharedSummaryCache,
 } from "./cache";
-import { formatSummaryChapters } from "./chapterText";
 import {
   buildContextParagraphs,
   type ContextBlock,
@@ -43,17 +49,9 @@ import {
   translateSummaryResult,
 } from "./i18n";
 import {
-  captureNeuroResponse,
-  neuroDiagnosticsEnabled,
-} from "./neuroDiagnostics";
-import {
-  isSponsorOrPromoThesis,
-  repairSummarySemantics,
-} from "./semanticRepair";
-import {
   containsTruncationStub,
+  formatSecondsToTimecode,
   isYandexServiceStubNotice,
-  needsRawSourceSummaryUpgrade,
   repairAndValidateRawSummary,
 } from "./sourceQuality";
 import {
@@ -62,12 +60,6 @@ import {
   type TimedTranscriptCue,
   type TranscriptResult,
 } from "./transcript";
-import {
-  buildRollingContextHeader,
-  buildSceneAwareBlocks,
-  canonicalizeTranscriptEntities,
-  isRollingContextEcho,
-} from "./transcriptSemantics";
 
 export type SummaryProgress = {
   status: "starting" | "progress";
@@ -129,9 +121,7 @@ type TimedTextBlock = {
 // 300.ya.ru truncates single text requests above ~30,000 characters and appends
 // a web-only banner ("Пересказана только часть..."). Keeping blocks <= 24,000
 // characters prevents truncation and yields full detailed chapters for the entire video.
-const MAX_YANDEX_TEXT_BLOCK_CHARS = 24_000;
-// Older localized records stored a direct translation only up to this length.
-const LEGACY_DIRECT_BRIEF_MAX_CHARS = 320;
+const MAX_YANDEX_TEXT_BLOCK_CHARS = AI_CONFIG.yandex.inputChars;
 
 const GEMINI_WEB_URL = "https://gemini.google.com/app";
 const GEMINI_WEB_RPC_URL =
@@ -286,6 +276,8 @@ export async function generateBriefViaGeminiWeb(
     transport?: "gemini" | "alice";
   } = {},
 ): Promise<string> {
+  if (!AI_CONFIG[options.transport ?? "gemini"].enabled)
+    throw new Error("Brief provider disabled");
   const run = async (
     aliceRequest?: (prompt: string, signal?: AbortSignal) => Promise<string>,
   ) => {
@@ -294,7 +286,8 @@ export async function generateBriefViaGeminiWeb(
       return requestGeminiBrief(material, { ...options, stage, aliceRequest });
     };
     const limit = options.maxChars ?? 1200;
-    const budget = options.transport === "alice" ? 85000 : undefined;
+    const budget =
+      options.transport === "alice" ? AI_CONFIG.alice.inputChars : undefined;
     let result = await mapReduceGemini(
       sourceText,
       generate,
@@ -309,148 +302,6 @@ export async function generateBriefViaGeminiWeb(
   return options.transport === "alice"
     ? withAliceSession(run, options.signal)
     : run();
-}
-
-const PRIVATE_CLOUD_HOSTS = new Set([
-  "drive.google.com",
-  "docs.google.com",
-  "yadi.sk",
-  "cloud.mail.ru",
-  "disk.yandex.az",
-  "disk.yandex.by",
-  "disk.yandex.co.il",
-  "disk.yandex.com",
-  "disk.yandex.com.am",
-  "disk.yandex.com.ge",
-  "disk.yandex.com.tr",
-  "disk.yandex.ee",
-  "disk.yandex.kz",
-  "disk.yandex.lt",
-  "disk.yandex.lv",
-  "disk.yandex.md",
-  "disk.yandex.net",
-  "disk.yandex.ru",
-  "disk.yandex.tj",
-  "disk.yandex.tm",
-  "disk.yandex.uz",
-]);
-
-function isPrivateCloudHostOrUrl(videoKey: string, videoUrl: string): boolean {
-  // The controller builds internal keys as provider:videoId.
-  if (/^(?:googledrive|yandexdisk|cloudmailru)(?::.+)?$/i.test(videoKey)) {
-    return true;
-  }
-
-  const isCloudUrl = (value: string): boolean => {
-    try {
-      const url = new URL(value);
-      if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-      return PRIVATE_CLOUD_HOSTS.has(url.hostname.toLowerCase());
-    } catch {
-      return false;
-    }
-  };
-
-  return isCloudUrl(videoKey) || isCloudUrl(videoUrl);
-}
-
-function rebalanceFullTimelineOverview(summary: SummaryResult): string[] {
-  const chapters = summary.keypoints;
-  if (!chapters.length) return summary.overallTheses;
-
-  const stemSet = (s: string) =>
-    new Set(
-      (
-        s
-          .toLowerCase()
-          .replace(/ё/g, "е")
-          .match(/[\p{L}\p{N}]{4,}/gu) || []
-      ).map((w) => (w.length >= 6 ? w.slice(0, 5) : w)),
-    );
-
-  const existing = summary.overallTheses.filter(
-    (t) => Boolean(t?.trim()) && !isSponsorOrPromoThesis(t),
-  );
-  if (chapters.length < 10 && existing.length > 0) {
-    return existing;
-  }
-
-  // Check whether existing `overallTheses` actually covers the final third of chapters
-  // (300.ya.ru `type: "video"` often truncates `data.thesis` after the first ~30-45 minutes).
-  let maxCoveredIdx = -1;
-  if (existing.length > 0) {
-    const chSets = chapters.map((kp) =>
-      stemSet(`${kp.title} ${kp.theses.join(" ")}`),
-    );
-    for (const ov of existing) {
-      const ovStems = stemSet(ov);
-      for (let i = chSets.length - 1; i >= 0; i--) {
-        let hits = 0;
-        for (const st of ovStems) {
-          if (chSets[i].has(st)) hits++;
-        }
-        if (hits >= 3) {
-          maxCoveredIdx = Math.max(maxCoveredIdx, i);
-          break;
-        }
-      }
-    }
-  }
-
-  const coversLateArc =
-    existing.length >= 4 &&
-    existing.length <= 16 &&
-    maxCoveredIdx >= Math.floor(chapters.length * 0.65);
-  if (coversLateArc) {
-    return existing;
-  }
-
-  // Build a balanced chronological executive overview across all chapters (up to 12 theses)
-  const targetCount = Math.min(
-    12,
-    Math.max(4, Math.round(4 + chapters.length / 4)),
-  );
-  const selected: string[] = [];
-  for (let b = 0; b < targetCount; b++) {
-    const startIdx = Math.floor((b * chapters.length) / targetCount);
-    const endIdx = Math.max(
-      startIdx + 1,
-      Math.floor(((b + 1) * chapters.length) / targetCount),
-    );
-    let bestLine = "";
-    let bestScore = -Infinity;
-    for (let c = startIdx; c < endIdx && c < chapters.length; c++) {
-      for (const th of chapters[c].theses) {
-        const line = th.trim();
-        if (!line || isSponsorOrPromoThesis(line)) continue;
-        let score = 0;
-        if (
-          /разоблач|раскры|узна[её]т|оказ[ыа]ва|суд|пригов[ао]р|освобожд|оправд|причин|подмен|обруч|рейд|полици|зон[аыу]|структур|optimus|ddr\d/iu.test(
-            line,
-          )
-        ) {
-          score += 2;
-        }
-        if (/\d/u.test(line)) score += 0.5;
-        if (/^(?:он|она|они|это)\s/iu.test(line)) score -= 1;
-        if (
-          /нов[а-яё]* испытани|надеется на лучшее|получает письмо|небольшой крюк|благодар/iu.test(
-            line,
-          )
-        ) {
-          score -= 3;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          bestLine = line;
-        }
-      }
-    }
-    if (bestLine && !selected.includes(bestLine)) {
-      selected.push(bestLine);
-    }
-  }
-  return selected.length > 0 ? selected : existing;
 }
 
 function extractAnchorTokens(text: string): string[] {
@@ -666,20 +517,7 @@ export function canonicalYouTubeUrl(videoId: string): string {
   return `https://www.youtube.com/watch?v=${videoId}`;
 }
 
-export function formatTimecode(seconds: number): string {
-  const totalSec = Math.max(0, Math.floor(Number(seconds) || 0));
-  const hours = Math.floor(totalSec / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-
-  const mm = String(minutes).padStart(2, "0");
-  const ss = String(secs).padStart(2, "0");
-  if (hours > 0) {
-    const hh = String(hours).padStart(2, "0");
-    return `${hh}:${mm}:${ss}`;
-  }
-  return `${mm}:${ss}`;
-}
+export const formatTimecode = formatSecondsToTimecode;
 
 export function buildLocalizedSummaryCacheKey(
   baseId: string,
@@ -690,27 +528,6 @@ export function buildLocalizedSummaryCacheKey(
 
 function buildRawSummaryCacheKey(baseId: string): string {
   return `${baseId}::raw`;
-}
-
-function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(makeAbortError());
-      return;
-    }
-
-    const onAbort = () => {
-      globalThis.clearTimeout(timer);
-      reject(makeAbortError());
-    };
-
-    const timer = globalThis.setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 type SummaryVideoTarget = {
@@ -742,12 +559,18 @@ type SummaryVideoTarget = {
   getNeuroSession?: () => Promise<ClientSession>;
 };
 
-type CachedAliceBrief = {
-  text: string;
-  summaryLanguage: string;
-  translationVersion: number;
-  translations: Partial<Record<string, string>>;
-};
+function hasChapters(summary: SummaryResult): boolean {
+  return Boolean(summary.keypoints.length || summary.overallTheses.length);
+}
+
+function summaryTtl(summary: SummaryResult): number | undefined {
+  return (briefGenerationEnabled() && !summary.briefSummary) ||
+    !hasChapters(summary)
+    ? 5 * 60_000
+    : summary.incompleteSummary || summary.summaryMayBeIncomplete
+      ? 30 * 60_000
+      : undefined;
+}
 
 export class YandexVideoSummarizer {
   readonly cache: SummaryCache;
@@ -761,7 +584,6 @@ export class YandexVideoSummarizer {
     }
   >();
   private readonly sourceContexts = new Map<string, SummaryEntityContext>();
-  private aliceBriefCache?: SummaryCache<CachedAliceBrief>;
 
   constructor({
     cache = sharedSummaryCache,
@@ -819,145 +641,18 @@ export class YandexVideoSummarizer {
     this.cache.deleteVideoSummaries(baseId);
   }
 
-  private getAliceBriefCache(): SummaryCache<CachedAliceBrief> {
-    this.aliceBriefCache ??= new SummaryCache<CachedAliceBrief>({
-      keyPrefix: "vot_alice_brief_v2_",
-    });
-    return this.aliceBriefCache;
-  }
-
-  async importAliceBrief(
-    harText: string,
-    summary: SummaryResult,
-    videoUrl: string,
-    targetLang: string,
-    signal?: AbortSignal,
-  ): Promise<{ summary: SummaryResult; cacheHit?: boolean }> {
-    if (!neuroDiagnosticsEnabled)
-      throw new Error("Alice HAR import is disabled.");
-    if (signal?.aborted) throw makeAbortError();
-    const videoKey = getAliceVideoKey(videoUrl);
-    const cards = parseAliceSummaryHar(harText);
-    if (!cards.length)
-      throw new Error("No completed Alice video summary was found in the HAR.");
-    const imported = cards.find((card) => card.videoKey === videoKey);
-    if (!imported)
-      throw new Error("The HAR does not contain a summary for this video.");
-
-    const cache = this.getAliceBriefCache();
-    const previous = cache.get(summary.videoId);
-    if (previous?.text !== imported.text) {
-      const summaryLanguage = await detectSummarySourceLanguage(imported.text);
-      if (signal?.aborted) throw makeAbortError();
-      cache.set(summary.videoId, {
-        text: imported.text,
-        summaryLanguage,
-        translationVersion: SUMMARY_TRANSLATION_CACHE_VERSION,
-        translations: {},
-      });
-    }
-
-    const normalized = normalizeTargetSummaryLang(targetLang);
-    const fallback =
-      this.cache.get(
-        buildLocalizedSummaryCacheKey(summary.videoId, normalized),
-      ) ??
-      (summary.briefSummaryProvider === "alice"
-        ? {
-            ...summary,
-            briefSummary: undefined,
-            briefSummaryProvider: undefined,
-          }
-        : summary);
-    return {
-      summary: await this.applyAliceBrief(
-        sanitizeAiBrief(fallback),
-        normalized,
-        signal,
-      ),
-      cacheHit: imported.cacheHit,
-    };
-  }
-
-  private async applyAliceBrief(
-    summary: SummaryResult,
-    targetLang: string,
-    signal?: AbortSignal,
-  ): Promise<SummaryResult> {
-    if (!neuroDiagnosticsEnabled) return summary;
-    if (signal?.aborted) throw makeAbortError();
-    const cache = this.getAliceBriefCache();
-    const imported = cache.get(summary.videoId);
-    if (typeof imported?.text !== "string" || !imported.text.trim())
-      return summary;
-
-    let text =
-      imported.summaryLanguage === targetLang ? imported.text : undefined;
-    if (
-      !text &&
-      imported.translationVersion === SUMMARY_TRANSLATION_CACHE_VERSION
-    ) {
-      text = imported.translations?.[targetLang];
-    }
-    if (typeof text !== "string" || !text.trim()) {
-      try {
-        const translated = await translateSummaryResult(
-          {
-            ...summary,
-            title: "",
-            keypoints: [],
-            overallTheses: [],
-            summaryLanguage: imported.summaryLanguage,
-            briefSummary: imported.text,
-            briefSummaryProvider: "alice",
-            briefSummaryVersion: BRIEF_SUMMARY_VERSION,
-          },
-          targetLang,
-          signal,
-          { isPrivateCloudVideo: isPrivateCloudHostOrUrl(summary.videoId, "") },
-        );
-        if (signal?.aborted) throw makeAbortError();
-        text = translated.briefSummary;
-        const current = cache.get(summary.videoId);
-        if (
-          !text?.trim() ||
-          current?.text !== imported.text ||
-          current.summaryLanguage !== imported.summaryLanguage
-        )
-          return summary;
-        cache.updateExisting(summary.videoId, {
-          ...current,
-          translationVersion: SUMMARY_TRANSLATION_CACHE_VERSION,
-          translations: {
-            ...(current.translationVersion === SUMMARY_TRANSLATION_CACHE_VERSION
-              ? current.translations
-              : {}),
-            [targetLang]: text,
-          },
-        });
-      } catch (error) {
-        if (signal?.aborted || isAbortError(error)) throw makeAbortError();
-        return summary;
-      }
-    }
-    return {
-      ...summary,
-      briefSummary: text,
-      briefSummaryProvider: "alice",
-      briefSummaryVersion: BRIEF_SUMMARY_VERSION,
-    };
-  }
-
   async summarizeVideo(
     target: SummaryVideoTarget,
     {
       signal,
       onProgress,
       onChaptersReady,
+      retry = false,
     }: {
       signal?: AbortSignal;
       onProgress?: (progress: SummaryProgress) => void;
       onChaptersReady?: (intermediate: SummaryResult) => void;
+      retry?: boolean;
     } = {},
   ): Promise<SummaryResult> {
     const checkAbort = () => {
@@ -965,15 +660,11 @@ export class YandexVideoSummarizer {
     };
     checkAbort();
     const targetLang = normalizeTargetSummaryLang(target.targetLanguage);
-    const privateTarget =
-      target.isPrivateCloudVideo ??
-      isPrivateCloudHostOrUrl(target.videoKey, target.videoUrl);
-    const ytId = privateTarget
-      ? null
-      : (extractYouTubeVideoId(target.videoUrl) ??
-        (/youtube|youtu\.be/i.test(target.videoKey)
-          ? extractYouTubeVideoId(target.videoKey)
-          : null));
+    const ytId =
+      extractYouTubeVideoId(target.videoUrl) ??
+      (/youtube|youtu\.be/i.test(target.videoKey)
+        ? extractYouTubeVideoId(target.videoKey)
+        : null);
     const baseId = ytId || target.videoKey.trim();
     if (!baseId)
       throw new Error(
@@ -981,153 +672,26 @@ export class YandexVideoSummarizer {
       );
     const langKey = buildLocalizedSummaryCacheKey(baseId, targetLang);
     const rawKey = buildRawSummaryCacheKey(baseId);
-    const isPrivateCloud = privateTarget;
-    const usable = (
-      candidate: SummaryResult | null,
-    ): candidate is SummaryResult =>
-      Boolean(
-        candidate &&
-          (candidate.keypoints?.length || candidate.overallTheses?.length) &&
-          !needsRawSourceSummaryUpgrade(candidate),
-      );
-
-    const usableRaw = (
-      candidate: SummaryResult | null,
-    ): candidate is SummaryResult =>
-      usable(candidate) &&
-      (candidate.briefSummaryVersion === BRIEF_SUMMARY_VERSION ||
-        candidate.briefSummaryProvider === "gemini" ||
-        candidate.briefSummaryProvider === "alice");
     let raw = this.cache.get(rawKey);
-    if (raw && sanitizeAiBrief(raw) !== raw) {
-      raw = sanitizeAiBrief(raw);
-      this.cache.updateExisting(rawKey, raw);
-    }
-    if (!usableRaw(raw)) {
-      const legacy =
-        this.cache.get(buildLocalizedSummaryCacheKey(baseId, "ru")) ??
-        this.cache.get(`${baseId}::lang_ru`) ??
-        this.cache.get(baseId);
-      if (
-        usableRaw(legacy) &&
-        (!legacy.summaryLanguage || legacy.summaryLanguage === "ru")
-      ) {
-        raw = sanitizeAiBrief({
-          ...legacy,
-          videoId: baseId,
-          summaryLanguage: "ru",
-        });
-        this.cache.set(
-          rawKey,
-          raw,
-          raw.incompleteSummary || raw.summaryMayBeIncomplete
-            ? 30 * 60_000
-            : undefined,
-        );
-      } else {
-        raw = null;
-      }
-    }
-    const rawHit = usableRaw(raw);
-    console.info(
-      "[VOT Summary] Cache",
-      rawHit ? "HIT" : "MISS",
-      rawHit ? (raw?.briefSummaryProvider ?? "unavailable") : "",
-    );
-    const localized = this.cache.get(langKey);
-    const duration =
-      Number.isFinite(target.videoDurationSec) &&
-      (target.videoDurationSec ?? 0) > 0
-        ? target.videoDurationSec
-        : undefined;
-    const briefNeedsRefresh =
-      usable(raw) &&
-      (raw.briefSummaryVersion !== BRIEF_SUMMARY_VERSION ||
-        (duration !== undefined && raw.videoDurationSec === undefined));
-    if (usable(raw) && briefNeedsRefresh) {
-      raw = { ...raw, videoDurationSec: raw.videoDurationSec ?? duration };
-      if (
-        (raw.briefSummaryProvider !== "gemini" &&
-          raw.briefSummaryProvider !== "alice") ||
-        (raw.briefSummary?.length ?? 0) > briefLengthLimit(raw.videoDurationSec)
-      ) {
-        raw.briefSummaryProvider = undefined;
-        raw.briefSummary = undefined;
-        raw.briefSummaryTranslated = undefined;
-      }
-      raw.briefSummaryVersion = BRIEF_SUMMARY_VERSION;
-      this.cache.updateExisting(rawKey, raw);
-    }
-    if (usable(raw) && usable(localized)) {
-      const currentBrief =
-        !briefNeedsRefresh &&
-        localized.briefSummaryVersion === BRIEF_SUMMARY_VERSION &&
-        localized.briefSummaryProvider === raw.briefSummaryProvider &&
-        localized.videoDurationSec === raw.videoDurationSec;
-      const sourceBriefLength = raw.briefSummary?.trim().length ?? 0;
-      const needsDirectTranslation =
-        sourceBriefLength > 0 &&
-        (!localized.briefSummary?.trim() ||
-          (sourceBriefLength > LEGACY_DIRECT_BRIEF_MAX_CHARS &&
-            normalizeTargetSummaryLang(raw.summaryLanguage || "ru") !==
-              targetLang &&
-            !localized.briefSummaryTranslated));
-      let hit = sanitizeAiBrief({ ...localized, fromCache: true });
-      if (
-        !raw.briefSummary ||
-        (hit.briefSummaryProvider !== "gemini" &&
-          hit.briefSummaryProvider !== "alice")
-      ) {
-        hit = {
-          ...hit,
-          briefSummary: undefined,
-          briefSummaryProvider: undefined,
-          briefSummaryTranslated: undefined,
-        };
-      }
-      if (!currentBrief || needsDirectTranslation) {
-        try {
-          const translatedBrief = await translateSummaryResult(
-            { ...raw, title: "", keypoints: [], overallTheses: [] },
-            targetLang,
-            signal,
-            {
-              entityContext:
-                this.sourceContexts.get(baseId) ??
-                this.buildEntityContext(target),
-              isPrivateCloudVideo: isPrivateCloud,
-            },
-          );
-          checkAbort();
-          hit = {
-            ...hit,
-            briefDiagnostics: raw.briefDiagnostics,
-            briefSummary: translatedBrief.briefSummary,
-            briefSummaryProvider: translatedBrief.briefSummaryProvider,
-            briefSummaryTranslated: translatedBrief.briefSummaryTranslated,
-            briefSummaryVersion: BRIEF_SUMMARY_VERSION,
-            videoDurationSec: raw.videoDurationSec,
-          };
-          if (
-            this.cache.get(langKey) === localized &&
-            this.cache.get(rawKey) === raw
-          ) {
-            this.cache.updateExisting(langKey, hit);
-          }
-        } catch (error) {
-          if (signal?.aborted || isAbortError(error)) throw makeAbortError();
-          // Keep the available translation on provider failure. Retry the
-          // brief on a later cache hit without recreating the source.
-        }
-      }
-      const result = sanitizeAiBrief(hit);
+    const rawHit = Boolean(raw);
+    const cached = this.cache.get(langKey);
+    if (!retry && raw && cached) {
+      const result = sanitizeAiBrief({ ...cached, fromCache: true });
       onChaptersReady?.(result);
       return result;
     }
-    if (!usableRaw(raw)) {
+
+    if (
+      !raw ||
+      (retry &&
+        ((briefGenerationEnabled() && !sanitizeAiBrief(raw).briefSummary) ||
+          raw.incompleteSummary ||
+          raw.summaryMayBeIncomplete ||
+          !hasChapters(raw)))
+    ) {
       let task = this.sourceInFlight.get(baseId);
       if (!task) {
-        this.cache.deleteVideoSummaries(baseId);
+        const previous = raw ? sanitizeAiBrief(raw) : null;
         if (this.sourceInFlight.size >= 2) {
           const oldest = this.sourceInFlight.keys().next().value;
           if (oldest !== undefined) {
@@ -1140,8 +704,7 @@ export class YandexVideoSummarizer {
         const promise = this.generateSharedSource(
           target,
           baseId,
-          ytId,
-          isPrivateCloud,
+          previous,
           controller.signal,
           (progress) => {
             for (const listener of listeners) listener(progress);
@@ -1149,15 +712,8 @@ export class YandexVideoSummarizer {
         )
           .then((result) => {
             if (controller.signal.aborted) throw makeAbortError();
-            this.cache.set(
-              rawKey,
-              result,
-              !result.briefSummary
-                ? 5 * 60_000
-                : result.incompleteSummary || result.summaryMayBeIncomplete
-                  ? 30 * 60_000
-                  : undefined,
-            );
+            this.cache.deleteVideoSummaries(baseId);
+            this.cache.set(rawKey, result, summaryTtl(result));
             return result;
           })
           .finally(() => {
@@ -1168,12 +724,11 @@ export class YandexVideoSummarizer {
         this.sourceInFlight.set(baseId, task);
       }
       if (onProgress) task.listeners.add(onProgress);
-      const activeTask = task;
       try {
         raw = await new Promise<SummaryResult>((resolve, reject) => {
           const abort = () => reject(makeAbortError());
           signal?.addEventListener("abort", abort, { once: true });
-          activeTask.promise
+          task.promise
             .then(resolve, reject)
             .finally(() => signal?.removeEventListener("abort", abort));
           if (signal?.aborted) abort();
@@ -1184,99 +739,76 @@ export class YandexVideoSummarizer {
       checkAbort();
     }
     if (!raw) throw new Error("Missing source summary");
-    if (!raw.summaryLanguage) {
-      const language = await detectSummarySourceLanguage(
-        [
-          ...raw.overallTheses.slice(0, 4),
-          ...raw.keypoints
-            .slice(0, 4)
-            .flatMap((kp) => [kp.title, ...kp.theses.slice(0, 2)]),
-        ].join(". "),
-      );
-      checkAbort();
-      raw = { ...raw, summaryLanguage: language || "ru" };
-      this.cache.set(
-        rawKey,
-        raw,
-        raw.incompleteSummary || raw.summaryMayBeIncomplete
-          ? 30 * 60_000
-          : undefined,
-      );
-    }
-    if (raw.briefSummaryVersion !== BRIEF_SUMMARY_VERSION) {
-      raw = { ...raw, videoDurationSec: raw.videoDurationSec ?? duration };
-      if (
-        (raw.briefSummaryProvider !== "gemini" &&
-          raw.briefSummaryProvider !== "alice") ||
-        (raw.briefSummary?.length ?? 0) > briefLengthLimit(raw.videoDurationSec)
-      ) {
-        raw.briefSummaryProvider = undefined;
-        raw.briefSummary = undefined;
-        raw.briefSummaryTranslated = undefined;
-      }
-      raw.briefSummaryVersion = BRIEF_SUMMARY_VERSION;
-      this.cache.updateExisting(rawKey, raw);
-    }
+
+    // Translate chapters and brief separately: their source languages and
+    // failures are independent. Never discard the successful AI result.
+    const options = {
+      entityContext:
+        this.sourceContexts.get(baseId) ?? this.buildEntityContext(target),
+      isPrivateCloudVideo: target.isPrivateCloudVideo,
+      experimentalMadlad: false,
+    };
     const canonical = sanitizeAiBrief(raw);
-    const entityContext =
-      this.sourceContexts.get(baseId) ?? this.buildEntityContext(target);
-    if (canonical.summaryLanguage !== targetLang) {
-      await ensureSummaryLocaleStrings(targetLang);
-      checkAbort();
-    }
-    const translated = await translateSummaryResult(
-      canonical,
-      targetLang,
-      signal,
-      {
-        entityContext,
-        isPrivateCloudVideo: isPrivateCloud,
-      },
-    );
+    const chapterSource = {
+      ...canonical,
+      briefSummary: undefined,
+      briefSummaryProvider: undefined,
+    };
+    const briefSource = {
+      ...canonical,
+      title: "",
+      keypoints: [],
+      overallTheses: [],
+      summaryLanguage: canonical.briefSummaryLanguage || "ru",
+    };
+    const [chapters, brief] = await Promise.allSettled([
+      translateSummaryResult(chapterSource, targetLang, signal, options),
+      canonical.briefSummary
+        ? translateSummaryResult(briefSource, targetLang, signal, options)
+        : Promise.resolve(briefSource),
+    ]);
     checkAbort();
+    const translated =
+      chapters.status === "fulfilled"
+        ? chapters.value
+        : {
+            ...chapterSource,
+            title: target.localizedTitle || target.fallbackTitle || "",
+            keypoints: [],
+            overallTheses: [],
+            incompleteSummary: true,
+          };
     if (
-      translated.keypoints.length !== canonical.keypoints.length ||
-      translated.overallTheses.length !== canonical.overallTheses.length ||
-      translated.keypoints.some(
-        (kp, i) => kp.theses.length !== canonical.keypoints[i].theses.length,
-      )
-    ) {
+      chapters.status === "fulfilled" &&
+      (translated.keypoints.length !== canonical.keypoints.length ||
+        translated.overallTheses.length !== canonical.overallTheses.length ||
+        translated.keypoints.some(
+          (kp, i) => kp.theses.length !== canonical.keypoints[i].theses.length,
+        ))
+    )
       throw new Error("Translation did not preserve the summary structure");
-    }
-    const result: SummaryResult = {
+    const result = sanitizeAiBrief({
       ...translated,
       videoId: baseId,
       fromCache: rawHit,
-      briefDiagnostics: canonical.briefDiagnostics,
-      briefSummaryVersion: BRIEF_SUMMARY_VERSION,
-      incompleteSummary: canonical.incompleteSummary,
-      summaryMayBeIncomplete: canonical.summaryMayBeIncomplete,
-      keypoints: translated.keypoints.map((kp, i) => ({
-        ...kp,
-        id: canonical.keypoints[i].id,
-        startTime: canonical.keypoints[i].startTime,
-        timecode: canonical.keypoints[i].timecode,
-      })),
+      summaryLanguage: targetLang,
       translationVersion: SUMMARY_TRANSLATION_CACHE_VERSION,
-      diagnostics: translated.diagnostics
-        ? {
-            ...translated.diagnostics,
-            cacheLayer: rawHit ? "raw-source" : "miss",
-          }
-        : undefined,
-    };
-    this.cache.set(
-      langKey,
-      result,
-      !canonical.briefSummary
-        ? 5 * 60_000
-        : canonical.incompleteSummary || canonical.summaryMayBeIncomplete
-          ? 30 * 60_000
-          : undefined,
-    );
-    const finalResult = sanitizeAiBrief(result);
-    onChaptersReady?.(finalResult);
-    return finalResult;
+      briefSummary:
+        brief.status === "fulfilled" ? brief.value.briefSummary : undefined,
+      briefSummaryProvider: canonical.briefSummaryProvider,
+      briefSummaryLanguage: targetLang,
+      briefSummaryVersion: BRIEF_SUMMARY_VERSION,
+      briefSummaryTranslated:
+        brief.status === "fulfilled" && brief.value.briefSummaryTranslated,
+    });
+    if (!hasChapters(result) && !result.briefSummary) {
+      if (chapters.status === "rejected") throw chapters.reason;
+      if (brief.status === "rejected") throw brief.reason;
+      throw new Error((await ensureSummaryLocaleStrings(targetLang)).noTheses);
+    }
+    this.cache.set(langKey, result, summaryTtl(result));
+    onChaptersReady?.(result);
+    return result;
   }
 
   private buildEntityContext(
@@ -1298,44 +830,14 @@ export class YandexVideoSummarizer {
   private async generateSharedSource(
     target: SummaryVideoTarget,
     baseId: string,
-    ytId: string | null,
-    isPrivateCloud: boolean,
+    previous: SummaryResult | null,
     signal: AbortSignal,
     onProgress: (progress: SummaryProgress) => void,
   ): Promise<SummaryResult> {
     const checkAbort = () => {
       if (signal.aborted) throw makeAbortError();
     };
-    const strings = await ensureSummaryLocaleStrings("ru");
-    let videoError: unknown;
-    const requestUrl = ytId
-      ? canonicalYouTubeUrl(ytId)
-      : target.videoUrl.trim();
-    const native = async (): Promise<SummaryResult | null> => {
-      if (isPrivateCloud || !/^https?:\/\//i.test(requestUrl)) return null;
-      try {
-        const result = await this.requestVideoKeypoints(
-          baseId,
-          requestUrl,
-          target.fallbackTitle,
-          target.getNeuroSession,
-          signal,
-          onProgress,
-        );
-        return result.keypoints.length || result.overallTheses.length
-          ? result
-          : null;
-      } catch (error) {
-        if (signal.aborted || isAbortError(error)) throw makeAbortError();
-        videoError = error;
-        return null;
-      }
-    };
     onProgress({ status: "starting" });
-    let draft: SummaryResult | null = null;
-    let transcript: TranscriptResult | null | undefined;
-    let canonicalRoster: string[] = [];
-    let retriedTruncatedBlocks = 0;
     const readTranscript = (tracks?: CacheSubtitle[]) =>
       getVideoTranscript({
         votSubtitles: tracks,
@@ -1358,7 +860,7 @@ export class YandexVideoSummarizer {
         if (tracks?.length) result = await readTranscript(tracks);
       }
       if (
-        (!result || result.text.trim().length <= 100) &&
+        (!result || result.text.trim().length <= 30) &&
         target.fetchOnDemandSubtitleContent
       ) {
         const loaded = await target
@@ -1378,238 +880,103 @@ export class YandexVideoSummarizer {
         }
       }
       return result;
-    })().catch(() => null);
-    // Generate Gemini summaries for all supported video sources.
-    // The existing web transport is experimental; its input limit is unverified.
-    const briefDebug = {
-      map: 0,
-      final: 0,
-      elapsedMs: 0,
-      reason: "no-transcript",
-    };
-    let briefProvider: "gemini" | "alice" = "gemini";
-    const geminiTask = transcriptTask.then(async (source) => {
-      if (signal.aborted || !source?.text || source.text.trim().length <= 100)
-        return "";
-      console.info("[VOT Summary] Transcript chars", source.text.length);
-      const started = performance.now();
-      const material = `Название видео: ${target.fallbackTitle || ""}\n\nСубтитры (${source.language}):\n${source.text}`;
-      try {
-        const retryable = new Set<"gemini" | "alice">();
-        const transports = ["gemini", "alice", "gemini", "alice"] as const;
-        const enabled: Record<"gemini" | "alice", boolean> = {
-          gemini: false,
-          alice: false,
-        };
-        if (!enabled.gemini && !enabled.alice) {
-          briefDebug.reason = "disabled";
-          return "";
-        }
-        for (const [index, transport] of transports.entries()) {
-          if (!enabled[transport]) continue;
-          if (index >= 2 && !retryable.has(transport)) continue;
-          if (index >= 2) {
-            await new Promise<void>((resolve) => setTimeout(resolve, 4000));
-          }
-          if (signal.aborted) return "";
-          if (
-            transport === "gemini" &&
-            (() => {
-              try {
-                return localStorage.getItem("vot_summary_alice_test") === "1";
-              } catch {
-                return false;
-              }
-            })()
-          ) {
-            console.info("[VOT Summary] Gemini disabled for Alice test");
-            continue;
-          }
-          const controller = new AbortController();
-          const abort = () => controller.abort();
-          signal.addEventListener("abort", abort, { once: true });
-          const timer = setTimeout(
-            abort,
-            transport === "gemini" ? 180000 : 1800000,
-          );
-          try {
-            console.info("[VOT Summary] Provider started", transport);
-            const result = await generateBriefViaGeminiWeb(material, {
+    })();
+    const transcript = await transcriptTask;
+    checkAbort();
+    if (!transcript?.text.trim())
+      throw new Error((await ensureSummaryLocaleStrings("ru")).errorDefault);
+    const reuseChapters =
+      previous !== null &&
+      hasChapters(previous) &&
+      !previous.incompleteSummary &&
+      !previous.summaryMayBeIncomplete;
+    const chaptersTask =
+      reuseChapters && previous
+        ? Promise.resolve(previous)
+        : this.summarizeRawTranscript(
+            transcript,
+            baseId,
+            target,
+            signal,
+            onProgress,
+          ).then(async ({ summary, retried }) => {
+            const sample = [
+              ...summary.overallTheses.slice(0, 5),
+              ...summary.keypoints
+                .slice(0, 4)
+                .flatMap((kp) => [kp.title, ...kp.theses.slice(0, 2)]),
+            ].join(". ");
+            summary.summaryLanguage =
+              (await detectSummarySourceLanguage(sample)) || "ru";
+            return repairAndValidateRawSummary(summary, {
+              cues: transcript.cues,
+              videoDurationSec: target.videoDurationSec,
+              fallbackTitle: target.fallbackTitle,
+              retriedTruncatedBlocks: retried,
+            }).summary;
+          });
+    const briefTask = previous?.briefSummary
+      ? Promise.resolve({
+          text: previous.briefSummary,
+          provider: previous.briefSummaryProvider!,
+        })
+      : generateWithProviders(
+          (transport, providerSignal) =>
+            generateBriefViaGeminiWeb(transcript.text, {
               targetLang: "ru",
-              signal: controller.signal,
+              signal: providerSignal,
               transport,
               maxChars: briefLengthLimit(target.videoDurationSec),
-              onRequest: (stage) => {
-                briefDebug[stage]++;
-                console.info(
-                  "[VOT Summary] Request",
-                  transport,
-                  stage,
-                  briefDebug[stage],
-                );
-              },
-            });
-            if (result && !controller.signal.aborted) {
-              briefProvider = transport;
-              briefDebug.reason =
-                transport === "gemini" ? "success" : "alice-success";
-              return result;
-            }
-            retryable.add(transport);
-          } catch (error) {
-            const message =
-              error instanceof Error ? error.message : String(error);
-            if (
-              !signal.aborted &&
-              (controller.signal.aborted ||
-                /HTTP (?:408|5\d\d)\b|timeout|timed out|network|failed to fetch|empty (?:Gemini|Alice) response|истекло ожидание/iu.test(
-                  message,
-                )) &&
-              !/HTTP (?:401|403|429)\b|limit|quota|captcha|лимит/iu.test(
-                message,
-              )
-            ) {
-              retryable.add(transport);
-            }
-            console.warn(
-              "[VOT Summary] Provider failed",
-              transport,
-              error instanceof Error ? error.message : "Unknown error",
-            );
-          } finally {
-            clearTimeout(timer);
-            signal.removeEventListener("abort", abort);
-          }
-          briefDebug.reason = `${transport}-failed`;
-        }
-        return "";
-      } finally {
-        briefDebug.elapsedMs = Math.round(performance.now() - started);
-      }
-    });
-    draft = ytId ? await native() : null;
-    transcript = await transcriptTask;
-    checkAbort();
-    if (!draft) {
-      if (transcript?.text && transcript.text.length > 30) {
-        const source = await this.summarizeRawTranscript(
-          transcript,
-          baseId,
-          target,
+            }),
           signal,
-          onProgress,
         );
-        draft = source.summary;
-        retriedTruncatedBlocks = source.retried;
-        canonicalRoster = source.canonicalRoster;
-      } else if (!ytId) {
-        draft = await native();
-      }
-    } else if (transcript?.text) {
-      canonicalRoster = canonicalizeTranscriptEntities(
-        transcript.text,
-        transcript.cues,
-      ).canonicalRoster;
+    const [chapters, brief] = await Promise.allSettled([
+      chaptersTask,
+      briefTask,
+    ]);
+    checkAbort();
+    const summary: SummaryResult =
+      chapters.status === "fulfilled" && hasChapters(chapters.value)
+        ? { ...chapters.value }
+        : previous && hasChapters(previous)
+          ? { ...previous, incompleteSummary: true }
+          : {
+              videoId: baseId,
+              title: target.fallbackTitle || "",
+              sharingUrl: "",
+              keypoints: [],
+              overallTheses: [],
+              summaryLanguage: "ru",
+              incompleteSummary: true,
+            };
+    if (!hasChapters(summary)) summary.incompleteSummary = true;
+    if (brief.status === "fulfilled" && brief.value) {
+      summary.briefSummary = brief.value.text;
+      summary.briefSummaryProvider = brief.value.provider;
+      summary.briefSummaryLanguage = "ru";
     }
-    if (!draft)
-      throw videoError instanceof Error
-        ? videoError
-        : new Error(strings.errorDefault);
-    checkAbort();
-    if (
-      containsTruncationStub([
-        ...draft.overallTheses,
-        ...draft.keypoints.flatMap((kp) => [kp.title, ...kp.theses]),
-      ])
-    )
-      draft.summaryMayBeIncomplete = true;
-
-    // Cross-chapter entity unification, ghost-name coreference, relationship & contradiction repair
-    const semantic = repairSummarySemantics(draft, {
-      transcriptCues: transcript?.cues,
-      transcriptText: transcript?.text,
-      preferredRoster: canonicalRoster,
-    });
-    draft = semantic.summary;
-    draft.overallTheses = rebalanceFullTimelineOverview(draft);
-
-    const sample = [
-      ...draft.overallTheses.slice(0, 5),
-      ...draft.keypoints
-        .slice(0, 4)
-        .flatMap((kp) => [kp.title, ...kp.theses.slice(0, 2)]),
-    ].join(". ");
-    draft.summaryLanguage =
-      draft.summaryLanguage ||
-      (await detectSummarySourceLanguage(sample)) ||
-      "ru";
-    checkAbort();
-    const { summary, report } = repairAndValidateRawSummary(draft, {
-      cues: transcript?.cues,
-      videoDurationSec: target.videoDurationSec,
-      fallbackTitle: target.fallbackTitle,
-      retriedTruncatedBlocks,
-    });
-    const mergedReport = {
-      ...report,
-      ...semantic.report,
-    };
-    if (!summary.keypoints.length && !summary.overallTheses.length)
-      throw new Error(strings.noTheses);
+    if (!hasChapters(summary) && !summary.briefSummary) {
+      if (chapters.status === "rejected") throw chapters.reason;
+      throw new Error((await ensureSummaryLocaleStrings("ru")).noTheses);
+    }
+    if (chapters.status === "rejected")
+      console.warn("[VOT Summary] YandexGPT failed");
     if (this.sourceContexts.size >= 8) {
       const oldest = this.sourceContexts.keys().next().value;
       if (oldest !== undefined) this.sourceContexts.delete(oldest);
     }
     this.sourceContexts.set(
       baseId,
-      this.buildEntityContext(target, transcript ?? undefined),
+      this.buildEntityContext(target, transcript),
     );
-    summary.videoDurationSec =
-      Number.isFinite(target.videoDurationSec) &&
-      (target.videoDurationSec ?? 0) > 0
-        ? target.videoDurationSec
-        : undefined;
-
-    const geminiText = await geminiTask;
-    checkAbort();
-    // Gemini produces Russian independently of the Yandex source language.
-    // Do not mix languages in the shared cache. Leave the brief absent
-    // when the source language is not Russian.
-    const briefText = summary.summaryLanguage === "ru" ? geminiText : "";
-    if (briefText) {
-      summary.briefSummaryProvider = briefProvider;
-      summary.briefSummary = briefText;
-    } else {
-      if (geminiText) briefDebug.reason = "source-language-mismatch";
-      summary.briefSummaryProvider = undefined;
-      summary.briefSummary = undefined;
-    }
-    console.info(
-      "[VOT Summary] Final provider",
-      summary.briefSummaryProvider ?? "unavailable",
-      briefDebug,
-    );
-    summary.briefSummaryVersion = BRIEF_SUMMARY_VERSION;
-    summary.briefDiagnostics = briefDebug;
-    summary.diagnostics = {
-      translationVersion: SUMMARY_TRANSLATION_CACHE_VERSION,
-      sourceVersion: SUMMARY_RAW_SOURCE_VERSION,
-      primaryProvider: "YandexGPT",
-      strategyUsed: "shared-source",
-      routeChain: [],
-      requestCount: 0,
-      retryCount: 0,
-      errorCount: 0,
-      chunkCharSizes: [],
-      queueWaitMs: 0,
-      translationDurationMs: 0,
-      fallbackReasons: [],
-      cacheHit: false,
-      cacheLayer: "miss",
-      providerBreakdown: {},
-      sourceQualityRepairs: mergedReport,
+    return {
+      ...summary,
+      rawSourceVersion: SUMMARY_RAW_SOURCE_VERSION,
+      videoDurationSec: target.videoDurationSec,
+      transcriptLanguage: transcript.language,
+      isTranscriptAsr: transcript.isAsr,
+      briefSummaryVersion: BRIEF_SUMMARY_VERSION,
     };
-    return summary;
   }
 
   private async summarizeRawTranscript(
@@ -1621,12 +988,21 @@ export class YandexVideoSummarizer {
   ): Promise<{
     summary: SummaryResult;
     retried: number;
-    canonicalRoster: string[];
   }> {
-    const { blocks, canonicalRoster } = buildSceneAwareBlocks(transcript);
+    const normalize = (text: string) => text.replace(/\s+/gu, " ").trim();
+    const cues = transcript.cues;
+    const completeCues =
+      cues?.length &&
+      normalize(cues.map((cue) => cue.text).join(" ")) ===
+        normalize(transcript.text)
+        ? cues
+        : undefined;
+    const blocks = buildTimedBlocksFromTranscript(
+      transcript.text,
+      completeCues,
+    );
     const keypoints: SummaryKeypoint[] = [];
     const overallTheses: string[] = [];
-    const priorAnchors: string[] = [];
     let incomplete = false;
     let uncertain = false;
     let retried = 0;
@@ -1635,44 +1011,25 @@ export class YandexVideoSummarizer {
       retry = false,
     ): Promise<void> => {
       if (signal.aborted) throw makeAbortError();
-      const rollingHeader =
-        keypoints.length > 0
-          ? buildRollingContextHeader({
-              videoTitle: target.fallbackTitle,
-              canonicalRoster,
-              priorAnchors,
-            })
-          : "";
-      const payloadText =
-        rollingHeader &&
-        rollingHeader.length + 2 + block.text.length <=
-          MAX_YANDEX_TEXT_BLOCK_CHARS
-          ? `${rollingHeader}\n\n${block.text}`
-          : block.text;
       let detailed: DetailedTextSummaryResult;
       try {
-        detailed = await this.summarizeTextDetailed(payloadText, {
+        detailed = await withDeadline(
+          (requestSignal) =>
+            this.summarizeTextDetailed(block.text, {
+              signal: requestSignal,
+              onProgress,
+              getNeuroSession: target.getNeuroSession,
+            }),
+          AI_CONFIG.yandex.timeoutMs,
           signal,
-          onProgress,
-          getNeuroSession: target.getNeuroSession,
-          ...(neuroDiagnosticsEnabled && {
-            diagnostic: { videoId: baseId, type: "text" as const },
-          }),
-        });
+        );
       } catch (error) {
         if (signal.aborted || isAbortError(error)) throw makeAbortError();
         incomplete = true;
         return;
       }
-      const cleanDetailedChapters = detailed.chapters
-        .map((ch) => ({
-          title: isRollingContextEcho(ch.title) ? "" : ch.title,
-          theses: ch.theses.filter((th) => !isRollingContextEcho(th)),
-        }))
-        .filter((ch) => Boolean(ch.title) || ch.theses.length > 0);
-      const cleanDetailedTheses = detailed.theses.filter(
-        (th) => !isRollingContextEcho(th),
-      );
+      const cleanDetailedChapters = detailed.chapters;
+      const cleanDetailedTheses = detailed.theses;
       const hasDetails = Boolean(
         cleanDetailedChapters.length || cleanDetailedTheses.length,
       );
@@ -1706,7 +1063,7 @@ export class YandexVideoSummarizer {
         ? cleanDetailedChapters
         : [
             {
-              title: `Раздел ${keypoints.length + 1}`,
+              title: "",
               theses: cleanDetailedTheses,
             },
           ];
@@ -1723,17 +1080,10 @@ export class YandexVideoSummarizer {
           ? cleanDetailedTheses
           : chapters.map((ch) => ch.theses[0] || ch.title);
       overallTheses.push(...blockOverview);
-      const anchorCandidate =
-        chapters[chapters.length - 1]?.theses[0] ||
-        blockOverview[blockOverview.length - 1];
-      if (anchorCandidate) {
-        priorAnchors.push(anchorCandidate.slice(0, 140));
-      }
     };
     for (const block of blocks) await process(block);
     return {
       retried,
-      canonicalRoster,
       summary: {
         videoId: baseId,
         title: target.fallbackTitle || "",
@@ -1748,135 +1098,6 @@ export class YandexVideoSummarizer {
     };
   }
 
-  private async requestVideoKeypoints(
-    baseId: string,
-    videoUrl: string,
-    fallbackTitle: string | undefined,
-    getVotSession: (() => Promise<ClientSession>) | undefined,
-    signal?: AbortSignal,
-    onProgress?: (progress: SummaryProgress) => void,
-  ): Promise<SummaryResult> {
-    const started = neuroDiagnosticsEnabled ? performance.now() : 0;
-    let requests = 1;
-    const session = await this.resolveNeuroSession(getVotSession, signal);
-    const headers = await this.buildNeuroSummaryHeaders(session);
-
-    const initialRes = await GM_fetch(
-      `${this.baseUrl}${NEURO_GENERATION_PATH}`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ video_url: videoUrl, type: "video" }),
-        forceGmXhr: true,
-        signal,
-      },
-    );
-
-    if (!initialRes.ok) {
-      throw new Error(
-        `Yandex API HTTP ${initialRes.status} ${initialRes.statusText || ""}`.trim(),
-      );
-    }
-
-    let data = (await initialRes.json()) as NeuroGenerationResponse;
-    const MAX_POLL_ITERATIONS = 60;
-
-    for (let iteration = 0; iteration < MAX_POLL_ITERATIONS; iteration += 1) {
-      if (signal?.aborted) {
-        throw makeAbortError();
-      }
-
-      const statusCode = data.status_code;
-      if (statusCode === 0) {
-        if (neuroDiagnosticsEnabled) {
-          captureNeuroResponse(
-            baseId,
-            {
-              type: "video",
-              elapsedMs: Math.round(performance.now() - started),
-              requests,
-            },
-            data,
-          );
-        }
-        const keypoints: SummaryKeypoint[] = (data.keypoints || []).map(
-          (kp, idx) => ({
-            id: kp.id ?? idx,
-            startTime: kp.start_time ?? 0,
-            timecode: formatTimecode(kp.start_time ?? 0),
-            title: kp.content || kp.title || "",
-            theses: (kp.theses || [])
-              .map((th) =>
-                typeof th === "string" ? th : String(th?.content || ""),
-              )
-              .filter(Boolean),
-          }),
-        );
-        return {
-          videoId: baseId,
-          title: data.title || fallbackTitle || "",
-          sharingUrl: data.sharing_url || "",
-          keypoints,
-          overallTheses: (data.thesis || [])
-            .map((th) =>
-              typeof th === "string" ? th : String(th?.content || ""),
-            )
-            .filter(Boolean),
-        };
-      }
-
-      if (statusCode === 1 || statusCode === 3 || statusCode === 4) {
-        onProgress?.({
-          status: "progress",
-          statusCode,
-          pollInterval: data.poll_interval_ms,
-          approximateWaitingTime: data.approximate_waiting_time,
-        });
-
-        await abortableSleep(data.poll_interval_ms || 1000, signal);
-
-        const pollRes = await GM_fetch(
-          `${this.baseUrl}${NEURO_GENERATION_PATH}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Neuro-Page": "yes",
-            },
-            body: JSON.stringify({
-              session_id: data.session_id,
-              type: "video",
-            }),
-            forceGmXhr: true,
-            signal,
-          },
-        );
-
-        if (!pollRes.ok) {
-          throw new Error(
-            `Yandex polling HTTP ${pollRes.status} ${pollRes.statusText || ""}`.trim(),
-          );
-        }
-
-        data = (await pollRes.json()) as NeuroGenerationResponse;
-        if (neuroDiagnosticsEnabled) requests++;
-        continue;
-      }
-
-      if (statusCode === 2) {
-        throw new Error(
-          data.message || "Yandex could not summarize this video",
-        );
-      }
-
-      throw new Error(
-        `Unexpected Yandex API status: ${String(statusCode ?? "unknown")}`,
-      );
-    }
-
-    throw new Error("Summarization request timed out");
-  }
-
   async summarizeText(
     text: string,
     opts: {
@@ -1889,52 +1110,16 @@ export class YandexVideoSummarizer {
     return detailed.theses;
   }
 
-  async runDiagnosticReduce(
-    summary: SummaryResult,
-    opts: {
-      signal: AbortSignal;
-      getNeuroSession: () => Promise<ClientSession>;
-    },
-  ): Promise<DetailedTextSummaryResult> {
-    if (!neuroDiagnosticsEnabled)
-      throw new Error("Neuro diagnostics are disabled");
-    const canonical =
-      this.cache.get(buildRawSummaryCacheKey(summary.videoId)) ?? summary;
-    const text = formatSummaryChapters(canonical);
-    if (
-      !text ||
-      (!canonical.keypoints.length && !canonical.overallTheses.length)
-    ) {
-      throw new Error("There are no chapters or takeaways to send.");
-    }
-    if (text.length > MAX_YANDEX_TEXT_BLOCK_CHARS) {
-      throw new Error(
-        `The chapters contain ${text.length} characters. This test sends at most ${MAX_YANDEX_TEXT_BLOCK_CHARS} without dropping any chapters.`,
-      );
-    }
-    const session = await opts.getNeuroSession();
-    if (!session?.secretKey || !session.uuid) {
-      throw new Error("No usable VOT Direct session.");
-    }
-    return this.summarizeTextDetailed(text, {
-      signal: opts.signal,
-      getNeuroSession: async () => session,
-      diagnostic: { videoId: summary.videoId, type: "reduce" },
-    });
-  }
-
   async summarizeTextDetailed(
     text: string,
     {
       signal,
       onProgress,
       getNeuroSession,
-      diagnostic,
     }: {
       signal?: AbortSignal;
       onProgress?: (progress: SummaryProgress) => void;
       getNeuroSession?: () => Promise<ClientSession>;
-      diagnostic?: { videoId: string; type: "text" | "reduce" };
     } = {},
   ): Promise<DetailedTextSummaryResult> {
     if (signal?.aborted) {
@@ -1944,29 +1129,28 @@ export class YandexVideoSummarizer {
     const cleanText = text.trim();
     if (!cleanText) return { theses: [], chapters: [] };
 
-    const started =
-      neuroDiagnosticsEnabled && diagnostic ? performance.now() : 0;
-    let requests = 1;
     const session = await this.resolveNeuroSession(getNeuroSession, signal);
     const headers = await this.buildNeuroSummaryHeaders(session);
 
-    const initialRes = await GM_fetch(
-      `${this.baseUrl}${NEURO_GENERATION_PATH}`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ text: cleanText, type: "text" }),
-        forceGmXhr: true,
-        signal,
-      },
-    );
+    const initialRes = await runWithRetry(async () => {
+      const response = await GM_fetch(
+        `${this.baseUrl}${NEURO_GENERATION_PATH}`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ text: cleanText, type: "text" }),
+          forceGmXhr: true,
+          signal,
+        },
+      );
 
-    if (!initialRes.ok) {
-      throw new Error(`Yandex text summarization HTTP ${initialRes.status}`);
-    }
+      if (!response.ok)
+        throw new Error(`Yandex text summarization HTTP ${response.status}`);
+      return response;
+    }, signal);
 
     let data = (await initialRes.json()) as NeuroGenerationResponse;
-    const MAX_POLL_ITERATIONS = 60;
+    const MAX_POLL_ITERATIONS = AI_CONFIG.yandex.pollLimit;
 
     for (let iteration = 0; iteration < MAX_POLL_ITERATIONS; iteration += 1) {
       if (signal?.aborted) {
@@ -1980,18 +1164,6 @@ export class YandexVideoSummarizer {
         (data.status_code === 2 &&
           (rawTheses.length > 0 || rawChapters.length > 0))
       ) {
-        if (neuroDiagnosticsEnabled && diagnostic && data.status_code === 0) {
-          captureNeuroResponse(
-            diagnostic.videoId,
-            {
-              type: diagnostic.type,
-              elapsedMs: Math.round(performance.now() - started),
-              requests,
-              inputChars: cleanText.length,
-            },
-            data,
-          );
-        }
         const rawThesisStrings = rawTheses.map((t) =>
           (typeof t === "string" ? t : String(t?.content || "")).trim(),
         );
@@ -2044,31 +1216,32 @@ export class YandexVideoSummarizer {
           approximateWaitingTime: data.approximate_waiting_time,
         });
 
-        await abortableSleep(data.poll_interval_ms || 1000, signal);
+        await abortableDelay(data.poll_interval_ms || 1000, signal);
 
-        const pollRes = await GM_fetch(
-          `${this.baseUrl}${NEURO_GENERATION_PATH}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Neuro-Page": "yes",
+        const pollRes = await runWithRetry(async () => {
+          const response = await GM_fetch(
+            `${this.baseUrl}${NEURO_GENERATION_PATH}`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Neuro-Page": "yes",
+              },
+              body: JSON.stringify({
+                session_id: data.session_id,
+                type: "text",
+              }),
+              forceGmXhr: true,
+              signal,
             },
-            body: JSON.stringify({
-              session_id: data.session_id,
-              type: "text",
-            }),
-            forceGmXhr: true,
-            signal,
-          },
-        );
+          );
 
-        if (!pollRes.ok) {
-          throw new Error(`Yandex text polling HTTP ${pollRes.status}`);
-        }
+          if (!response.ok)
+            throw new Error(`Yandex text polling HTTP ${response.status}`);
+          return response;
+        }, signal);
 
         data = (await pollRes.json()) as NeuroGenerationResponse;
-        if (neuroDiagnosticsEnabled && diagnostic) requests++;
         continue;
       }
 
