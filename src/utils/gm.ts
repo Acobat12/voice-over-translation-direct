@@ -86,6 +86,10 @@ function isHostOrSubdomain(host: string, targetHost: string): boolean {
 }
 
 function shouldUseGmXhr(host: string | undefined, forceGmXhr = false): boolean {
+  if (!hasSupportedGmXhr()) {
+    return false;
+  }
+
   if (forceGmXhr) {
     return true;
   }

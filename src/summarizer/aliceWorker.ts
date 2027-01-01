@@ -1,6 +1,43 @@
 // @ts-nocheck -- isolated port of the browser-tested 0.11 page adapter.
 // Runs only in the dedicated top-level Alice tab, before normal VOT bootstrap.
 import { aliceStorage } from "./aliceStorage";
+
+const MESSAGE = '[data-testid="message"]';
+const BUBBLE = '[data-testid="message-bubble"]';
+const COMPLETED = '[data-testid="message-completion-marker"]';
+const ANSWER = '[data-testid="futuris-card-renderer-progressive-markdown"]';
+
+function normalizeMessage(text: string): string {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
+export function readCompletedAliceReply(
+  doc: Document,
+  previousMessages: ReadonlySet<Element>,
+  expectedPrompt: string,
+): string | undefined {
+  const messages = Array.from(doc.querySelectorAll(MESSAGE));
+  const prompt = normalizeMessage(expectedPrompt);
+  let matchesPrompt = false;
+  for (const message of messages) {
+    if (previousMessages.has(message)) continue;
+    const author = message.querySelector("h1")?.textContent?.trim() ?? "";
+    if (/^(я|you)$/iu.test(author)) {
+      const bubble = message.querySelector<HTMLElement>(BUBBLE);
+      matchesPrompt = normalizeMessage(bubble?.innerText ?? "") === prompt;
+    } else if (matchesPrompt && /^(алиса|alice)$/iu.test(author)) {
+      if (!message.querySelector(COMPLETED)) return undefined;
+      return (
+        Array.from(message.querySelectorAll<HTMLElement>(ANSWER))
+          .map((answer) => answer.innerText.trim())
+          .filter(Boolean)
+          .join("\n") || undefined
+      );
+    }
+  }
+  return undefined;
+}
+
 export function startAliceWorker(): boolean {
   if (location.hostname !== "alice.yandex.ru" || window.top !== window)
     return false;
@@ -13,7 +50,7 @@ export function startAliceWorker(): boolean {
     return false;
   const key = `vot-alice-worker-v1:${id}`;
   const initial = aliceStorage.get(key);
-  const LIMIT = 90000;
+  const LIMIT = 10000;
   let job = null;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const debug = typeof DEBUG_MODE !== "undefined" && DEBUG_MODE;
@@ -33,9 +70,6 @@ export function startAliceWorker(): boolean {
           )
           .filter(Boolean)
           .join("\n");
-  }
-  function normalizeMessage(s) {
-    return s.replace(/\s+/gu, " ").trim();
   }
   function compareMessage(expected, actual) {
     if (typeof actual !== "string")
@@ -90,9 +124,6 @@ export function startAliceWorker(): boolean {
     )
       return;
     if (h.name === "InputStartAck") say(`${q.label}: сервер принял запрос.`);
-    if (h.name === "VinsResponse" && p.response?.is_streaming !== true) {
-      q.error = "Обычный ответ вместо генерации";
-    }
     if (h.name === "DeferredAliceResponse") {
       const n = j.response_partial_num;
       if (Number.isInteger(n) && n < q.part) return;
@@ -103,14 +134,13 @@ export function startAliceWorker(): boolean {
       }
       say(`${q.label}: генерация, ${q.text.length} символов`);
       if (j.is_last === true) {
-        if (!t.trim()) q.error = "Финальный кадр без текста.";
-        else if (
+        if (
           /^(дневной лимит|лимит запросов|вы исчерпали|войдите в аккаунт)/i.test(
-            t.trim(),
+            q.text.trim(),
           )
         )
-          q.error = "Alice limit reached";
-        else q.done = true;
+          q.error = "Ограничение Алисы или запрос входа в аккаунт.";
+        else q.done = Boolean(q.text.trim());
       }
     }
   }
@@ -247,26 +277,25 @@ export function startAliceWorker(): boolean {
       15000,
     );
     if (compareMessage(message, editor()?.value)) throw Error("Текст изменён.");
+    const previousMessages = new Set(document.querySelectorAll(MESSAGE));
     q.phase = "sending";
     say(`${label}: ожидаю регистрацию отправки`);
     log("send clicked", { sockets: socketCount });
     b.click();
-    await waitFor(
-      () => q.phase === "waiting" || q.error,
-      token,
-      60000,
-      "Регистрация исходящего WebSocket-запроса",
-    );
-    if (q.error) throw Error(q.error);
-    await waitFor(
-      () => q.done || q.error,
+    const response = await waitFor(
+      () => {
+        if (q.error) throw Error(q.error);
+        return (
+          readCompletedAliceReply(document, previousMessages, message) ??
+          (q.done ? q.text : undefined)
+        );
+      },
       token,
       300000,
       "Получение финального ответа",
     );
-    if (q.error) throw Error(q.error);
     token.q = null;
-    return q.text;
+    return response;
   }
 
   let busy = false;

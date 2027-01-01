@@ -1,6 +1,13 @@
 {
   "recommended": "рекомендуется",
   "translateVideo": "Перевести видео",
+  "restoreTranslation": "Восстановить перевод",
+  "restoreTranslationMethod": "Способ восстановления",
+  "restoreTranslationRetry": "Повторить с текущим языком",
+  "restoreTranslationAutoLanguage": "Определить язык на стороне Яндекса",
+  "restoreTranslationSelectedLanguage": "Принудительно использовать выбранный язык",
+  "restoreTranslationLegacy": "Прежний способ восстановления",
+  "restoreTranslationUnchanged": "Яндекс вернул прежний перевод.",
   "disableTranslate": "Отключить",
   "translationSettings": "Настройки перевода",
   "subtitlesSettings": "Настройки субтитров",

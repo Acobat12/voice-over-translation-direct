@@ -5,6 +5,7 @@ import { localizationProvider } from "../localization/localizationProvider";
 import { serializeProcessedSubtitles } from "../subtitles/standards";
 import type { Status } from "../types/components/votRail";
 import type { StorageData } from "../types/storage";
+import type { YouTubeRestoreMethod } from "../types/translationRecovery";
 import type { OverlayMount, UIManagerProps } from "../types/uiManager";
 import ui from "../ui";
 import debug from "../utils/debug";
@@ -262,9 +263,6 @@ export class UIManager {
     overlayView
       .addEventListener("click:translate", async () => {
         await this.handleTranslationBtnClick();
-      })
-      .addEventListener("click:restoreTranslation", async () => {
-        await this.handleRestoreTranslationClick();
       })
       .addEventListener("click:pip", async () => {
         if (!this.videoHandler) {
@@ -1043,6 +1041,13 @@ export class UIManager {
     }
 
     settingsView
+      .addEventListener("click:restoreTranslation", async (method) => {
+        try {
+          await this.handleRestoreTranslationClick(method);
+        } catch (error) {
+          debug.warn("[FORK] Failed to restore translation", error);
+        }
+      })
       .addEventListener("update:account", async (account) => {
         if (!this.videoHandler) {
           return;
@@ -1414,7 +1419,7 @@ export class UIManager {
     return this;
   }
 
-  async handleRestoreTranslationClick() {
+  async handleRestoreTranslationClick(method: YouTubeRestoreMethod) {
     const videoHandler = this.videoHandler;
     if (!videoHandler || videoHandler.site.host !== "youtube") return this;
 
@@ -1427,30 +1432,19 @@ export class UIManager {
       await this.stopTranslationAndWait(videoHandler);
     }
 
-    // Do not clear the normal translation cache here. The one-shot flag already
-    // bypasses it for this explicit reprocessing request. Keeping the cached
-    // finished translation intact lets the ordinary Translate action keep using
-    // the existing translation while the server-side reprocessing task is pending.
-    videoHandler.translationHandler.enableYouTubeReprocessOnce(
-      videoData.videoId,
-    );
+    if (videoHandler.videoData?.videoId !== videoData.videoId) return this;
 
-    debug.log("[FORK][restore-translation] starting one-shot reprocessing", {
-      videoId: videoData.videoId,
-      duration: videoData.duration,
-      requestDuration: videoData.duration + 300,
-      wasStream: true,
-    });
-
-    // IMPORTANT: "Restore translation" is not a second Translate toggle.
-    // The normal button handler deliberately toggles an active translation off
-    // and has normal-action cleanup semantics.  This action must always START a
-    // fresh translation flow after arming the one-shot reprocess state.
-    return this.runTranslationAction(videoHandler, () => {
-      videoHandler.translationHandler.cancelYouTubeReprocess(
-        "new translation start failed",
+    const finishRestore =
+      videoHandler.translationHandler.enableYouTubeReprocessOnce(
+        videoData.videoId,
+        videoData.responseLanguage,
+        method,
       );
-    });
+    try {
+      return await this.runTranslationAction(videoHandler);
+    } finally {
+      finishRestore();
+    }
   }
 
   // Automatic startup must never toggle an already active translation off.
@@ -1515,12 +1509,11 @@ export class UIManager {
       return this;
     }
 
-    return this.runTranslationAction(videoHandler, undefined, automatic);
+    return this.runTranslationAction(videoHandler, automatic);
   }
 
   private async runTranslationAction(
     videoHandler: VideoHandler,
-    onFailure?: () => void,
     automatic = false,
   ) {
     const actionGeneration = ++this.translationActionGeneration;
@@ -1529,7 +1522,6 @@ export class UIManager {
     try {
       await this.startTranslationFlow(videoHandler, automatic);
     } catch (err) {
-      onFailure?.();
       if (this.isAbortError(err)) {
         this.transformBtn("none", localizationProvider.get("translateVideo"));
         return this;

@@ -4,6 +4,7 @@ import type { SubtitleFontFamily } from "../../subtitles/types";
 import type { Position } from "../components/votRail";
 import type { Account, StorageData } from "../storage";
 import type { TranslateService } from "../translateApis";
+import type { YouTubeRestoreMethod } from "../translationRecovery";
 
 export type SettingsViewProps = {
   globalPortal: HTMLElement;
@@ -14,6 +15,7 @@ export type SettingsViewProps = {
 export type SettingsViewEventMap = {
   "click:bugReport": [];
   "click:resetSettings": [];
+  "click:restoreTranslation": [method: YouTubeRestoreMethod];
   "update:account": [account: Partial<Account> | undefined];
   "change:autoTranslate": [checked: boolean];
   "change:autoSubtitles": [checked: boolean];

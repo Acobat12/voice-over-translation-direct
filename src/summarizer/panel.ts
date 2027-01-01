@@ -1,11 +1,11 @@
 /**
- * YandexGPT Video Summarizer Slide-Out Sidebar Drawer Panel.
+ * Video Summary Drawer Panel.
  * Supports smooth slide-in/out, horizontal dragging, loading skeleton,
  * executive summary card, clickable chapter timecodes, one-click clipboard copy,
  * inline 60+ language selector in header, and fullscreen container re-parenting.
  */
 
-import { briefGenerationEnabled } from "./aiPipeline";
+import { votStorage } from "../utils/storage";
 import { getAiBrief, splitBriefIntoDisplayParagraphs } from "./briefSummary";
 import type { SummaryResult } from "./cache";
 import type { SummaryProgress } from "./client";
@@ -22,12 +22,15 @@ import {
   type SummaryLocaleStrings,
 } from "./i18n";
 
+type TimecodeHandler = (seconds: number, closeAfterSeek: boolean) => void;
+type SummarySection = "brief" | "overview";
+
 export class SummaryDrawerPanel {
   readonly element: HTMLElement;
   private container: HTMLElement;
   private readonly doc: Document;
   private readonly onClose?: () => void;
-  private readonly onTimecodeClick?: (seconds: number) => void;
+  private readonly onTimecodeClick?: TimecodeHandler;
   private readonly onRetry?: () => void;
   private readonly onLanguageSelect?: (langCode: string) => void;
 
@@ -37,10 +40,16 @@ export class SummaryDrawerPanel {
   private contentEl: HTMLElement | null = null;
   private copyBtn: HTMLButtonElement | null = null;
   private closeBtn: HTMLButtonElement | null = null;
+  private closeOnSeekInput: HTMLInputElement | null = null;
+  private closeOnSeekLabel: HTMLElement | null = null;
 
   private currentLanguage = "en";
   private strings: SummaryLocaleStrings = getSummaryLocaleStrings("en");
   private currentSummary: SummaryResult | null = null;
+  private readonly sectionOpen: Record<SummarySection, boolean> = {
+    brief: true,
+    overview: true,
+  };
   private openState = false;
   private readonly abortController = new AbortController();
 
@@ -57,7 +66,7 @@ export class SummaryDrawerPanel {
     language?: string;
     doc?: Document;
     onClose?: () => void;
-    onTimecodeClick?: (seconds: number) => void;
+    onTimecodeClick?: TimecodeHandler;
     onRetry?: () => void;
     onLanguageSelect?: (langCode: string) => void;
   } = {}) {
@@ -71,6 +80,7 @@ export class SummaryDrawerPanel {
     this.onLanguageSelect = onLanguageSelect;
 
     this.element = this.doc.createElement("div");
+    this.element.inert = true;
     this.initDOM();
     this.initDragging();
     this.initEventGuards();
@@ -102,7 +112,7 @@ export class SummaryDrawerPanel {
       "yt-summary-header-label",
     );
     const badge = createSummaryElement(this.doc, "span", "yt-summary-badge");
-    badge.textContent = "YandexGPT";
+    badge.textContent = "AI";
     title.append(createSummaryIcon(this.doc, "SPARKLES"), label, badge);
     const actions = createSummaryElement(
       this.doc,
@@ -131,6 +141,20 @@ export class SummaryDrawerPanel {
     close.append(createSummaryIcon(this.doc, "CLOSE"));
     actions.append(select, copy, close);
     header.append(title, actions);
+
+    const seekOption = createSummaryElement(
+      this.doc,
+      "label",
+      "yt-summary-seek-option",
+    );
+    const seekToggle = this.doc.createElement("input");
+    seekToggle.type = "checkbox";
+    seekToggle.setAttribute("role", "switch");
+    const seekLabel = this.doc.createElement("span");
+    seekOption.append(seekToggle, seekLabel);
+    this.closeOnSeekInput = seekToggle;
+    this.closeOnSeekLabel = seekLabel;
+
     const content = createSummaryElement(
       this.doc,
       "div",
@@ -139,7 +163,7 @@ export class SummaryDrawerPanel {
     content.append(
       createSummaryElement(this.doc, "div", "yt-summary-empty-msg"),
     );
-    this.element.append(header, content);
+    this.element.append(header, seekOption, content);
     this.headerEl = this.element.querySelector(".yt-summary-drawer-header");
     this.headerTitleTextEl = this.element.querySelector(
       ".yt-summary-header-label",
@@ -157,6 +181,26 @@ export class SummaryDrawerPanel {
     }
 
     const { signal } = this.abortController;
+    let preferenceChanged = false;
+    let preferenceWrite = Promise.resolve();
+    void votStorage
+      .get("summaryCloseOnSeek", false)
+      .then((value) => {
+        if (!signal.aborted && !preferenceChanged)
+          seekToggle.checked = value === true;
+      })
+      .catch(() => {});
+    seekToggle.addEventListener(
+      "change",
+      () => {
+        preferenceChanged = true;
+        const checked = seekToggle.checked;
+        preferenceWrite = preferenceWrite
+          .then(() => votStorage.set("summaryCloseOnSeek", checked))
+          .catch(() => {});
+      },
+      { signal },
+    );
 
     this.langSelectEl?.addEventListener(
       "change",
@@ -241,6 +285,9 @@ export class SummaryDrawerPanel {
     }
     if (this.closeBtn) {
       this.closeBtn.title = this.strings.closeTitle;
+    }
+    if (this.closeOnSeekLabel) {
+      this.closeOnSeekLabel.textContent = this.strings.closeOnSeek;
     }
   }
 
@@ -380,11 +427,13 @@ export class SummaryDrawerPanel {
     this.populateLanguageOptions();
     this.applyHeaderLocalization();
     this.openState = true;
+    this.element.inert = false;
     this.element.classList.add("open");
   }
 
   hide(): void {
     this.openState = false;
+    this.element.inert = true;
     this.element.classList.remove("open");
   }
 
@@ -433,9 +482,48 @@ export class SummaryDrawerPanel {
     this.contentEl.appendChild(wrap);
   }
 
+  private createSection(section: SummarySection, title: string) {
+    const card = createSummaryElement(
+      this.doc,
+      "details",
+      `yt-summary-${section}-card`,
+    );
+    card.open = this.sectionOpen[section];
+    card.addEventListener("toggle", () => {
+      if (card.isConnected) this.sectionOpen[section] = card.open;
+    });
+
+    const header = createSummaryElement(
+      this.doc,
+      "summary",
+      `yt-summary-card-toggle yt-summary-${section}-title`,
+    );
+    const icon =
+      section === "overview"
+        ? createSummaryIcon(this.doc, "SPARKLES")
+        : this.doc.createElement("span");
+    if (section === "brief") icon.textContent = "📝";
+    icon.classList.add("yt-summary-card-icon");
+    icon.setAttribute("aria-hidden", "true");
+
+    const chevron = createSummaryIcon(this.doc, "CHEVRON");
+    chevron.classList.add("yt-summary-card-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    header.append(icon, this.doc.createTextNode(title), chevron);
+
+    const body = createSummaryElement(
+      this.doc,
+      "div",
+      "yt-summary-card-content",
+    );
+    card.append(header, body);
+    this.contentEl?.appendChild(card);
+    return body;
+  }
+
   renderSummary(
     summaryData: SummaryResult,
-    onTimecodeClick?: (seconds: number) => void,
+    onTimecodeClick?: TimecodeHandler,
   ): void {
     if (summaryData?.summaryLanguage) {
       this.setLanguage(summaryData.summaryLanguage);
@@ -448,11 +536,8 @@ export class SummaryDrawerPanel {
 
     const hasKeypoints =
       Array.isArray(summaryData?.keypoints) && summaryData.keypoints.length > 0;
-    const hasOverall =
-      Array.isArray(summaryData?.overallTheses) &&
-      summaryData.overallTheses.length > 0;
-
-    if (!hasKeypoints && !hasOverall && !getAiBrief(summaryData)) {
+    const overview = summaryData.overallTheses ?? [];
+    if (!hasKeypoints && !overview.length && !getAiBrief(summaryData)) {
       this.renderError(this.strings.noTheses);
       return;
     }
@@ -460,51 +545,11 @@ export class SummaryDrawerPanel {
     if (summaryData.title) {
       const titleEl = this.doc.createElement("div");
       titleEl.className = "yt-summary-video-title";
-      titleEl.textContent = summaryData.title;
+      titleEl.textContent = `📌 ${summaryData.title}`;
       this.contentEl.appendChild(titleEl);
     }
 
-    const brief = getAiBrief(summaryData);
-    if (briefGenerationEnabled()) {
-      const card = createSummaryElement(
-        this.doc,
-        "div",
-        "yt-summary-brief-card",
-      );
-      const title = createSummaryElement(
-        this.doc,
-        "div",
-        "yt-summary-brief-title",
-      );
-      title.textContent = `📝 ${this.strings.briefTitle}`;
-      card.appendChild(title);
-      if (brief) {
-        for (const paragraph of splitBriefIntoDisplayParagraphs(brief)) {
-          const body = createSummaryElement(
-            this.doc,
-            "p",
-            "yt-summary-brief-body",
-          );
-          body.textContent = paragraph;
-          card.appendChild(body);
-        }
-      }
-      this.contentEl.appendChild(card);
-    }
-
-    if (
-      (briefGenerationEnabled() && !brief) ||
-      (!hasKeypoints && !hasOverall) ||
-      summaryData.incompleteSummary ||
-      summaryData.summaryMayBeIncomplete
-    ) {
-      if (summaryData.incompleteSummary || summaryData.summaryMayBeIncomplete) {
-        const warning = this.doc.createElement("p");
-        warning.textContent = summaryData.incompleteSummary
-          ? this.strings.incompleteSummary
-          : this.strings.summaryMayBeIncomplete;
-        this.contentEl.appendChild(warning);
-      }
+    const createRetryButton = () => {
       const retry = createSummaryElement(
         this.doc,
         "button",
@@ -512,85 +557,99 @@ export class SummaryDrawerPanel {
       );
       retry.type = "button";
       retry.textContent = this.strings.retryButton;
-      retry.addEventListener("click", () => this.onRetry?.());
-      this.contentEl.appendChild(retry);
-    }
-
-    // Top Overview Card
-    const overviewCard = this.doc.createElement("div");
-    overviewCard.className = "yt-summary-overview-card";
-    overviewCard.id = "yt-summary-overview-card";
-
-    const overviewHeader = this.doc.createElement("div");
-    overviewHeader.className = "yt-summary-overview-header";
-    const overviewTitle = createSummaryElement(
-      this.doc,
-      "div",
-      "yt-summary-overview-title",
-    );
-    overviewTitle.append(
-      createSummaryIcon(this.doc, "SPARKLES"),
-      createSummaryElement(this.doc, "span", "yt-summary-overview-title-text"),
-      createSummaryElement(this.doc, "span", "yt-summary-overview-badge"),
-    );
-    const overviewToggle = createSummaryElement(
-      this.doc,
-      "button",
-      "yt-summary-overview-toggle",
-    );
-    overviewToggle.type = "button";
-    overviewToggle.append(createSummaryIcon(this.doc, "CHEVRON"));
-    overviewHeader.append(overviewTitle, overviewToggle);
-
-    const ovTitleText = overviewHeader.querySelector(
-      ".yt-summary-overview-title-text",
-    );
-    if (ovTitleText) ovTitleText.textContent = this.strings.overviewTitle;
-    const ovBadge = overviewHeader.querySelector(".yt-summary-overview-badge");
-    if (ovBadge) ovBadge.textContent = this.strings.overviewBadge;
-
-    const toggleBtn = overviewHeader.querySelector<HTMLButtonElement>(
-      ".yt-summary-overview-toggle",
-    );
-    if (toggleBtn) {
-      toggleBtn.title = this.strings.overviewToggleTitle;
-      toggleBtn.addEventListener("click", (e) => {
+      retry.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        overviewCard.classList.toggle("collapsed");
+        this.onRetry?.();
       });
-    }
+      return retry;
+    };
 
-    overviewCard.appendChild(overviewHeader);
-
-    const overviewBody = this.doc.createElement("div");
-    overviewBody.className = "yt-summary-overview-body";
-
-    if (hasOverall) {
-      const listEl = this.doc.createElement("ul");
-      listEl.className = "yt-summary-overview-list";
-      for (const item of summaryData.overallTheses) {
-        const li = this.doc.createElement("li");
-        li.className = "yt-summary-overview-item";
-        li.textContent = item;
-        listEl.appendChild(li);
+    const brief = getAiBrief(summaryData);
+    if (brief) {
+      const body = this.createSection("brief", this.strings.briefTitle);
+      for (const paragraph of splitBriefIntoDisplayParagraphs(brief)) {
+        const paragraphEl = createSummaryElement(
+          this.doc,
+          "p",
+          "yt-summary-brief-body",
+        );
+        paragraphEl.textContent = paragraph;
+        body.appendChild(paragraphEl);
       }
-      overviewBody.appendChild(listEl);
-    } else {
-      const loadingRow = this.doc.createElement("div");
-      loadingRow.className = "yt-summary-overview-loading";
-      const txt = this.doc.createElement("span");
-      txt.textContent = this.strings.noTheses;
-      loadingRow.append(txt);
-      overviewBody.appendChild(loadingRow);
     }
 
-    overviewCard.appendChild(overviewBody);
-    this.contentEl.appendChild(overviewCard);
+    if (overview.length) {
+      const body = this.createSection("overview", this.strings.overviewTitle);
+      const list = createSummaryElement(
+        this.doc,
+        "ul",
+        "yt-summary-overview-list",
+      );
+      for (const [index, thesis] of overview.entries()) {
+        const item = createSummaryElement(
+          this.doc,
+          "li",
+          "yt-summary-overview-item",
+        );
+        item.textContent = thesis;
+        if (summaryData.unverifiedOverviewAmounts?.includes(index)) {
+          const note = createSummaryElement(
+            this.doc,
+            "small",
+            "yt-summary-amount-note",
+          );
+          note.textContent = this.strings.overviewAmountNeedsReview;
+          item.appendChild(note);
+        }
+        list.appendChild(item);
+      }
+      body.appendChild(list);
+    }
+
+    const needsChaptersOrTranslationRetry =
+      summaryData.incompleteSummary ||
+      summaryData.chapterRequestFailed ||
+      summaryData.translationIncomplete;
+
+    if (needsChaptersOrTranslationRetry || summaryData.summaryMayBeIncomplete) {
+      if (summaryData.translationIncomplete) {
+        const warning = this.doc.createElement("p");
+        warning.textContent = this.strings.errorTranslation;
+        this.contentEl.appendChild(warning);
+      }
+      if (summaryData.chapterRequestFailed) {
+        const warning = this.doc.createElement("p");
+        warning.textContent = this.strings.errorDefault;
+        this.contentEl.appendChild(warning);
+      }
+      if (summaryData.incompleteSummary || summaryData.summaryMayBeIncomplete) {
+        const warning = this.doc.createElement("p");
+        warning.textContent = summaryData.yandexTruncation
+          ? this.strings.truncatedSummary
+          : summaryData.incompleteSummary
+            ? this.strings.incompleteSummary
+            : this.strings.summaryMayBeIncomplete;
+        this.contentEl.appendChild(warning);
+      }
+      if (needsChaptersOrTranslationRetry) {
+        this.contentEl.appendChild(createRetryButton());
+      }
+    }
 
     if (hasKeypoints) {
       const chaptersContainer = this.doc.createElement("div");
       chaptersContainer.className = "yt-summary-chapters-list";
+      const chaptersHeading = createSummaryElement(
+        this.doc,
+        "div",
+        "yt-summary-brief-title",
+      );
+      chaptersHeading.textContent = this.strings.copyChaptersHeader.replace(
+        /[:：]\s*$/u,
+        "",
+      );
+      chaptersContainer.appendChild(chaptersHeading);
 
       for (const kp of summaryData.keypoints) {
         const chapterEl = this.doc.createElement("div");
@@ -599,29 +658,34 @@ export class SummaryDrawerPanel {
         const headerEl = this.doc.createElement("div");
         headerEl.className = "yt-summary-chapter-header";
 
-        const timecodeBtn = this.doc.createElement("button");
-        timecodeBtn.type = "button";
-        timecodeBtn.className = "yt-summary-timecode";
-        timecodeBtn.title = this.strings.seekToTimecode(kp.timecode);
-        const timecodeText = this.doc.createElement("span");
-        timecodeText.textContent = kp.timecode;
-        timecodeBtn.append(
-          createSummaryIcon(this.doc, "PLAY"),
-          " ",
-          timecodeText,
-        );
-
-        timecodeBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          timecodeHandler?.(kp.startTime);
-        });
+        const startTime = kp.startTime;
+        if (startTime !== null && kp.timecode) {
+          const timecodeBtn = this.doc.createElement("button");
+          timecodeBtn.type = "button";
+          timecodeBtn.className = "yt-summary-timecode";
+          timecodeBtn.title = this.strings.seekToTimecode(kp.timecode);
+          const timecodeText = this.doc.createElement("span");
+          timecodeText.textContent = kp.timecode;
+          timecodeBtn.append(
+            createSummaryIcon(this.doc, "PLAY"),
+            " ",
+            timecodeText,
+          );
+          timecodeBtn.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            timecodeHandler?.(
+              startTime,
+              this.closeOnSeekInput?.checked === true,
+            );
+          });
+          headerEl.appendChild(timecodeBtn);
+        }
 
         const titleSpan = this.doc.createElement("span");
         titleSpan.className = "yt-summary-chapter-title";
         titleSpan.textContent = kp.title || this.strings.chapterFallback;
 
-        headerEl.appendChild(timecodeBtn);
         headerEl.appendChild(titleSpan);
         chapterEl.appendChild(headerEl);
 
@@ -646,33 +710,8 @@ export class SummaryDrawerPanel {
     }
   }
 
-  updateOverview(overallTheses: string[]): void {
-    if (this.currentSummary) {
-      this.currentSummary.overallTheses = overallTheses;
-    }
-    const overviewCard = this.contentEl?.querySelector(
-      "#yt-summary-overview-card",
-    );
-    const overviewBody = overviewCard?.querySelector(
-      ".yt-summary-overview-body",
-    );
-    if (!overviewBody) return;
-
-    clearElement(overviewBody);
-    if (overallTheses.length > 0) {
-      const listEl = this.doc.createElement("ul");
-      listEl.className = "yt-summary-overview-list";
-      for (const item of overallTheses) {
-        const li = this.doc.createElement("li");
-        li.className = "yt-summary-overview-item";
-        li.textContent = item;
-        listEl.appendChild(li);
-      }
-      overviewBody.appendChild(listEl);
-    }
-  }
-
   renderError(errorMessage: string, onRetry?: () => void): void {
+    this.currentSummary = null;
     const retryHandler = onRetry ?? this.onRetry;
     if (!this.contentEl) return;
 
@@ -716,18 +755,23 @@ export class SummaryDrawerPanel {
       lines.push(`📝 ${this.strings.briefTitle}`, brief, "");
     }
 
-    if (this.currentSummary.overallTheses.length > 0) {
-      lines.push(this.strings.copyOverviewHeader);
-      for (const th of this.currentSummary.overallTheses) {
-        lines.push(`• ${th}`);
-      }
-      lines.push("");
+    if (this.currentSummary.overallTheses?.length) {
+      lines.push(
+        this.strings.copyOverviewHeader,
+        ...this.currentSummary.overallTheses.map((thesis, index) =>
+          this.currentSummary?.unverifiedOverviewAmounts?.includes(index)
+            ? `• ${thesis} (${this.strings.overviewAmountNeedsReview})`
+            : `• ${thesis}`,
+        ),
+        "",
+      );
     }
 
     if (this.currentSummary.keypoints.length > 0) {
       lines.push(this.strings.copyChaptersHeader);
       for (const kp of this.currentSummary.keypoints) {
-        lines.push(`[${kp.timecode}] ${kp.title || ""}`.trim());
+        const title = kp.title || this.strings.chapterFallback;
+        lines.push(kp.timecode ? `[${kp.timecode}] ${title}` : title);
         for (const thesis of kp.theses) {
           lines.push(`• ${thesis}`);
         }

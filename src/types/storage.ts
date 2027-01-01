@@ -48,6 +48,7 @@ export const storageKeys = [
   "subtitlesHotkey",
   "m3u8ProxyHost",
   "proxyWorkerHost",
+  "umpBaseUrl",
   "proxyServerPreset",
   "translateProxyEnabled",
   "translateProxyEnabledDefault",
@@ -62,6 +63,7 @@ export const storageKeys = [
   "localeVersion",
   "localeUpdatedAt",
   "localeLangOverride",
+  "summaryCloseOnSeek",
   "account",
 ] as const;
 
@@ -117,6 +119,7 @@ export type StorageData = {
   subtitlesHotkey: null | string;
   m3u8ProxyHost: string;
   proxyWorkerHost: string;
+  umpBaseUrl?: string;
   proxyServerPreset?: "builtin" | "ump-media" | "ump-protobuf" | "custom";
   translateProxyEnabled: TranslateProxyStatus;
   translateProxyEnabledDefault: boolean;
@@ -133,6 +136,7 @@ export type StorageData = {
   localeVersion: string;
   localeUpdatedAt: number;
   localeLangOverride: string;
+  summaryCloseOnSeek?: boolean;
 };
 
 // intentionally breaking type if StorageData has an extra keys

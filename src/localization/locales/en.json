@@ -1,6 +1,13 @@
 {
   "recommended": "recommended",
   "translateVideo": "Translate video",
+  "restoreTranslation": "Restore translation",
+  "restoreTranslationMethod": "Recovery method",
+  "restoreTranslationRetry": "Retry with current language",
+  "restoreTranslationAutoLanguage": "Let Yandex detect the source language",
+  "restoreTranslationSelectedLanguage": "Require the selected source language",
+  "restoreTranslationLegacy": "Previous recovery method",
+  "restoreTranslationUnchanged": "Yandex returned the existing translation.",
   "disableTranslate": "Turn off",
   "translationSettings": "Translation settings",
   "subtitlesSettings": "Subtitles settings",

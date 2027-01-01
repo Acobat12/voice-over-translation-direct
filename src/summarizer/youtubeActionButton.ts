@@ -15,8 +15,8 @@ export type YouTubeSummaryButtonHandle = {
 };
 
 export function createYouTubeActionSummaryButton({
-  label = "Пересказ",
-  tooltip = "Получить краткий пересказ видео с ключевыми таймкодами (YandexGPT)",
+  label = "Пересказ (AI)",
+  tooltip = "Получить краткий пересказ видео с ключевыми таймкодами (AI)",
   onClick,
   doc = document,
 }: {

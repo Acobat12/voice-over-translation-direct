@@ -67,9 +67,13 @@ export const extraSites: ServiceConf[] = [
   },
   {
     host: VideoService.deeplearningai,
-    url: "https://learn.deeplearning.ai/courses/",
-    match: /^learn(-dev|-staging)?\.deeplearning\.ai/,
-    selector: ".lesson-video-player",
+    url: "https://www.deeplearning.ai/courses/",
+    match: (url) =>
+      /^learn(?:-dev|-staging)?\.deeplearning\.ai$/i.test(url.hostname) ||
+      (/^(?:www\.)?deeplearning\.ai$/i.test(url.hostname) &&
+        url.pathname.startsWith("/courses/")),
+    selector: ".dlai-video-player, .lesson-video-player",
+    eventSelector: "video",
     needExtraData: true,
   },
   {

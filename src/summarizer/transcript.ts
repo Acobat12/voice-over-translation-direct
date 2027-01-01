@@ -1,12 +1,8 @@
-import { stripCaptionMarkup } from "../utils/subtitlePlainText";
-/**
- * Transcript & Subtitles Extractor for Executive Video Summarization.
- * Combines VOT's cross-world `videoData.subtitles` & `yandexSubtitles` with
- * YouTube's native `timedtext?fmt=json3` tracks.
- */
-
+import YoutubeHelper from "@vot.js/ext/helpers/youtube";
 import type { CacheSubtitle } from "../types/core/cacheManager";
-import { GM_fetch } from "../utils/gm";
+import { GM_fetch, isSupportGMXhr } from "../utils/gm";
+import { stripCaptionMarkup } from "../utils/subtitlePlainText";
+import { unproxifyYandexSubtitlesUrl } from "../videoHandler/modules/proxyShared";
 
 export type CaptionTrackCandidate = {
   baseUrl: string;
@@ -119,6 +115,73 @@ export function transcriptLanguageKey(language?: string): string {
   return clean.split("-")[0];
 }
 
+export function isOriginalCaptionTrack(track: CaptionTrackCandidate): boolean {
+  return (
+    !track.translatedFromLanguage && !/[?&]tlang=/i.test(track.baseUrl || "")
+  );
+}
+
+/**
+ * Selects the original (non-translated) subtitle track of the video.
+ * Never prefers a translated Russian track over the video's original language.
+ */
+export function selectOriginalCaptionTrack(
+  tracks: CaptionTrackCandidate[],
+  detectedLanguage?: string,
+): CaptionTrackCandidate | null {
+  if (!Array.isArray(tracks) || tracks.length === 0) {
+    return null;
+  }
+  const detected =
+    detectedLanguage && detectedLanguage !== "auto"
+      ? transcriptLanguageKey(detectedLanguage)
+      : "";
+
+  if (detected) {
+    const detectedOriginals = tracks.filter(
+      (t) =>
+        isOriginalCaptionTrack(t) &&
+        transcriptLanguageKey(t.languageCode) === detected,
+    );
+    const manualDetected = detectedOriginals.find((t) => t.kind !== "asr");
+    if (manualDetected) return manualDetected;
+    if (detectedOriginals[0]) return detectedOriginals[0];
+  }
+
+  const manualOriginal = tracks.find(
+    (t) => isOriginalCaptionTrack(t) && t.kind !== "asr",
+  );
+  if (manualOriginal) return manualOriginal;
+
+  const asrOriginal = tracks.find(isOriginalCaptionTrack);
+  if (asrOriginal) return asrOriginal;
+
+  return null;
+}
+
+/**
+ * Selects an available Russian subtitle track, preferring original captions.
+ */
+export function selectRussianCaptionTrack(
+  tracks: CaptionTrackCandidate[],
+): CaptionTrackCandidate | null {
+  if (!Array.isArray(tracks) || tracks.length === 0) {
+    return null;
+  }
+  const ruTracks = tracks.filter(
+    (t) => transcriptLanguageKey(t.languageCode) === "ru",
+  );
+  if (!ruTracks.length) return null;
+
+  return (
+    ruTracks.find((t) => isOriginalCaptionTrack(t) && t.kind !== "asr") ??
+    ruTracks.find(isOriginalCaptionTrack) ??
+    ruTracks.find((t) => t.kind !== "asr") ??
+    ruTracks[0] ??
+    null
+  );
+}
+
 export function selectContextCaptionTrack(
   tracks: CaptionTrackCandidate[],
   preferredLanguage?: string,
@@ -170,10 +233,7 @@ export function parseTimedTextEventsWithCues(json3: TimedTextJson3): {
     const cleanText = decodeHtmlEntities(segText).replace(/\s+/g, " ").trim();
     if (cleanText) {
       textParts.push(cleanText);
-      const startSec = Math.max(
-        0,
-        Math.floor(Number(event.tStartMs ?? 0) / 1000),
-      );
+      const startSec = Math.max(0, (Number(event.tStartMs) || 0) / 1000);
       cues.push({ startSec, text: cleanText });
     }
   }
@@ -195,9 +255,9 @@ function parseTimestampToSeconds(raw: string): number | null {
   const nums = parts.map((p) => Number.parseFloat(p));
   if (nums.some((n) => !Number.isFinite(n) || n < 0)) return null;
   if (nums.length === 3) {
-    return Math.max(0, Math.floor(nums[0] * 3600 + nums[1] * 60 + nums[2]));
+    return nums[0] * 3600 + nums[1] * 60 + nums[2];
   }
-  return Math.max(0, Math.floor(nums[0] * 60 + nums[1]));
+  return nums[0] * 60 + nums[1];
 }
 
 export function parseTimedSubtitlePayload(rawText: string): {
@@ -222,10 +282,21 @@ export function parseTimedSubtitlePayload(rawText: string): {
       if (rawArray) {
         const cues: TimedTranscriptCue[] = [];
         const textParts: string[] = [];
+        let lastStartSec = 0;
+        let hasTimestamp = false;
         for (const item of rawArray as Array<Record<string, unknown>>) {
-          const clean = String(item?.text ?? item?.content ?? "")
+          const directText = String(item?.text ?? item?.content ?? "")
             .replace(/\s+/g, " ")
             .trim();
+          const tokensText =
+            !directText && Array.isArray(item?.tokens)
+              ? (item.tokens as Array<Record<string, unknown>>)
+                  .map((tok) => String(tok?.text ?? ""))
+                  .join("")
+                  .replace(/\s+/g, " ")
+                  .trim()
+              : "";
+          const clean = directText || tokensText;
           if (!clean) continue;
           textParts.push(clean);
           const rawStartMs =
@@ -239,15 +310,14 @@ export function parseTimedSubtitlePayload(rawText: string): {
                     ? item.start * 1000
                     : null;
           if (rawStartMs !== null && Number.isFinite(rawStartMs)) {
-            cues.push({
-              startSec: Math.max(0, Math.floor(rawStartMs / 1000)),
-              text: clean,
-            });
+            lastStartSec = Math.max(0, rawStartMs / 1000);
+            hasTimestamp = true;
           }
+          cues.push({ startSec: lastStartSec, text: clean });
         }
         return {
           text: textParts.join(" ").replace(/\s+/g, " ").trim(),
-          cues,
+          cues: hasTimestamp ? cues : [],
         };
       }
     } catch {
@@ -521,33 +591,6 @@ export function extractPageVideoMetadata(): PageVideoMetadata {
   return {};
 }
 
-/**
- * Selects the original-language subtitle track (preferring manual non-ASR
- * tracks first, then original/non-translated ASR tracks) so canonical names,
- * surnames, and technical terminology can be extracted accurately.
- */
-export function selectOriginalLanguageCaptionTrack(
-  tracks: CaptionTrackCandidate[],
-): CaptionTrackCandidate | null {
-  if (!Array.isArray(tracks) || tracks.length === 0) {
-    return null;
-  }
-
-  // Prefer human-authored tracks without `tlang=` auto-translation query
-  const manualOriginal = tracks.find(
-    (t) => t.kind !== "asr" && !/[?&]tlang=/i.test(t.baseUrl),
-  );
-  if (manualOriginal) return manualOriginal;
-
-  // Next, original ASR speech recognition track (reflects actual spoken language of the video!)
-  const asrOriginal = tracks.find(
-    (t) => t.kind === "asr" && !/[?&]tlang=/i.test(t.baseUrl),
-  );
-  if (asrOriginal) return asrOriginal;
-
-  return tracks[0] ?? null;
-}
-
 function mapVotSubtitlesToCandidates(
   subtitles: CacheSubtitle[] | undefined,
 ): CaptionTrackCandidate[] {
@@ -584,10 +627,85 @@ function truncateTimedCues(
   return kept;
 }
 
+function appendYoutubeTimedTextParams(rawUrl: string): string {
+  let targetUrl = rawUrl;
+  if (!targetUrl.includes("fmt=")) {
+    targetUrl += `${targetUrl.includes("?") ? "&" : "?"}fmt=json3`;
+  }
+  const poToken = YoutubeHelper.getPoToken?.();
+  if (!poToken) return targetUrl;
+
+  let normalizedPoToken = poToken;
+  for (let i = 0; i < 6; i += 1) {
+    try {
+      const next = decodeURIComponent(normalizedPoToken);
+      if (next === normalizedPoToken) break;
+      normalizedPoToken = next;
+    } catch {
+      break;
+    }
+  }
+  const deviceParamsRaw = YoutubeHelper.getDeviceParams?.();
+  const normalizedDeviceParams =
+    typeof deviceParamsRaw === "string"
+      ? deviceParamsRaw.replace(/^[?&]+/u, "")
+      : "";
+
+  try {
+    const parsed = new URL(targetUrl);
+    if (!parsed.searchParams.has("pot")) {
+      parsed.searchParams.set("potc", "1");
+      parsed.searchParams.set("pot", normalizedPoToken);
+    }
+    if (normalizedDeviceParams) {
+      const dp = new URLSearchParams(normalizedDeviceParams);
+      for (const [k, v] of dp.entries()) {
+        if (!parsed.searchParams.has(k)) parsed.searchParams.set(k, v);
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return targetUrl;
+  }
+}
+
+async function fetchSingleTrackUrl(
+  targetUrl: string,
+  signal?: AbortSignal,
+  maxChars = Infinity,
+): Promise<{ text: string; cues: TimedTranscriptCue[] } | null> {
+  const tryFetch = async (forceGmXhr: boolean) => {
+    try {
+      const res = await GM_fetch(targetUrl, {
+        signal,
+        timeout: 12000,
+        forceGmXhr,
+      });
+      if (!res.ok) return null;
+      const raw = await res.text();
+      if (!raw.trim() || /^\s*(?:<!doctype\s+html|<html\b)/i.test(raw)) {
+        return null;
+      }
+      const parsed = parseTimedSubtitlePayload(raw);
+      if (!parsed.text) return null;
+      return {
+        text: truncateTranscriptText(parsed.text, maxChars),
+        cues: truncateTimedCues(parsed.cues, maxChars),
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const primary = await tryFetch(false);
+  if (primary || signal?.aborted || !isSupportGMXhr) return primary;
+  return tryFetch(true);
+}
+
 async function fetchTrackPayload(
   track: CaptionTrackCandidate,
   signal?: AbortSignal,
-  maxChars = 150000,
+  maxChars = Infinity,
 ): Promise<{ text: string; cues: TimedTranscriptCue[] } | null> {
   if (!track.baseUrl) return null;
 
@@ -595,27 +713,296 @@ async function fetchTrackPayload(
   const isYoutubeTimedText =
     /\/(?:api\/)?timedtext(?:[/?#]|$)/i.test(targetUrl) ||
     track.format === "json3";
-  if (isYoutubeTimedText && !targetUrl.includes("fmt=")) {
-    targetUrl += `${targetUrl.includes("?") ? "&" : "?"}fmt=json3`;
+  if (isYoutubeTimedText) {
+    targetUrl = appendYoutubeTimedTextParams(targetUrl);
   }
 
-  try {
-    const res = await GM_fetch(targetUrl, {
-      signal,
-      timeout: 15000,
-    });
-    if (!res.ok) return null;
-    const raw = await res.text();
-    if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(raw)) return null;
-    const parsed = parseTimedSubtitlePayload(raw);
-    if (!parsed.text) return null;
-    return {
-      text: truncateTranscriptText(parsed.text, maxChars),
-      cues: truncateTimedCues(parsed.cues, maxChars),
-    };
-  } catch {
+  const primary = await fetchSingleTrackUrl(targetUrl, signal, maxChars);
+  if (primary) return primary;
+  if (signal?.aborted) return null;
+
+  // If a proxied Yandex S3 subtitle URL failed or returned empty 204, retry direct S3 once.
+  const directS3Url = unproxifyYandexSubtitlesUrl(targetUrl);
+  if (directS3Url && directS3Url !== targetUrl) {
+    return fetchSingleTrackUrl(directS3Url, signal, maxChars);
+  }
+  return null;
+}
+
+export type LoadedSubtitleCueInput = {
+  text?: string;
+  startMs?: number;
+  startTime?: number;
+  tokens?: Array<{ text?: string }>;
+};
+
+export function buildTranscriptFromLoadedCues(
+  loadedSubtitleCues?: LoadedSubtitleCueInput[],
+  loadedSubtitleLanguage?: string,
+  maxChars = Infinity,
+): TranscriptResult | null {
+  if (!Array.isArray(loadedSubtitleCues) || loadedSubtitleCues.length === 0) {
     return null;
   }
+  const cues: TimedTranscriptCue[] = [];
+  const parts: string[] = [];
+  let lastSec = 0;
+  let hasAnyTimestamp = false;
+
+  for (const cue of loadedSubtitleCues) {
+    const direct = String(cue?.text ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const fromTokens =
+      !direct && Array.isArray(cue?.tokens)
+        ? cue.tokens
+            .map((tok) => String(tok?.text ?? ""))
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim()
+        : "";
+    const clean = direct || fromTokens;
+    if (!clean) continue;
+    parts.push(clean);
+    const startSec =
+      typeof cue?.startMs === "number" && Number.isFinite(cue.startMs)
+        ? Math.max(0, cue.startMs / 1000)
+        : typeof cue?.startTime === "number" && Number.isFinite(cue.startTime)
+          ? Math.max(0, cue.startTime)
+          : null;
+    if (startSec !== null) {
+      lastSec = startSec;
+      hasAnyTimestamp = true;
+    }
+    cues.push({ startSec: lastSec, text: clean });
+  }
+
+  const joined = parts.join(" ").trim();
+  if (!joined) return null;
+  return {
+    text: truncateTranscriptText(joined, maxChars),
+    language: loadedSubtitleLanguage || "vot",
+    isAsr: true,
+    cues: hasAnyTimestamp ? truncateTimedCues(cues, maxChars) : undefined,
+  };
+}
+
+/**
+ * Extracts active/in-memory HTML5 `<video>.textTracks` cues (e.g. Video.js on
+ * cloud.mail.ru, HLS.js, Shaka, Plyr, JWPlayer, or native WebVTT tracks).
+ */
+export function extractHtmlVideoTextTracksTranscript(
+  videoElement?: HTMLVideoElement | null,
+  preferredLanguage?: string,
+  maxChars = Infinity,
+): TranscriptResult | null {
+  const candidates: HTMLVideoElement[] = [];
+  if (videoElement) {
+    candidates.push(videoElement);
+  }
+  if (!videoElement && typeof document !== "undefined") {
+    for (const el of Array.from(document.querySelectorAll("video"))) {
+      if (!candidates.includes(el)) candidates.push(el);
+    }
+  }
+  if (candidates.length === 0) return null;
+
+  const prefKey = preferredLanguage
+    ? transcriptLanguageKey(preferredLanguage)
+    : "";
+
+  type ParsedTrack = {
+    score: number;
+    result: TranscriptResult;
+  };
+  const parsedTracks: ParsedTrack[] = [];
+
+  for (const video of candidates) {
+    const textTracks = video?.textTracks;
+    if (!textTracks || typeof textTracks.length !== "number") continue;
+
+    for (let i = 0; i < textTracks.length; i += 1) {
+      const track = textTracks[i];
+      if (!track) continue;
+      const kind = String(track.kind || "")
+        .trim()
+        .toLowerCase();
+      if (kind !== "subtitles" && kind !== "captions") continue;
+
+      const cueList = track.cues;
+      if (
+        !cueList ||
+        typeof cueList.length !== "number" ||
+        cueList.length === 0
+      )
+        continue;
+
+      const rawCues: LoadedSubtitleCueInput[] = [];
+      for (let c = 0; c < cueList.length; c += 1) {
+        const cue = cueList[c] as unknown as {
+          text?: unknown;
+          startTime?: unknown;
+        };
+        const rawCueText =
+          typeof cue?.text === "string"
+            ? decodeHtmlEntities(
+                stripCaptionMarkup(cue.text.replace(/\{[^}]*\}/g, " "), " "),
+              )
+            : "";
+        if (!rawCueText.trim()) continue;
+        rawCues.push({
+          text: rawCueText,
+          startTime:
+            typeof cue?.startTime === "number" ? cue.startTime : undefined,
+        });
+      }
+
+      const lang =
+        String(track.language || "").trim() ||
+        String(track.label || "").trim() ||
+        "und";
+      const built = buildTranscriptFromLoadedCues(rawCues, lang, maxChars);
+      if (!built) continue;
+
+      const langKey = transcriptLanguageKey(lang);
+      const score =
+        (track.mode === "showing" ? 8 : 0) +
+        (prefKey && langKey === prefKey ? 6 : 0) +
+        (langKey === "en" || langKey === "ru" ? 3 : 0) +
+        (kind === "subtitles" ? 2 : 1);
+
+      parsedTracks.push({
+        score,
+        result: {
+          ...built,
+          isAsr: kind === "captions",
+        },
+      });
+    }
+  }
+
+  if (parsedTracks.length === 0) return null;
+  parsedTracks.sort((a, b) => b.score - a.score);
+  return parsedTracks[0].result;
+}
+
+export async function getOriginalVideoTranscript({
+  votSubtitles,
+  loadedSubtitleCues,
+  loadedSubtitleLanguage,
+  loadedSubtitleIsTranslated = false,
+  detectedLanguage,
+  signal,
+  maxChars = Infinity,
+}: {
+  votSubtitles?: CacheSubtitle[];
+  loadedSubtitleCues?: Array<{
+    text?: string;
+    startMs?: number;
+    startTime?: number;
+  }>;
+  loadedSubtitleLanguage?: string;
+  loadedSubtitleIsTranslated?: boolean;
+  detectedLanguage?: string;
+  signal?: AbortSignal;
+  maxChars?: number;
+} = {}): Promise<TranscriptResult | null> {
+  const votCandidates = mapVotSubtitlesToCandidates(votSubtitles);
+  const ytCandidates = extractYouTubeWindowCaptionTracks();
+  const combinedCandidates =
+    ytCandidates.length > 0
+      ? [...ytCandidates, ...votCandidates]
+      : votCandidates;
+
+  const remaining = [...combinedCandidates];
+  const attemptedUrls = new Set<string>();
+  for (let attempt = 0; remaining.length > 0 && attempt < 6; attempt += 1) {
+    if (signal?.aborted) return null;
+    const best = selectOriginalCaptionTrack(remaining, detectedLanguage);
+    if (!best) break;
+    for (let i = remaining.length - 1; i >= 0; i -= 1) {
+      if (remaining[i].baseUrl === best.baseUrl) remaining.splice(i, 1);
+    }
+    if (attemptedUrls.has(best.baseUrl)) continue;
+    attemptedUrls.add(best.baseUrl);
+    const payload = await fetchTrackPayload(best, signal, maxChars);
+    if (payload?.text && payload.text.length > 30) {
+      return {
+        text: payload.text,
+        language: best.languageCode,
+        isAsr: best.kind === "asr",
+        cues: payload.cues.length > 0 ? payload.cues : undefined,
+      };
+    }
+  }
+
+  if (!loadedSubtitleIsTranslated) {
+    return buildTranscriptFromLoadedCues(
+      loadedSubtitleCues,
+      loadedSubtitleLanguage,
+      maxChars,
+    );
+  }
+
+  return null;
+}
+
+export async function getRussianFallbackTranscript({
+  votSubtitles,
+  loadedSubtitleCues,
+  loadedSubtitleLanguage,
+  signal,
+  maxChars = Infinity,
+}: {
+  votSubtitles?: CacheSubtitle[];
+  loadedSubtitleCues?: Array<{
+    text?: string;
+    startMs?: number;
+    startTime?: number;
+  }>;
+  loadedSubtitleLanguage?: string;
+  signal?: AbortSignal;
+  maxChars?: number;
+} = {}): Promise<TranscriptResult | null> {
+  const votCandidates = mapVotSubtitlesToCandidates(votSubtitles);
+  const ytCandidates = extractYouTubeWindowCaptionTracks();
+  const combinedCandidates =
+    ytCandidates.length > 0
+      ? [...ytCandidates, ...votCandidates]
+      : votCandidates;
+
+  const remaining = [...combinedCandidates];
+  const attemptedUrls = new Set<string>();
+  for (let attempt = 0; remaining.length > 0 && attempt < 6; attempt += 1) {
+    if (signal?.aborted) return null;
+    const best = selectRussianCaptionTrack(remaining);
+    if (!best) break;
+    for (let i = remaining.length - 1; i >= 0; i -= 1) {
+      if (remaining[i].baseUrl === best.baseUrl) remaining.splice(i, 1);
+    }
+    if (attemptedUrls.has(best.baseUrl)) continue;
+    attemptedUrls.add(best.baseUrl);
+    const payload = await fetchTrackPayload(best, signal, maxChars);
+    if (payload?.text && payload.text.length > 30) {
+      return {
+        text: payload.text,
+        language: "ru",
+        isAsr: best.kind === "asr",
+        cues: payload.cues.length > 0 ? payload.cues : undefined,
+      };
+    }
+  }
+
+  if (transcriptLanguageKey(loadedSubtitleLanguage) === "ru") {
+    const loaded = buildTranscriptFromLoadedCues(
+      loadedSubtitleCues,
+      "ru",
+      maxChars,
+    );
+    if (loaded) return loaded;
+  }
+
+  return null;
 }
 
 export async function getVideoTranscript({
@@ -625,7 +1012,7 @@ export async function getVideoTranscript({
   preferredLanguage,
   preferRussianFallback = false,
   signal,
-  maxChars = 150000,
+  maxChars = Infinity,
 }: {
   votSubtitles?: CacheSubtitle[];
   loadedSubtitleCues?: Array<{
@@ -649,7 +1036,7 @@ export async function getVideoTranscript({
 
   const remaining = [...combinedCandidates];
   const attemptedUrls = new Set<string>();
-  for (let attempt = 0; remaining.length > 0 && attempt < 4; attempt += 1) {
+  for (let attempt = 0; remaining.length > 0 && attempt < 6; attempt += 1) {
     if (signal?.aborted) return null;
     const best = preferRussianFallback
       ? selectContextCaptionTrack(remaining, preferredLanguage)
@@ -672,97 +1059,98 @@ export async function getVideoTranscript({
   }
 
   // 2. Fallback to already-loaded VOT active subtitle cues in memory
-  if (Array.isArray(loadedSubtitleCues) && loadedSubtitleCues.length > 0) {
-    const cues: TimedTranscriptCue[] = [];
-    const parts: string[] = [];
-    for (const cue of loadedSubtitleCues) {
-      const clean = String(cue?.text ?? "")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!clean) continue;
-      parts.push(clean);
-      const startSec =
-        typeof cue?.startMs === "number" && Number.isFinite(cue.startMs)
-          ? Math.max(0, Math.floor(cue.startMs / 1000))
-          : typeof cue?.startTime === "number" && Number.isFinite(cue.startTime)
-            ? Math.max(0, Math.floor(cue.startTime))
-            : null;
-      if (startSec !== null) {
-        cues.push({ startSec, text: clean });
-      }
-    }
-    const joined = parts.join(" ").trim();
-    if (joined.length > 30) {
-      return {
-        text: truncateTranscriptText(joined, maxChars),
-        language: loadedSubtitleLanguage || "vot",
-        isAsr: true,
-        cues:
-          cues.length === parts.length
-            ? truncateTimedCues(cues, maxChars)
-            : undefined,
-      };
-    }
-  }
-
-  return null;
+  return buildTranscriptFromLoadedCues(
+    loadedSubtitleCues,
+    loadedSubtitleLanguage,
+    maxChars,
+  );
 }
 
 /**
- * Non-blocking helper that retrieves an original-language subtitle excerpt
- * strictly for canonical name & terminology grounding. Never throws: returns
- * `null` immediately if subtitles are absent or unreachable.
+ * Reads loaded VOT and native captions before downloading an available track.
  */
-export async function getOptionalOriginalTranscriptForGlossary({
+export async function getAnyAvailableVideoTranscript({
   votSubtitles,
   loadedSubtitleCues,
+  loadedSubtitleLanguage,
+  preferredLanguage,
+  detectedLanguage,
+  preferOriginal = false,
+  videoElement,
   signal,
-  maxChars = 40_000,
+  maxChars = Infinity,
 }: {
   votSubtitles?: CacheSubtitle[];
-  loadedSubtitleCues?: Array<{ text?: string }>;
+  loadedSubtitleCues?: LoadedSubtitleCueInput[];
+  loadedSubtitleLanguage?: string;
+  preferredLanguage?: string;
+  detectedLanguage?: string;
+  preferOriginal?: boolean;
+  videoElement?: HTMLVideoElement | null;
   signal?: AbortSignal;
   maxChars?: number;
 } = {}): Promise<TranscriptResult | null> {
-  try {
-    const votCandidates = mapVotSubtitlesToCandidates(votSubtitles);
-    const ytCandidates = extractYouTubeWindowCaptionTracks();
-    const combined =
-      ytCandidates.length > 0
-        ? [...ytCandidates, ...votCandidates]
-        : votCandidates;
+  if (signal?.aborted) return null;
+  // Use captions already in memory before trying remote tracks.
+  const fromLoaded = buildTranscriptFromLoadedCues(
+    loadedSubtitleCues,
+    loadedSubtitleLanguage || preferredLanguage || detectedLanguage || "vot",
+    maxChars,
+  );
+  if (fromLoaded) {
+    return fromLoaded;
+  }
+  const nativeTranscript = extractHtmlVideoTextTracksTranscript(
+    videoElement,
+    preferredLanguage || detectedLanguage,
+    maxChars,
+  );
+  if (nativeTranscript) return nativeTranscript;
 
-    if (combined.length > 0) {
-      const origTrack = selectOriginalLanguageCaptionTrack(combined);
-      if (origTrack) {
-        const payload = await fetchTrackPayload(origTrack, signal, maxChars);
-        if (payload?.text && payload.text.length > 30) {
-          return {
-            text: payload.text,
-            language: origTrack.languageCode,
-            isAsr: origTrack.kind === "asr",
-          };
-        }
-      }
-    }
+  // 2. Any downloadable subtitle track across VOT / site / YouTube descriptors
+  const votCandidates = mapVotSubtitlesToCandidates(votSubtitles);
+  const ytCandidates = extractYouTubeWindowCaptionTracks();
+  const combinedCandidates =
+    ytCandidates.length > 0
+      ? [...ytCandidates, ...votCandidates]
+      : votCandidates;
 
-    if (Array.isArray(loadedSubtitleCues) && loadedSubtitleCues.length > 0) {
-      const joined = loadedSubtitleCues
-        .map((cue) => String(cue?.text ?? "").trim())
-        .filter(Boolean)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (joined.length > 30) {
-        return {
-          text: truncateTranscriptText(joined, maxChars),
-          language: "vot",
-          isAsr: true,
-        };
-      }
+  const remaining = [...combinedCandidates];
+  const attemptedUrls = new Set<string>();
+  const prefLang =
+    preferredLanguage ||
+    (detectedLanguage && detectedLanguage !== "auto"
+      ? detectedLanguage
+      : undefined);
+
+  for (let attempt = 0; remaining.length > 0 && attempt < 8; attempt += 1) {
+    if (signal?.aborted) return null;
+    const best =
+      (preferOriginal
+        ? (selectOriginalCaptionTrack(remaining, detectedLanguage) ??
+          selectRussianCaptionTrack(remaining))
+        : null) ??
+      selectContextCaptionTrack(remaining, prefLang) ??
+      selectBestCaptionTrack(remaining, prefLang) ??
+      remaining[0];
+    if (!best) break;
+    for (let i = remaining.length - 1; i >= 0; i -= 1) {
+      if (remaining[i].baseUrl === best.baseUrl) remaining.splice(i, 1);
     }
-  } catch {
-    // Subtitles are strictly optional for translation glossary grounding.
+    if (attemptedUrls.has(best.baseUrl)) continue;
+    attemptedUrls.add(best.baseUrl);
+    const payload = await fetchTrackPayload(best, signal, maxChars);
+    if (payload?.text) {
+      return {
+        text: payload.text,
+        language:
+          best.languageCode && best.languageCode !== "unknown"
+            ? best.languageCode
+            : prefLang || "vot",
+        isAsr: best.kind === "asr",
+        cues: payload.cues.length > 0 ? payload.cues : undefined,
+      };
+    }
   }
 
   return null;

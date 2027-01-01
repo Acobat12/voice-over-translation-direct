@@ -1,4 +1,5 @@
 import YoutubeHelper from "@vot.js/ext/helpers/youtube";
+import { isCanonicalUmpMediaUrl } from "../config/umpConfig";
 import debug from "../utils/debug";
 import { GM_fetch } from "../utils/gm";
 import { lang } from "../utils/localization";
@@ -137,6 +138,7 @@ type ExtendedSubtitlesClient = SubtitlesClient & {
     headers?: Record<string, string>;
   }) => Promise<SubtitlesResponsePayload>;
   isDirectMediaUrl?: (url: string) => boolean;
+  isCustomLink?: (url: string) => boolean;
 };
 
 const normalizeSubtitlesVideoUrl = (rawUrl: string): string => {
@@ -156,16 +158,31 @@ const isCrossOriginDirectMediaUrl = (
     return false;
   }
 
+  if (isCanonicalUmpMediaUrl(normalizedUrl)) {
+    return true;
+  }
+
   try {
-    if (typeof client.isDirectMediaUrl === "function") {
-      if (!client.isDirectMediaUrl(normalizedUrl)) {
-        return false;
-      }
-    } else {
+    const parsedUrl = new URL(normalizedUrl);
+    if (/^\/media\/[a-z0-9_-]+\//i.test(parsedUrl.pathname)) {
+      return true;
+    }
+
+    const isDirectOrCustom =
+      (typeof client.isDirectMediaUrl === "function" &&
+        client.isDirectMediaUrl(normalizedUrl)) ||
+      (typeof client.isCustomLink === "function" &&
+        client.isCustomLink(normalizedUrl));
+    if (!isDirectOrCustom) {
       return false;
     }
 
-    return new URL(normalizedUrl).hostname !== globalThis.location.hostname;
+    const pageHostname = globalThis.location?.hostname;
+    if (!pageHostname) return true;
+    return (
+      parsedUrl.hostname !== pageHostname ||
+      typeof client.isCustomLink === "function"
+    );
   } catch {
     return false;
   }
@@ -1033,11 +1050,13 @@ export const SubtitlesProcessor = {
     {
       getRequestData = () => videoData,
       isCurrent = () => true,
+      onResponse,
     }: {
       getRequestData?: () =>
         | VideoDataForSubtitles
         | Promise<VideoDataForSubtitles>;
       isCurrent?: () => boolean;
+      onResponse?: (meta: { waiting: boolean; count: number }) => void;
     } = {},
   ): Promise<SubtitleDescriptor[]> {
     const extendedClient = client as ExtendedSubtitlesClient;
@@ -1118,6 +1137,12 @@ export const SubtitlesProcessor = {
           translated: s.translatedLanguage,
         })),
       });
+      if (!changed) {
+        onResponse?.({
+          waiting: Boolean(res.waiting),
+          count: res.subtitles?.length ?? 0,
+        });
+      }
       return changed
         ? []
         : sortSubtitles(buildYandexSubtitles(res), videoData.detectedLanguage);

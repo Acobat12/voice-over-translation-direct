@@ -1,8 +1,8 @@
 import VOTClient from "../../client";
+import { isCanonicalUmpMediaUrl } from "../../config/umpConfig";
 
 const encoder = new TextEncoder();
-// Set this to the same UMP origin as in VOT settings and BilibiliHelper.
-const BILIBILI_MEDIA_ORIGIN = "https://media-proxy.mooo.com";
+
 const ALLOWED_HEADER =
   /^(?:sec-vtrans-[a-z0-9-]+|sec-vsubs-[a-z0-9-]+|vtrans-[a-z0-9-]+|vsubs-[a-z0-9-]+|sec-ch-ua(?:-[a-z0-9-]+)?|accept-language|authorization|pragma|cache-control)$/;
 
@@ -17,6 +17,7 @@ function varint(value: number): number[] {
   } while (value);
   return bytes;
 }
+
 function field(tag: number, data: Uint8Array): Uint8Array {
   const length = varint(data.byteLength);
   const result = new Uint8Array(1 + length.length + data.byteLength);
@@ -25,6 +26,7 @@ function field(tag: number, data: Uint8Array): Uint8Array {
   result.set(data, 1 + length.length);
   return result;
 }
+
 function concat(parts: Uint8Array[]): Uint8Array {
   const result = new Uint8Array(
     parts.reduce((sum, part) => sum + part.length, 0),
@@ -36,10 +38,12 @@ function concat(parts: Uint8Array[]): Uint8Array {
   }
   return result;
 }
+
 export function encodeVotEnvelope(
   headers: Record<string, string>,
   body: Uint8Array,
   path: string,
+  sourceUrl?: string,
 ): Uint8Array {
   const parts: Uint8Array[] = [];
   for (const [key, value] of Object.entries(headers)) {
@@ -62,26 +66,25 @@ export function encodeVotEnvelope(
   }
   parts.push(field(18, body));
   parts.push(field(26, encoder.encode(path)));
+  if (
+    typeof sourceUrl === "string" &&
+    sourceUrl.length > 0 &&
+    sourceUrl.length <= 2048
+  ) {
+    parts.push(field(34, encoder.encode(sourceUrl)));
+  }
   return concat(parts);
 }
 
-// Use the local VOTClient: it preserves session signatures, errors and abort handling.
+/**
+ * Universal VOT Protobuf Envelope transport client.
+ * Site-agnostic: accepts canonical `/media/<siteId>/...` URLs for ANY adapter on the
+ * configured UMP origin without site-specific domain checks, preserving Yandex's
+ * cryptographic `vtrans-signature` over the exact inner Protobuf payload.
+ */
 export default class VOTProtobufEnvelopeClient extends VOTClient {
   override isCustomLink(url: string): boolean {
-    const isBilibiliPage =
-      typeof location !== "undefined" &&
-      /(?:^|\.)bilibili\.com$/i.test(location.hostname);
-    let isBilibiliMedia = false;
-    try {
-      const parsed = new URL(url);
-      isBilibiliMedia =
-        parsed.origin === BILIBILI_MEDIA_ORIGIN &&
-        parsed.pathname.startsWith("/media/bilibili/");
-    } catch {
-      /* invalid URL */
-    }
-
-    if (isBilibiliPage && isBilibiliMedia) {
+    if (isCanonicalUmpMediaUrl(url, this.getTrustedUmpOrigins())) {
       return false;
     }
     return super.isCustomLink(url);

@@ -372,15 +372,57 @@ async function readAudio(
 
 // Alias index contains stable object keys, never signed URLs.
 const aliasPrefix = "fork-audio-alias-v1:";
-export function rememberForkAudio(alias: string, url: string, lively: boolean) {
+export function rememberForkAudio(
+  alias: string,
+  url: string,
+  lively: boolean,
+  translationId?: string,
+) {
   try {
     const prefs = cachePrefs();
     if (!prefs.save || !prefs.download || !/^https?:\/\//i.test(url)) return;
     const key = audioKey(url);
     if (key.includes("?")) return;
-    localStorage.setItem(aliasPrefix + alias, JSON.stringify({ key, lively }));
+    localStorage.setItem(
+      aliasPrefix + alias,
+      JSON.stringify({ key, lively, translationId }),
+    );
   } catch {
     /* optional index */
+  }
+}
+
+function readForkAudioAlias(alias: string) {
+  const entry = JSON.parse(localStorage.getItem(aliasPrefix + alias) || "null");
+  if (!entry || typeof entry.key !== "string") return null;
+  return {
+    key: entry.key as string,
+    lively: Boolean(entry.lively),
+    translationId:
+      typeof entry.translationId === "string" ? entry.translationId : undefined,
+  };
+}
+
+export function getForkAudioTranslationId(alias: string): string | undefined {
+  try {
+    return readForkAudioAlias(alias)?.translationId;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function invalidateForkAudio(url: string): Promise<void> {
+  const prefs = cachePrefs();
+  if (!prefs.enabled && !prefs.save) return;
+  let db: IDBDatabase | undefined;
+  try {
+    const key = audioKey(url);
+    db = await audioDb();
+    await deleteAudio(db, key);
+  } catch (error) {
+    console.warn("[FORK][AudioCache] could not refresh restored audio", error);
+  } finally {
+    db?.close();
   }
 }
 
@@ -402,10 +444,8 @@ export async function lookupForkAudio(
   if (!cachePrefs().enabled || signal.aborted) return null;
   let db: IDBDatabase | undefined;
   try {
-    const entry = JSON.parse(
-      localStorage.getItem(aliasPrefix + alias) || "null",
-    );
-    if (!entry || typeof entry.key !== "string") return null;
+    const entry = readForkAudioAlias(alias);
+    if (!entry) return null;
     db = await audioDb();
     const record = await dbRead<AudioRecord | undefined>(
       db,
@@ -435,7 +475,11 @@ export async function lookupForkAudio(
       console.info("[FORK][AudioCache] cache hit before API", {
         bytes: blob.size,
       });
-      return { url, usedLivelyVoice: Boolean(entry.lively) };
+      return {
+        url,
+        usedLivelyVoice: entry.lively,
+        translationId: entry.translationId,
+      };
     } finally {
       unpinAudio(record.key);
     }

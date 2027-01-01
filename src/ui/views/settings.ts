@@ -8,6 +8,7 @@ type TMInfoScriptMeta = {
 const SETTINGS_EVENT_KEYS: Array<keyof SettingsViewEventMap> = [
   "click:bugReport",
   "click:resetSettings",
+  "click:restoreTranslation",
   "update:account",
   "change:autoTranslate",
   "change:autoSubtitles",
@@ -62,12 +63,18 @@ import {
   defaultTranslationService,
   proxyOnlyCountries,
   proxyWorkerHost,
-  umpApiHost,
 } from "../../config/config";
 import {
   normalizeProxyHost,
   type ProxyPreset,
 } from "../../config/proxyRouting";
+import {
+  buildUmpEndpoints,
+  deriveUmpOriginFromStorage,
+  isNonUmpInfrastructureHost,
+  normalizeUmpOrigin,
+  syncRuntimeUmpConfig,
+} from "../../config/umpConfig";
 import {
   createPkceAuthUrl,
   exchangeCodeForToken,
@@ -105,11 +112,13 @@ import type {
   DetectService,
   TranslateService,
 } from "../../types/translateApis";
+import type { YouTubeRestoreMethod } from "../../types/translationRecovery";
 import type {
   SettingsViewEventMap,
   SettingsViewProps,
 } from "../../types/views/settings";
 import ui from "../../ui";
+import { clearUmpCapabilitiesCache } from "../../ump/umpClient";
 import debug from "../../utils/debug";
 import { getEnvironmentInfo } from "../../utils/environment";
 import { isProxyOnlyExtension, isSupportGMXhr } from "../../utils/gm";
@@ -926,10 +935,18 @@ export class SettingsView {
       this.subtitlesHotkeyButton.container,
     );
 
+    const activeUmpOrigin = deriveUmpOriginFromStorage(this.data);
+    const activeUmpEndpoints = buildUmpEndpoints(activeUmpOrigin);
+    const initialProxyInputValue =
+      this.data.proxyWorkerHost &&
+      !isNonUmpInfrastructureHost(this.data.proxyWorkerHost)
+        ? this.data.proxyWorkerHost
+        : activeUmpEndpoints?.votHost || activeUmpOrigin || "";
+
     this.proxyWorkerHostTextfield = new Textfield({
       labelHtml: localizationProvider.get("VOTProxyWorkerHost"),
-      value: this.data.proxyWorkerHost || umpApiHost,
-      placeholder: proxyWorkerHost,
+      value: initialProxyInputValue,
+      placeholder: "https://ump.example.com",
     });
 
     // Proxy server selection is independent of the existing proxying mode (0/1/2).
@@ -937,7 +954,7 @@ export class SettingsView {
       { value: "builtin", label: localizationProvider.get("VOTBuiltinProxy") },
       {
         value: "ump-media",
-        label: "Universal Media Proxy — Media Proxy (Bilibili)",
+        label: "Universal Media Proxy — Media Proxy",
       },
       {
         value: "ump-protobuf",
@@ -965,7 +982,8 @@ export class SettingsView {
         selected: item.value === currentPreset,
       })),
     });
-    this.proxyWorkerHostTextfield.container.hidden = currentPreset !== "custom";
+    this.proxyWorkerHostTextfield.container.hidden =
+      currentPreset === "builtin";
     const proxyEnabledLabels = [
       localizationProvider.get("VOTTranslateProxyDisabled"),
       localizationProvider.get("VOTTranslateProxyEnabled"),
@@ -1344,6 +1362,74 @@ export class SettingsView {
       localeInfo.container,
       updateLocaleFilesButton,
     );
+
+    if (this.videoHandler?.site.host === "youtube") {
+      const versionButton = ui.makeButtonLike(versionInfo.value);
+      const methodLabel = new Label({
+        labelText: localizationProvider.get("restoreTranslationMethod"),
+      });
+      const methodSelect = new Select<YouTubeRestoreMethod>({
+        selectTitle: localizationProvider.get("restoreTranslationRetry"),
+        dialogTitle: localizationProvider.get("restoreTranslationMethod"),
+        dialogParent: this.globalPortal,
+        labelElement: methodLabel.container,
+        items: [
+          {
+            label: localizationProvider.get("restoreTranslationRetry"),
+            value: "retry",
+            selected: true,
+          },
+          {
+            label: localizationProvider.get("restoreTranslationAutoLanguage"),
+            value: "auto-language",
+          },
+          {
+            label: localizationProvider.get(
+              "restoreTranslationSelectedLanguage",
+            ),
+            value: "selected-language",
+          },
+          {
+            label: localizationProvider.get("restoreTranslationLegacy"),
+            value: "legacy",
+          },
+        ],
+      });
+      const restoreButton = ui.createOutlinedButton(
+        localizationProvider.get("restoreTranslation"),
+      );
+      const hideRestoreControls = () => {
+        methodSelect.container.remove();
+        restoreButton.remove();
+      };
+      let versionClicks = 0;
+      let lastVersionClick = 0;
+
+      versionButton.addEventListener("click", () => {
+        const now = performance.now();
+        versionClicks = now - lastVersionClick > 1000 ? 1 : versionClicks + 1;
+        lastVersionClick = now;
+        if (versionClicks !== 5) return;
+
+        versionClicks = 0;
+        if (restoreButton.isConnected) {
+          hideRestoreControls();
+        } else {
+          versionInfo.container.after(methodSelect.container, restoreButton);
+        }
+      });
+
+      this.dialog.addEventListener("close", () => {
+        versionClicks = 0;
+        hideRestoreControls();
+      });
+      restoreButton.addEventListener("click", () => {
+        const method = methodSelect.selectedValues.values().next().value;
+        if (!method) return;
+        this.close();
+        this.events["click:restoreTranslation"].dispatch(method);
+      });
+    }
 
     this.dialog.footerContainer.append(
       this.bugReportButton,
@@ -1735,38 +1821,48 @@ export class SettingsView {
       if (!this.proxyServerSelect || !this.proxyWorkerHostTextfield) return;
       const labels: Record<string, string> = {
         builtin: localizationProvider.get("VOTBuiltinProxy"),
-        "ump-media": "Universal Media Proxy — Media Proxy (Bilibili)",
+        "ump-media": "Universal Media Proxy — Media Proxy",
         "ump-protobuf": "Universal Media Proxy — VOT API (Protobuf)",
         custom: localizationProvider.get("VOTCustomProxy"),
       };
       if (!Object.hasOwn(labels, value)) return;
       this.proxyServerSelect.selectTitle = labels[value];
-      this.proxyWorkerHostTextfield.container.hidden = value !== "custom";
-      if (
-        value === "custom" &&
-        (!this.data.proxyWorkerHost ||
-          this.data.proxyWorkerHost === proxyWorkerHost)
-      ) {
-        this.data.proxyWorkerHost = umpApiHost;
-        this.proxyWorkerHostTextfield.value = umpApiHost;
-        await votStorage.set("proxyWorkerHost", umpApiHost);
+      this.proxyWorkerHostTextfield.container.hidden = value === "builtin";
+
+      const existingUmpOrigin = deriveUmpOriginFromStorage(this.data);
+      const endpoints = buildUmpEndpoints(existingUmpOrigin);
+      if (value === "ump-media" && endpoints) {
+        this.proxyWorkerHostTextfield.value = endpoints.origin;
+      } else if (value === "ump-protobuf" && endpoints) {
+        this.proxyWorkerHostTextfield.value = endpoints.votHost;
       }
+
       this.data.proxyServerPreset = value as ProxyPreset;
       await votStorage.set("proxyServerPreset", this.data.proxyServerPreset);
+      syncRuntimeUmpConfig(this.data);
+      clearUmpCapabilitiesCache();
       this.events["change:proxyWorkerHost"].dispatch(this.data.proxyWorkerHost);
     });
 
     this.proxyWorkerHostTextfield.addEventListener("change", async (value) => {
-      if (this.data.proxyServerPreset !== "custom") return;
+      if (this.data.proxyServerPreset === "builtin") return;
       try {
         const host = normalizeProxyHost(value);
+        const umpOrigin = normalizeUmpOrigin(value);
         this.data.proxyWorkerHost = host;
         await votStorage.set("proxyWorkerHost", host);
+        if (umpOrigin && !isNonUmpInfrastructureHost(umpOrigin)) {
+          this.data.umpBaseUrl = umpOrigin;
+          await votStorage.set("umpBaseUrl", umpOrigin);
+        }
+        syncRuntimeUmpConfig(this.data);
+        clearUmpCapabilitiesCache();
         this.events["change:proxyWorkerHost"].dispatch(host);
       } catch (error) {
-        console.warn("[VOT] Invalid custom proxy address", error);
+        console.warn("[VOT] Invalid proxy/UMP address", error);
         if (this.proxyWorkerHostTextfield) {
-          this.proxyWorkerHostTextfield.value = this.data.proxyWorkerHost;
+          this.proxyWorkerHostTextfield.value =
+            this.data.umpBaseUrl || this.data.proxyWorkerHost || "";
         }
       }
     });

@@ -62,7 +62,7 @@ export function buildContextParagraphs(
       if (
         current &&
         (current.length + piece.length + 1 > limit ||
-          (cue.startSec - startSec >= 45 && current.length >= 320))
+          cue.startSec - startSec >= 45)
       )
         flush();
       if (!current) startSec = cue.startSec;
@@ -77,6 +77,7 @@ export function buildContextParagraphs(
 export function packContextBlocks(
   paragraphs: readonly ContextParagraph[],
   maxChars = 24_000,
+  maxSpanSec = Infinity,
 ): ContextBlock[] {
   const blocks: ContextBlock[] = [];
   let timed: ContextBlock["paragraphs"] = [];
@@ -93,7 +94,12 @@ export function packContextBlocks(
   };
   for (const p of paragraphs) {
     for (const text of splitContextText(p.text, maxChars)) {
-      if (timed.length && length + 2 + text.length > maxChars) flush();
+      if (
+        timed.length &&
+        (length + 2 + text.length > maxChars ||
+          p.startSec - timed[0].startSec >= maxSpanSec)
+      )
+        flush();
       const charStart = length + (timed.length ? 2 : 0);
       length = charStart + text.length;
       timed.push({ text, startSec: p.startSec, charStart, charEnd: length });

@@ -10,6 +10,7 @@
       "**",
       "!**/dist",
       "!**/dist-ext",
+      "!**/vot-ext-overlay",
       "!**/*.d.ts",
       "!**/download_audio_track",
       "!**/*копия*.ts",

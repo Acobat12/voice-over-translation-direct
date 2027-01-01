@@ -3,7 +3,6 @@ import { CURRENT_BRIEF_VERSION, type SummaryResult } from "./cache";
 
 // Reject briefs from earlier pipelines, including imported results.
 export const BRIEF_SUMMARY_VERSION = CURRENT_BRIEF_VERSION;
-
 export function briefLengthLimit(seconds?: number): number {
   if (!seconds || !Number.isFinite(seconds)) return 1200;
   return seconds <= 600

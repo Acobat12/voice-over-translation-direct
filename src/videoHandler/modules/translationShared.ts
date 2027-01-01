@@ -6,6 +6,7 @@ import type { VideoData } from "../shared";
 export type TranslationAudioResult = {
   url: string;
   usedLivelyVoice: boolean;
+  translationId?: string;
 };
 
 /** Subtitle formats belong to the local renderer, not the translation request. */
@@ -65,6 +66,7 @@ export async function requestTranslationAudio(
   return {
     url: response.url,
     usedLivelyVoice: Boolean(response.usedLivelyVoice),
+    translationId: response.translationId || undefined,
   };
 }
 

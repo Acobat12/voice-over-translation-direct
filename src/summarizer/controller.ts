@@ -18,14 +18,21 @@ import type { CacheSubtitle } from "../types/core/cacheManager";
 import { isAbortError } from "../utils/errors";
 import { isIframe } from "../utils/iframeConnector";
 import { isMobileYouTubePage } from "../utils/pageContext";
-import { fetchSubtitlesForSummary } from "../videoHandler/modules/subtitles";
+import { getSniffedSiteSubtitles } from "../utils/siteSubtitlesSniffer";
+import { proxifyYandexSubtitlesUrl } from "../videoHandler/modules/proxyShared";
+import {
+  collectLiveDomTrackDescriptors,
+  discoverSubtitlesForSummary,
+  fetchSubtitlesForSummary,
+} from "../videoHandler/modules/subtitles";
 import type { SummaryResult } from "./cache";
 import {
   extractYouTubeVideoId,
   type SummaryProgress,
   sharedVideoSummarizer,
-  type YandexVideoSummarizer,
+  type VideoSummarizer,
 } from "./client";
+import { extractYouTubeUrlVideoId } from "./geminiYouTube";
 import {
   ensureSummaryLocaleStrings,
   getSummaryLocaleStrings,
@@ -77,12 +84,13 @@ function extractGoogleDriveDocIdFromUrl(rawUrl: string): string | null {
 
 export class VOTSummarizerController {
   private readonly videoHandler: VideoHandler;
-  private readonly summarizer: YandexVideoSummarizer;
+  private readonly summarizer: VideoSummarizer;
   private panel: SummaryDrawerPanel | null = null;
   private ytActionBtn: YouTubeSummaryButtonHandle | null = null;
   private ytMutationObserver: MutationObserver | null = null;
   private ytInjectTimer: ReturnType<typeof setTimeout> | null = null;
   private requestAbortController: AbortController | null = null;
+  private timecodeSeekController?: AbortController;
   private activeVideoKey = "";
   private activeSummaryLang = "en";
   private manualLanguageOverride: string | null = null;
@@ -93,7 +101,7 @@ export class VOTSummarizerController {
   private lastLoadingProgress: Partial<SummaryProgress> = {};
   private lastSummaryData: SummaryResult | null = null;
   private lastErrorMessage: string | null = null;
-  private currentButtonLabel = "Summary (YandexGPT)";
+  private currentButtonLabel = "Summary (AI)";
   private destroyed = false;
 
   private readonly onYouTubeNavigate = () => {
@@ -103,7 +111,7 @@ export class VOTSummarizerController {
 
   constructor(
     videoHandler: VideoHandler,
-    summarizer: YandexVideoSummarizer = sharedVideoSummarizer,
+    summarizer: VideoSummarizer = sharedVideoSummarizer,
   ) {
     this.videoHandler = videoHandler;
     this.summarizer = summarizer;
@@ -129,7 +137,10 @@ export class VOTSummarizerController {
     this.syncForVideoChange();
   }
 
-  private getActiveSubtitleLanguage(): string | null {
+  private getActiveSubtitleDescriptor(): {
+    language?: string;
+    translatedFromLanguage?: string;
+  } | null {
     const overlayView = this.videoHandler.uiManager?.votOverlayView;
     const selectedValues = overlayView?.subtitlesSelect?.selectedValues;
     const selectedValue = selectedValues
@@ -142,9 +153,15 @@ export class VOTSummarizerController {
     if (!Number.isInteger(idx) || idx < 0) {
       return null;
     }
-    const track = this.videoHandler.subtitles?.[idx] as
-      | { language?: string }
-      | undefined;
+    return (
+      (this.videoHandler.subtitles?.[idx] as
+        | { language?: string; translatedFromLanguage?: string }
+        | undefined) ?? null
+    );
+  }
+
+  private getActiveSubtitleLanguage(): string | null {
+    const track = this.getActiveSubtitleDescriptor();
     if (track?.language && track.language !== "auto") {
       return normalizeTargetSummaryLang(track.language);
     }
@@ -291,6 +308,7 @@ export class VOTSummarizerController {
 
   closeFromBridge(): void {
     if (this.destroyed) return;
+    this.timecodeSeekController?.abort();
     this.bridgedOpen = false;
     this.panel?.hide();
     this.syncButtonsUi();
@@ -331,7 +349,7 @@ export class VOTSummarizerController {
       buttonLabel: string;
       buttonTooltip: string;
     }) => {
-      const fullButtonLabel = `${strings.buttonLabel} (YandexGPT)`;
+      const fullButtonLabel = strings.buttonLabel;
       this.currentButtonLabel = fullButtonLabel;
       this.ytActionBtn?.setLabels(strings.buttonLabel, strings.buttonTooltip);
       this.videoHandler.uiManager?.votOverlayView?.votButton?.setButtonLabels?.(
@@ -438,9 +456,11 @@ export class VOTSummarizerController {
         container: portalHost,
         language: targetLang,
         onClose: () => {
+          this.timecodeSeekController?.abort();
           this.syncButtonsUi();
         },
-        onTimecodeClick: (seconds) => this.seekTo(seconds),
+        onTimecodeClick: (seconds, closeAfterSeek) =>
+          this.seekTo(seconds, closeAfterSeek),
         onRetry: () => {
           void this.runSummarization(true);
         },
@@ -510,11 +530,13 @@ export class VOTSummarizerController {
       }
     }
 
-    const ytFromPage = extractYouTubeVideoId(pageUrl);
-    const ytFromVd =
-      (vd?.videoId ? extractYouTubeVideoId(vd.videoId) : null) ??
-      (vd?.url ? extractYouTubeVideoId(vd.url) : null);
-    const ytId = ytFromVd ?? ytFromPage;
+    const ytFromPage = extractYouTubeUrlVideoId(pageUrl);
+    const ytFromVideoUrl = vd?.url ? extractYouTubeUrlVideoId(vd.url) : null;
+    const ytFromVideoId =
+      vd?.videoId && (siteHost === "youtube" || ytFromPage || ytFromVideoUrl)
+        ? extractYouTubeVideoId(vd.videoId)
+        : null;
+    const ytId = ytFromVideoId ?? ytFromVideoUrl ?? ytFromPage;
 
     if (ytId) {
       return {
@@ -555,6 +577,7 @@ export class VOTSummarizerController {
     }
 
     this.activeVideoKey = nextKey;
+    this.timecodeSeekController?.abort();
     this.requestAbortController?.abort();
     this.requestAbortController = null;
     this.isLoading = false;
@@ -587,8 +610,10 @@ export class VOTSummarizerController {
     dispatchGoogleDriveBridgeSync();
   }
 
-  seekTo(seconds: number): void {
-    const targetSeconds = Math.max(0, Number(seconds) || 0);
+  seekTo(seconds: number, closeAfterSeek = false): void {
+    this.timecodeSeekController?.abort();
+    if (!Number.isFinite(seconds)) return;
+    const targetSeconds = Math.max(0, seconds);
     const video = this.videoHandler.video?.isConnected
       ? this.videoHandler.video
       : document.querySelector<HTMLVideoElement>(
@@ -596,14 +621,55 @@ export class VOTSummarizerController {
         );
     if (!video) return;
 
+    let confirmSeek: (() => void) | undefined;
+    if (closeAfterSeek && this.isDrawerOpen()) {
+      const seek = new AbortController();
+      const videoKey = this.activeVideoKey;
+      this.timecodeSeekController = seek;
+      const { signal } = seek;
+      const timeout = globalThis.setTimeout(() => seek.abort(), 5000);
+      signal.addEventListener(
+        "abort",
+        () => {
+          globalThis.clearTimeout(timeout);
+          if (this.timecodeSeekController === seek)
+            this.timecodeSeekController = undefined;
+        },
+        { once: true },
+      );
+
+      confirmSeek = () => {
+        if (
+          signal.aborted ||
+          !video.isConnected ||
+          this.activeVideoKey !== videoKey ||
+          video.seeking ||
+          Math.abs(video.currentTime - targetSeconds) > 0.25
+        )
+          return;
+        seek.abort();
+        if (this.isDrawerOpen()) this.closeFromBridge();
+      };
+      video.addEventListener("seeked", confirmSeek, { signal });
+      video.addEventListener("emptied", () => seek.abort(), { signal });
+      video.addEventListener("error", () => seek.abort(), { signal });
+    }
+
     try {
       video.currentTime = targetSeconds;
+      confirmSeek?.();
+    } catch {
+      this.timecodeSeekController?.abort();
+      return;
+    }
+
+    try {
       const playPromise = video.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => {});
       }
     } catch {
-      // Ignore seek restrictions.
+      // Playback can be blocked even after a successful seek.
     }
   }
 
@@ -631,6 +697,7 @@ export class VOTSummarizerController {
 
       if ((!this.isLoading && matchesRendered) || this.isLoading) {
         this.bridgedOpen = !this.bridgedOpen;
+        if (!this.bridgedOpen) this.timecodeSeekController?.abort();
         this.syncButtonsUi();
         return;
       }
@@ -651,12 +718,14 @@ export class VOTSummarizerController {
       rendered?.language === targetLang
     ) {
       panel.toggle();
+      if (!panel.isOpen()) this.timecodeSeekController?.abort();
       this.syncButtonsUi();
       return;
     }
 
     if (this.isLoading) {
       panel.toggle();
+      if (!panel.isOpen()) this.timecodeSeekController?.abort();
       this.syncButtonsUi();
       return;
     }
@@ -665,17 +734,43 @@ export class VOTSummarizerController {
   }
 
   private async collectVotSubtitles(): Promise<CacheSubtitle[] | undefined> {
-    const existing = this.videoHandler.subtitles;
-    if (Array.isArray(existing) && existing.length > 0) {
-      return existing;
-    }
-    const fromVd = this.videoHandler.videoData?.subtitles as
-      | CacheSubtitle[]
-      | undefined;
-    if (Array.isArray(fromVd) && fromVd.length > 0) {
-      return fromVd;
-    }
-    return undefined;
+    const merged: CacheSubtitle[] = [];
+    const seen = new Set<string>();
+    const proxyCfg = {
+      translateProxyEnabled: this.videoHandler.data?.translateProxyEnabled,
+      proxyWorkerHost: this.videoHandler.data?.proxyWorkerHost,
+      umpBaseUrl: this.videoHandler.data?.umpBaseUrl,
+      proxyServerPreset: this.videoHandler.data?.proxyServerPreset,
+    };
+
+    const append = (list: readonly CacheSubtitle[] | undefined) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (!item || typeof item.url !== "string" || !item.url) continue;
+        const proxiedUrl = proxifyYandexSubtitlesUrl(item.url, proxyCfg);
+        const key = `${item.source}|${item.language}|${item.translatedFromLanguage ?? ""}|${proxiedUrl}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push({
+          ...item,
+          url: proxiedUrl,
+        });
+      }
+    };
+
+    append(this.videoHandler.subtitles as CacheSubtitle[] | undefined);
+    append(collectLiveDomTrackDescriptors(this.videoHandler));
+    append(
+      this.videoHandler.videoData?.subtitles as CacheSubtitle[] | undefined,
+    );
+    append(
+      getSniffedSiteSubtitles(
+        String(this.videoHandler.site?.host || ""),
+        this.videoHandler.videoData?.videoId,
+      ) as CacheSubtitle[] | undefined,
+    );
+
+    return merged.length > 0 ? merged : undefined;
   }
 
   private async runSummarization(forceRetry: boolean): Promise<void> {
@@ -694,14 +789,6 @@ export class VOTSummarizerController {
 
     const strings = await ensureSummaryLocaleStrings(targetLang);
     panel?.setLanguage(targetLang);
-
-    if (!this.videoHandler.videoData?.videoId) {
-      try {
-        this.videoHandler.videoData = await this.videoHandler.getVideoData();
-      } catch {
-        // Handled below if target cannot be resolved.
-      }
-    }
 
     let target = this.resolveVideoTarget();
     if (!target) {
@@ -739,7 +826,6 @@ export class VOTSummarizerController {
     this.syncButtonsUi();
 
     try {
-      let chaptersRendered = false;
       const initialSubs = await this.collectVotSubtitles();
       const vd = this.videoHandler.videoData;
       const translationHelpTerms = Array.isArray(vd?.translationHelp)
@@ -763,71 +849,84 @@ export class VOTSummarizerController {
         Number(this.videoHandler.video?.duration) ||
         undefined;
 
+      const activeTrack = this.getActiveSubtitleDescriptor();
+      const detectedLang =
+        vd?.detectedLanguage && vd.detectedLanguage !== "auto"
+          ? vd.detectedLanguage
+          : undefined;
+      const activeVideo = this.videoHandler.video;
+      const pageUrl = globalThis.location?.href;
+      let subtitleVideoData:
+        | ReturnType<VideoHandler["getVideoData"]>
+        | undefined;
+      const currentVideo = (signal?: AbortSignal) =>
+        !signal?.aborted &&
+        this.videoHandler.video === activeVideo &&
+        globalThis.location?.href === pageUrl &&
+        (!vd?.videoId || this.videoHandler.videoData?.videoId === vd.videoId);
+      const ensureSubtitleVideoData = async (signal?: AbortSignal) => {
+        if (!currentVideo(signal)) return false;
+        if (
+          this.videoHandler.videoData?.videoId &&
+          this.videoHandler.videoData.url
+        )
+          return true;
+        subtitleVideoData ??= this.videoHandler.getVideoData();
+        const loaded = await subtitleVideoData;
+        if (!currentVideo(signal)) return false;
+        this.videoHandler.videoData = loaded;
+        return true;
+      };
+      let subtitleTracks:
+        | ReturnType<typeof discoverSubtitlesForSummary>
+        | undefined;
+      const getSubtitleTracks = async (signal?: AbortSignal) => {
+        if (!(await ensureSubtitleVideoData(signal))) return [];
+        subtitleTracks ??= discoverSubtitlesForSummary(this.videoHandler, {
+          signal,
+          waitForPending: true,
+          includeVotTracks: true,
+        });
+        return subtitleTracks;
+      };
+
       const summaryResult = await this.summarizer.summarizeVideo(
         {
           videoKey: target.videoKey,
           videoUrl: target.videoUrl,
           targetLanguage: targetLang,
+          detectedLanguage: detectedLang,
           fallbackTitle: vd?.title || target.title,
           localizedTitle: vd?.localizedTitle,
           description: vd?.description,
           translationHelpTerms,
           votSubtitles: initialSubs,
-          loadedSubtitleLanguage:
-            vd?.detectedLanguage && vd.detectedLanguage !== "auto"
-              ? vd.detectedLanguage
-              : undefined,
+          loadedSubtitleLanguage: activeTrack?.language || detectedLang,
           loadedSubtitleCues: this.videoHandler.yandexSubtitles?.subtitles,
+          videoElement: this.videoHandler.video,
           videoDurationSec,
           isPrivateCloudVideo: isPrivateCloudSite,
-          fetchOnDemandSubtitles: async () => {
-            try {
-              if (!this.videoHandler.videoData?.videoId) {
-                this.videoHandler.videoData =
-                  await this.videoHandler.getVideoData();
-              }
-              if (this.videoHandler.videoData?.detectedLanguage === "auto") {
-                await this.videoHandler.videoManager?.ensureDetectedLanguageForTranslation?.(
-                  this.videoHandler.videoData,
-                );
-              }
-              await this.videoHandler.loadSubtitles(true);
-              return this.videoHandler.subtitles;
-            } catch {
-              return undefined;
-            }
+          fetchOnDemandSubtitles: getSubtitleTracks,
+          fetchOnDemandSubtitleContent: async (mode = "any", reqSignal) => {
+            const tracks = await getSubtitleTracks(reqSignal);
+            if (!currentVideo(reqSignal)) return undefined;
+            return fetchSubtitlesForSummary(
+              this.videoHandler,
+              mode,
+              reqSignal,
+              tracks,
+            );
           },
-          fetchOnDemandSubtitleContent: () =>
-            fetchSubtitlesForSummary(this.videoHandler),
-          getNeuroSession: this.videoHandler.votClient
-            ? () => this.videoHandler.votClient.getSession("neuroapi")
-            : undefined,
         },
         {
           signal: controller.signal,
           retry: forceRetry,
           onProgress: (progress) => {
-            if (!chaptersRendered && !controller.signal.aborted) {
-              this.bridgedViewMode = "loading";
-              this.lastLoadingProgress = progress;
-              if (!this.isTopFrameSummaryBridgeActive()) {
-                panel?.setLoading(progress);
-              }
-              dispatchGoogleDriveBridgeSync();
-            }
-          },
-          onChaptersReady: (intermediate) => {
             if (controller.signal.aborted) return;
-            chaptersRendered = true;
-            this.isLoading = false;
-            this.isSummaryReady = true;
-            this.bridgedViewMode = "summary";
-            this.lastSummaryData = { ...intermediate };
-            this.lastErrorMessage = null;
-            if (!this.isTopFrameSummaryBridgeActive()) {
-              panel?.renderSummary(intermediate, (sec) => this.seekTo(sec));
-            }
-            this.syncButtonsUi();
+            this.lastLoadingProgress = progress;
+            if (!this.isTopFrameSummaryBridgeActive())
+              panel?.setLoading(progress);
+            dispatchGoogleDriveBridgeSync();
           },
         },
       );
@@ -837,15 +936,10 @@ export class VOTSummarizerController {
       this.isLoading = false;
       this.isSummaryReady = true;
       this.bridgedViewMode = "summary";
-      this.lastSummaryData = { ...summaryResult };
+      this.lastSummaryData = summaryResult;
       this.lastErrorMessage = null;
-
       if (!this.isTopFrameSummaryBridgeActive()) {
-        if (!chaptersRendered) {
-          panel?.renderSummary(summaryResult, (sec) => this.seekTo(sec));
-        } else if (summaryResult.overallTheses.length > 0) {
-          panel?.updateOverview(summaryResult.overallTheses);
-        }
+        panel?.renderSummary(summaryResult);
       }
       this.syncButtonsUi();
     } catch (err) {
@@ -878,6 +972,7 @@ export class VOTSummarizerController {
 
   destroy(): void {
     this.destroyed = true;
+    this.timecodeSeekController?.abort();
     this.requestAbortController?.abort();
     this.requestAbortController = null;
 

@@ -2,7 +2,9 @@ type DebugMethod = (...text: unknown[]) => void;
 
 const noop: DebugMethod = () => {};
 
-const log: DebugMethod = DEBUG_MODE
+const isDebugMode = typeof DEBUG_MODE !== "undefined" && Boolean(DEBUG_MODE);
+
+const log: DebugMethod = isDebugMode
   ? (...text: unknown[]) => {
       console.log(
         "%c[VOT DEBUG]",
@@ -12,7 +14,7 @@ const log: DebugMethod = DEBUG_MODE
     }
   : noop;
 
-const warn: DebugMethod = DEBUG_MODE
+const warn: DebugMethod = isDebugMode
   ? (...text: unknown[]) => {
       console.warn(
         "%c[VOT DEBUG]",
@@ -22,7 +24,7 @@ const warn: DebugMethod = DEBUG_MODE
     }
   : noop;
 
-const error: DebugMethod = DEBUG_MODE
+const error: DebugMethod = isDebugMode
   ? (...text: unknown[]) => {
       console.error(
         "%c[VOT DEBUG]",

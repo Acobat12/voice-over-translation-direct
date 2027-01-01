@@ -1,3 +1,4 @@
+import { AI_CONFIG } from "./aiPipeline";
 import { aliceStorage } from "./aliceStorage";
 
 // Dedicated userscript tab. No direct anonymous WebSocket or credential replay.
@@ -8,6 +9,11 @@ declare function GM_openInTab(
 type Job = { state: string; seq?: number; text?: string; error?: string };
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// The worker waits up to 300 s for Alice's final streaming frame. Keep the
+// client poll alive slightly longer so storage propagation cannot win a race.
+const ALICE_READY_TIMEOUT_MS = 60_000;
+const ALICE_REQUEST_TIMEOUT_MS = 310_000;
 export async function withAliceSession<T>(
   run: (
     request: (prompt: string, signal?: AbortSignal) => Promise<string>,
@@ -51,16 +57,19 @@ export async function withAliceSession<T>(
         active: false,
         insert: true,
       });
-    await wait((v) => v.state === "ready", 60000);
+    await wait((v) => v.state === "ready", ALICE_READY_TIMEOUT_MS);
     return await run(async (prompt, requestSignal) => {
       check();
       if (requestSignal?.aborted) throw new Error("Alice aborted");
-      if (prompt.length > 90000) throw new Error("Alice prompt too long");
+      if (prompt.length > AI_CONFIG.alice.inputChars)
+        throw new Error(
+          `Alice prompt exceeds ${AI_CONFIG.alice.inputChars} chars (${prompt.length})`,
+        );
       const n = ++seq;
       await aliceStorage.set(key, { state: "request", seq: n, prompt });
       const v = await wait(
         (v) => v.seq === n && (v.state === "done" || v.state === "error"),
-        410000,
+        ALICE_REQUEST_TIMEOUT_MS,
         requestSignal,
       );
       if (v.state !== "done" || !v.text?.trim())

@@ -660,21 +660,16 @@ export function mapToMadladLanguageName(rawLang: string): string | null {
 export function resolveLanguageRoutingStrategy(
   fromLang: string,
   toLang: string,
-  options: { experimentalMadlad?: boolean; isPrivateCloudVideo?: boolean } = {},
+  _options: {
+    experimentalMadlad?: boolean;
+    isPrivateCloudVideo?: boolean;
+  } = {},
 ): TranslationRoutingStrategy {
   const fromBase = getBaseLang(fromLang || "ru");
   const toBase = getBaseLang(toLang);
 
   if (fromBase === toBase) {
     return "direct-google";
-  }
-
-  if (
-    options.experimentalMadlad &&
-    !options.isPrivateCloudVideo &&
-    mapToMadladLanguageName(toBase)
-  ) {
-    return "experimental-madlad";
   }
 
   if (SLAVIC_CYRILLIC_SOURCE_LANGS.has(fromBase)) {
@@ -711,19 +706,11 @@ export function resolveProviderChainForLanguage(
   const strategy = resolveLanguageRoutingStrategy(fromLang, toLang, options);
   const canGoogle = Boolean(mapToGoogleLangCode(toLang));
   const canBing = Boolean(mapToBingLangCode(toLang));
-  const canMadlad =
-    Boolean(options.experimentalMadlad) &&
-    !options.isPrivateCloudVideo &&
-    Boolean(mapToMadladLanguageName(toLang));
 
   const chain: TranslationProviderId[] = [];
   const push = (p: TranslationProviderId) => {
     if (!chain.includes(p)) chain.push(p);
   };
-
-  if (canMadlad) {
-    push("madlad-400");
-  }
 
   if (strategy === "direct-yandex") {
     push("yandex-browser-html");

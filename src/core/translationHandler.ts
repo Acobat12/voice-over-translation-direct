@@ -21,6 +21,7 @@ import type {
   DownloadedAudioData,
   DownloadedPartialAudioData,
 } from "../types/audioDownloader";
+import type { YouTubeRestoreMethod } from "../types/translationRecovery";
 import { NEVER_ABORTED_SIGNAL, throwIfAborted } from "../utils/abort";
 import debug from "../utils/debug";
 import { getErrorMessage, isAbortError, makeAbortError } from "../utils/errors";
@@ -156,6 +157,24 @@ type YandexDiskResolvedTarget = {
   title?: string;
 };
 
+type KnownYouTubeTranslation = {
+  videoId: string;
+  responseLang: ResponseLang;
+  translationId: string;
+};
+
+type YouTubeRestoreAttempt = {
+  videoId: string;
+  responseLang: ResponseLang;
+  method: YouTubeRestoreMethod;
+  previousTranslationId?: string;
+  fallbackTranslationId?: string;
+  lastResponseTranslationId?: string;
+  lastStatus?: VideoTranslationStatus;
+  waitingTranslationId?: string;
+  applied?: boolean;
+};
+
 type CachedAudioUpload =
   | {
       key: string;
@@ -234,191 +253,126 @@ export class VOTTranslationHandler {
   private youtubeServerPollRetryAttempt = 0;
   private youtubeFailedAudioSignalUrl?: string;
   private activeYandexDiskResolvedVideoData?: VideoData;
-  private reprocessYouTubeVideoId?: string;
-  private reprocessYouTubePhase?: "kick" | "after-audio-request";
-  private reprocessYouTubeStrategyIndex = 0;
+  private youTubeRestore?: YouTubeRestoreAttempt;
+  private lastYouTubeResponse?: KnownYouTubeTranslation;
+  private lastAppliedYouTubeTranslation?: KnownYouTubeTranslation & {
+    requestLang: RequestLang;
+    restoreMethod?: YouTubeRestoreMethod;
+  };
 
-  private static readonly YOUTUBE_REPROCESS_STRATEGIES = [
-    // Index 0 is intentionally the exact legacy restore request shape.
-    {
-      name: "original +300 / stream",
-      durationOffset: 300,
-      wasStream: true,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "baseline",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "forceSourceLang=true",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: true,
-    },
-    {
-      name: "bypassCache=true",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: true,
-      forceSourceLang: false,
-    },
-    {
-      name: "wasStream=true",
-      durationOffset: 0,
-      wasStream: true,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "duration=0",
-      durationAbsolute: 0,
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "duration=1",
-      durationAbsolute: 1,
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "duration=30",
-      durationAbsolute: 30,
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "duration=310",
-      durationAbsolute: 310,
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "duration=3600",
-      durationAbsolute: 3600,
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-    },
-    {
-      name: "url:youtube:short",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-      urlVariant: "short",
-    },
-    {
-      name: "url:youtube:embed",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-      urlVariant: "embed",
-    },
-    {
-      name: "url:feature=shared",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-      urlVariant: "feature-shared",
-    },
-    {
-      name: "url:app=desktop",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: false,
-      forceSourceLang: false,
-      urlVariant: "app-desktop",
-    },
-    {
-      name: "matrix: stream+bypass",
-      durationOffset: 0,
-      wasStream: true,
-      bypassCache: true,
-      forceSourceLang: false,
-    },
-    {
-      name: "matrix: force+stream",
-      durationOffset: 0,
-      wasStream: true,
-      bypassCache: false,
-      forceSourceLang: true,
-    },
-    {
-      name: "matrix: force+bypass",
-      durationOffset: 0,
-      wasStream: false,
-      bypassCache: true,
-      forceSourceLang: true,
-    },
-    {
-      name: "matrix: force+stream+bypass",
-      durationOffset: 0,
-      wasStream: true,
-      bypassCache: true,
-      forceSourceLang: true,
-    },
-  ] as const;
-
-  private getYouTubeReprocessStrategy() {
-    return VOTTranslationHandler.YOUTUBE_REPROCESS_STRATEGIES[
-      Math.min(
-        this.reprocessYouTubeStrategyIndex,
-        VOTTranslationHandler.YOUTUBE_REPROCESS_STRATEGIES.length - 1,
-      )
-    ];
+  enableYouTubeReprocessOnce(
+    videoId: string,
+    responseLang: ResponseLang,
+    method: YouTubeRestoreMethod,
+  ): () => void {
+    const matches = (entry?: KnownYouTubeTranslation) =>
+      entry?.videoId === videoId && entry.responseLang === responseLang;
+    const applied = this.lastAppliedYouTubeTranslation;
+    const previousResponse = this.lastYouTubeResponse;
+    const attempt: YouTubeRestoreAttempt = {
+      videoId,
+      responseLang,
+      method,
+      previousTranslationId: matches(applied)
+        ? applied?.translationId
+        : undefined,
+      fallbackTranslationId: matches(previousResponse)
+        ? previousResponse?.translationId
+        : undefined,
+    };
+    this.youTubeRestore = attempt;
+    return () => {
+      if (this.youTubeRestore === attempt) {
+        this.cancelYouTubeReprocess("restore action ended");
+      }
+    };
   }
 
-  enableYouTubeReprocessOnce(videoId: string, strategyIndex = 0): void {
-    this.reprocessYouTubeVideoId = videoId;
-    this.reprocessYouTubePhase = "kick";
-    this.reprocessYouTubeStrategyIndex = Math.max(
-      0,
-      Math.min(
-        strategyIndex,
-        VOTTranslationHandler.YOUTUBE_REPROCESS_STRATEGIES.length - 1,
-      ),
-    );
-    debug.log("[FORK][restore-translation] enabled", {
+  private getYouTubeRestore(videoId: string, responseLang: ResponseLang) {
+    const restore = this.youTubeRestore;
+    return restore?.videoId === videoId && restore.responseLang === responseLang
+      ? restore
+      : undefined;
+  }
+
+  prepareYouTubeRestore(
+    videoId: string,
+    responseLang: ResponseLang,
+    cachedTranslationId?: string,
+  ): boolean {
+    const restore = this.getYouTubeRestore(videoId, responseLang);
+    if (!restore) return false;
+    restore.previousTranslationId ??=
+      cachedTranslationId ?? restore.fallbackTranslationId;
+    console.info("[FORK][restore-translation] started", {
       videoId,
-      phase: this.reprocessYouTubePhase,
+      method: restore.method,
+      oldTranslationId: restore.previousTranslationId ?? null,
+    });
+    return true;
+  }
+
+  recordAppliedYouTubeTranslation(
+    videoId: string,
+    requestLang: RequestLang,
+    responseLang: ResponseLang,
+    translationId?: string,
+  ): void {
+    const restore = this.getYouTubeRestore(videoId, responseLang);
+    const previousMethod = this.getYouTubeRefreshMethod(
+      videoId,
+      requestLang,
+      responseLang,
+    );
+    this.lastAppliedYouTubeTranslation = translationId
+      ? {
+          videoId,
+          requestLang,
+          responseLang,
+          translationId,
+          restoreMethod: restore?.method ?? previousMethod,
+        }
+      : undefined;
+    if (!restore) return;
+    restore.applied = true;
+    console.info("[FORK][restore-translation] audio applied", {
+      videoId,
+      method: restore.method,
+      oldTranslationId: restore.previousTranslationId ?? null,
+      newTranslationId: translationId ?? null,
+      idChanged:
+        restore.previousTranslationId && translationId
+          ? restore.previousTranslationId !== translationId
+          : null,
     });
   }
 
-  isYouTubeReprocessActive(videoId?: string): boolean {
-    return Boolean(videoId && this.reprocessYouTubeVideoId === videoId);
+  private getYouTubeRefreshMethod(
+    videoId: string,
+    requestLang: RequestLang,
+    responseLang: ResponseLang,
+  ): YouTubeRestoreMethod | undefined {
+    const applied = this.lastAppliedYouTubeTranslation;
+    return this.videoHandler.isRefreshingTranslation &&
+      applied?.videoId === videoId &&
+      applied.requestLang === requestLang &&
+      applied.responseLang === responseLang
+      ? applied.restoreMethod
+      : undefined;
   }
 
   cancelYouTubeReprocess(reason = "cancelled"): void {
-    this.finishYouTubeReprocess(reason);
-  }
-
-  private finishYouTubeReprocess(reason: string): void {
-    if (!this.reprocessYouTubeVideoId) return;
-    debug.log("[FORK][restore-translation] disabled", {
-      videoId: this.reprocessYouTubeVideoId,
-      reason,
-    });
-    this.reprocessYouTubeVideoId = undefined;
-    this.reprocessYouTubePhase = undefined;
-    this.reprocessYouTubeStrategyIndex = 0;
+    const restore = this.youTubeRestore;
+    this.youTubeRestore = undefined;
+    if (restore && !restore.applied) {
+      console.info("[FORK][restore-translation] ended without applying audio", {
+        videoId: restore.videoId,
+        method: restore.method,
+        oldTranslationId: restore.previousTranslationId ?? null,
+        lastResponseTranslationId: restore.lastResponseTranslationId ?? null,
+        reason,
+      });
+    }
   }
 
   constructor(videoHandler: VideoHandler) {
@@ -2788,18 +2742,6 @@ export class VOTTranslationHandler {
     clearTimeout(this.videoHandler.autoRetry);
     this.finishDownloadSuccess();
 
-    // Экспериментальный тест повторного перевода: для YouTube явно принудительно
-    // задаём выбранный исходный язык через `forceSourceLang`, чтобы проверить,
-    // создаст ли Яндекс перевод для другой языковой пары.
-    //
-    // В тестах выяснилось, что для `en` Яндекс Браузер повторный перевод
-    // таким способом не создаёт, поэтому `en` исключён.
-    //
-    // Для других исходных языков используется `forceSourceLang: true`,
-    // чтобы Яндекс обрабатывал фактически выбранную языковую пару.
-    // На данный момент повторный перевод удалось подтвердить только для
-    // `de → ru` и `fr → ru`.
-
     // A validator may replace an unsupported original with a concrete supported
     // YouTube dub after the caller has already captured requestLang (e.g. pt).
     // Do not let that stale argument reach Yandex or any audio downloader.
@@ -2835,12 +2777,24 @@ export class VOTTranslationHandler {
       }
     }
 
-    const forceSameYouTubeSourceLang = false;
-
-    const requestLangForApi = this.videoHandler.getRequestLangForTranslation(
-      requestLang,
-      responseLang,
-    );
+    const restore = this.getYouTubeRestore(videoData.videoId, responseLang);
+    const restoreMethod =
+      restore?.method ??
+      this.getYouTubeRefreshMethod(
+        videoData.videoId,
+        requestLang,
+        responseLang,
+      );
+    const legacyRestore = restoreMethod === "legacy";
+    const forceSourceLang = restoreMethod === "selected-language";
+    // Keep a concrete language for the audio downloader while the API detects independently.
+    const requestLangForApi =
+      restoreMethod === "auto-language"
+        ? "auto"
+        : this.videoHandler.getRequestLangForTranslation(
+            requestLang,
+            responseLang,
+          );
 
     debug.log(
       videoData,
@@ -2878,37 +2832,10 @@ export class VOTTranslationHandler {
 
     let requestVideoData = this.prepareRegularTranslationSource(videoData);
 
-    const reprocessCurrentYouTube =
-      this.isYouTubeTranslationRequest(requestVideoData) &&
-      this.isYouTubeReprocessActive(requestVideoData.videoId);
-    const reprocessStrategy = reprocessCurrentYouTube
-      ? this.getYouTubeReprocessStrategy()
-      : undefined;
-    if (reprocessStrategy) {
-      let strategyUrl = requestVideoData.url;
-      if (
-        "urlVariant" in reprocessStrategy &&
-        reprocessStrategy.urlVariant &&
-        requestVideoData.videoId
-      ) {
-        const id = encodeURIComponent(requestVideoData.videoId);
-        const watch = `https://www.youtube.com/watch?v=${id}`;
-        if (reprocessStrategy.urlVariant === "short")
-          strategyUrl = `https://youtu.be/${id}`;
-        else if (reprocessStrategy.urlVariant === "embed")
-          strategyUrl = `https://www.youtube.com/embed/${id}`;
-        else if (reprocessStrategy.urlVariant === "feature-shared")
-          strategyUrl = `${watch}&feature=shared`;
-        else if (reprocessStrategy.urlVariant === "app-desktop")
-          strategyUrl = `${watch}&app=desktop`;
-      }
+    if (legacyRestore) {
       requestVideoData = {
         ...requestVideoData,
-        url: strategyUrl,
-        duration:
-          "durationAbsolute" in reprocessStrategy
-            ? reprocessStrategy.durationAbsolute
-            : requestVideoData.duration + reprocessStrategy.durationOffset,
+        duration: requestVideoData.duration + 300,
       };
     }
 
@@ -2923,9 +2850,7 @@ export class VOTTranslationHandler {
       this.translationRequestStateUrl = this.activeTranslationUrl;
     }
 
-    const translationLangKey = `${requestLangForApi}:${responseLang}:${
-      forceSameYouTubeSourceLang ? "forced-same-lang" : "normal"
-    }`;
+    const translationLangKey = `${requestLangForApi}:${responseLang}:${restoreMethod ?? "normal"}`;
     if (
       this.translationRequestStateLangKey !== undefined &&
       this.translationRequestStateLangKey !== translationLangKey
@@ -2978,14 +2903,9 @@ export class VOTTranslationHandler {
           const useMinimalYouTubePollingPayload = false;
           const extraOpts = {
             useLivelyVoice,
-            ...(reprocessStrategy
-              ? {
-                  wasStream: reprocessStrategy.wasStream,
-                  bypassCache: reprocessStrategy.bypassCache,
-                  forceSourceLang: reprocessStrategy.forceSourceLang,
-                }
+            ...(restoreMethod
+              ? { wasStream: legacyRestore, forceSourceLang }
               : {}),
-            ...(forceSameYouTubeSourceLang ? { forceSourceLang: true } : {}),
             videoTitle:
               requestVideoData.title ??
               this.videoHandler.videoData?.title ??
@@ -2999,12 +2919,9 @@ export class VOTTranslationHandler {
             duration: requestVideoData.duration,
             requestLang: requestLangForApi,
             responseLang,
-            forceSameYouTubeSourceLang,
-            forceSourceLang: forceSameYouTubeSourceLang,
-            wasStream: reprocessStrategy?.wasStream ?? false,
-            bypassCache: reprocessStrategy?.bypassCache ?? false,
-            reprocessStrategy: reprocessStrategy?.name,
-            reprocessCurrentYouTube,
+            forceSourceLang,
+            wasStream: legacyRestore,
+            reprocessStrategy: restoreMethod,
             translationHelpCount: translationHelp?.length ?? 0,
             useLivelyVoice,
             allowFailedAudioSignal,
@@ -3091,6 +3008,46 @@ export class VOTTranslationHandler {
         throw new Error("Failed to get translation response");
       }
 
+      throwIfAborted(signal);
+      if (restore && this.youTubeRestore !== restore) return null;
+
+      const isYouTubeRequest =
+        this.isYouTubeTranslationRequest(requestVideoData);
+      const responseTranslationId =
+        String(res.translationId ?? "").trim() || undefined;
+      if (restore) {
+        const lastId = restore.lastResponseTranslationId;
+        if (
+          restore.lastStatus !== res.status ||
+          lastId !== responseTranslationId
+        ) {
+          console.info("[FORK][restore-translation] server response", {
+            videoId: restore.videoId,
+            method: restore.method,
+            status: VideoTranslationStatus[res.status],
+            oldTranslationId: restore.previousTranslationId ?? null,
+            newTranslationId: responseTranslationId ?? null,
+            idChanged:
+              restore.previousTranslationId && responseTranslationId
+                ? restore.previousTranslationId !== responseTranslationId
+                : null,
+            previousResponseId: lastId ?? null,
+            responseIdChanged:
+              lastId && responseTranslationId
+                ? lastId !== responseTranslationId
+                : null,
+          });
+          restore.lastStatus = res.status;
+          restore.lastResponseTranslationId = responseTranslationId;
+        }
+      } else if (isYouTubeRequest && responseTranslationId) {
+        this.lastYouTubeResponse = {
+          videoId: videoData.videoId,
+          responseLang,
+          translationId: responseTranslationId,
+        };
+      }
+
       debug.log("Translate video result", res);
       console.log("[FORK] host:", this.videoHandler.site.host);
       console.log("[FORK] status:", res.status);
@@ -3144,22 +3101,28 @@ export class VOTTranslationHandler {
       throwIfAborted(signal);
 
       if (isCompletedTranslationResponse(res)) {
-        if (reprocessCurrentYouTube) {
-          // Do not silently turn "Restore translation" into ordinary playback. If the
-          // reprocess kick itself is answered with a completed cached translation,
-          // stop here instead of returning the old MP3 to the player.
-          this.finishYouTubeReprocess(
-            "server returned cached FINISHED during explicit reprocess",
-          );
-          console.warn(
-            "[FORK][restore-translation] server returned FINISHED instead of AUDIO_REQUESTED; cached audio will not be played",
+        if (
+          restore &&
+          responseTranslationId &&
+          responseTranslationId === restore.previousTranslationId &&
+          responseTranslationId !== restore.waitingTranslationId &&
+          this.handledAudioRequestKey !==
+            `${this.activeTranslationUrl ?? ""}:${responseTranslationId}`
+        ) {
+          console.info(
+            "[FORK][restore-translation] existing translation returned",
             {
-              videoId: requestVideoData.videoId,
-              translationId: res.translationId,
+              videoId: restore.videoId,
+              method: restore.method,
+              oldTranslationId: responseTranslationId,
+              newTranslationId: responseTranslationId,
+              idChanged: false,
             },
           );
-          this.resetTranslationRequestState(
-            "explicit reprocess did not enter AUDIO_REQUESTED",
+          this.resetTranslationRequestState("already finished translation");
+          await this.videoHandler.updateTranslationErrorMsg(
+            localizationProvider.get("restoreTranslationUnchanged"),
+            signal,
           );
           return null;
         }
@@ -3168,8 +3131,6 @@ export class VOTTranslationHandler {
         return { ...res, usedLivelyVoice: useLivelyVoice };
       }
 
-      const isYouTubeRequest =
-        this.isYouTubeTranslationRequest(requestVideoData);
       const isYouTubeIntermediateStatus =
         isYouTubeRequest &&
         (res.status === VideoTranslationStatus.AUDIO_REQUESTED ||
@@ -3198,25 +3159,13 @@ export class VOTTranslationHandler {
           });
       };
 
-      // Keep the explicit YouTube reprocess active through AUDIO_REQUESTED so
-      // the recursive request after source-audio upload repeats realDuration+300 and
-      // wasStream=true. Finish the one-shot only after the server advances to
-      // WAITING/LONG_WAITING; subsequent polling then uses the real duration
-      // with wasStream omitted.
-      const reprocessEnteredWaiting =
-        reprocessCurrentYouTube &&
-        (res.status === VideoTranslationStatus.WAITING ||
-          res.status === VideoTranslationStatus.LONG_WAITING);
-      if (reprocessEnteredWaiting) {
-        this.finishYouTubeReprocess(
-          `server entered waiting after explicit reprocess (status ${res.status})`,
-        );
-      }
-
       if (
         res.status === VideoTranslationStatus.WAITING ||
         res.status === VideoTranslationStatus.LONG_WAITING
       ) {
+        if (restore && responseTranslationId) {
+          restore.waitingTranslationId = responseTranslationId;
+        }
         this.videoHandler.hadAsyncWait = true;
         updateProcessingUi();
 
@@ -3248,26 +3197,10 @@ export class VOTTranslationHandler {
       // pending, which previously stopped the chain before Start audio download.
       // AUDIO_REQUESTED is also the normal server path for a YouTube video that
       // has never been translated. Therefore ordinary Standard/Lively translation
-      // must be allowed to upload the requested source audio. The explicit restore
-      // action remains separate: only it changes duration to realDuration+300 and
-      // uses wasStream=true to force recovery of an existing broken translation.
+      // must be allowed to upload the requested source audio.
       const canUploadRequestedAudio =
         res.status === VideoTranslationStatus.AUDIO_REQUESTED &&
         this.videoHandler.canUploadAudioForCurrentSite();
-
-      if (
-        reprocessCurrentYouTube &&
-        res.status === VideoTranslationStatus.AUDIO_REQUESTED
-      ) {
-        this.reprocessYouTubePhase = "after-audio-request";
-        debug.log(
-          "[FORK][restore-translation] AUDIO_REQUESTED reached; keeping realDuration+300",
-          {
-            videoId: requestVideoData.videoId,
-            translationId: res.translationId,
-          },
-        );
-      }
 
       if (canUploadRequestedAudio) {
         updateProcessingUi();

@@ -8,6 +8,12 @@ import {
   getYouTubeAudioMetadata,
   YOUTUBE_VOT_SOURCE_LANGUAGES,
 } from "../audioDownloader/strategies/youtubeAudioMetadata";
+import {
+  deriveUmpOriginFromStorage,
+  getActiveUmpOrigin,
+  isCanonicalUmpMediaUrl,
+  parseCanonicalUmpMediaUrl,
+} from "../config/umpConfig";
 import { localizationProvider } from "../localization/localizationProvider";
 import debug from "../utils/debug";
 import { GM_fetch } from "../utils/gm";
@@ -949,6 +955,10 @@ export class VOTVideoManager {
       subtitles?: RuntimeVideoData["subtitles"];
     };
 
+    const activeUmpOrigin = getActiveUmpOrigin(
+      deriveUmpOriginFromStorage(this.videoHandler.data),
+    );
+
     try {
       rawVideoData = this.shouldUseRuntimeYouTubeHelper()
         ? this.buildRuntimeYouTubeVideoData()
@@ -956,7 +966,8 @@ export class VOTVideoManager {
             fetchFn: GM_fetch,
             video: this.videoHandler.video,
             language: localizationProvider.lang,
-          });
+            ...(activeUmpOrigin ? { umpBaseUrl: activeUmpOrigin } : {}),
+          } as Parameters<typeof getVideoData>[1]);
     } catch (error) {
       rawVideoDataError = error;
       console.warn(
@@ -1006,19 +1017,14 @@ export class VOTVideoManager {
       isStream = false,
     } = rawVideoData;
     if (this.videoHandler.site.host === "cloudmailru") {
-      let registeredMediaUrl: URL;
-      try {
-        registeredMediaUrl = new URL(String(url || ""));
-      } catch {
-        throw new Error(
-          "Cloud Mail.ru: UMP registration returned no valid URL",
-        );
-      }
+      const parsedUmp = parseCanonicalUmpMediaUrl(String(url || ""), [
+        activeUmpOrigin,
+      ]);
       if (
         host !== "cloudmailru" ||
         !videoId ||
-        registeredMediaUrl.origin !== "https://media-proxy.mooo.com" ||
-        !registeredMediaUrl.pathname.startsWith("/media/cloudmailru/")
+        !parsedUmp ||
+        parsedUmp.siteId !== "cloudmailru"
       ) {
         throw new Error(
           "Cloud Mail.ru: helper did not return a registered UMP media URL",
@@ -1069,7 +1075,11 @@ export class VOTVideoManager {
       this.videoHandler.site.host === "youtube" && youtubeFallbackVideoId
         ? YoutubeHelper.getCanonicalVideoUrl(youtubeFallbackVideoId)
         : undefined;
+    const isRegisteredUmpUrl = isCanonicalUmpMediaUrl(String(url || ""), [
+      activeUmpOrigin,
+    ]);
     const shouldUseDomFallback =
+      !isRegisteredUmpUrl &&
       this.videoHandler.site.host !== "cloudmailru" &&
       (this.videoHandler.site.host === "custom" ||
         Boolean(rawVideoDataError) ||

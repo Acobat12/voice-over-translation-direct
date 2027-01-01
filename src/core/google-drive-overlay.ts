@@ -5,10 +5,6 @@ import {
   normalizeTargetSummaryLang,
 } from "../summarizer/i18n";
 import {
-  type NeuroDiagnosticAction,
-  neuroDiagnosticsEnabled,
-} from "../summarizer/neuroDiagnostics";
-import {
   CHEVRON_ICON,
   MENU_ICON,
   PIP_ICON_SVG,
@@ -526,8 +522,7 @@ type GoogleDriveActiveSummarizer = {
   toggleOrSummarize?: () => Promise<void>;
   closeFromBridge?: () => void;
   retryFromBridge?: () => Promise<void>;
-  runNeuroDiagnostic?: (action: NeuroDiagnosticAction) => Promise<void>;
-  seekTo?: (seconds: number) => void;
+  seekTo?: (seconds: number, closeAfterSeek?: boolean) => void;
   onDrawerLanguageSelected?: (langCode: string) => void;
 };
 
@@ -638,6 +633,7 @@ async function executeBridgeCommand(
   command: GoogleDriveBridgeCommand,
   mode?: "standard" | "lively",
   value?: string | number | boolean,
+  closeAfterSeek = false,
 ): Promise<void> {
   const handler = getActiveGoogleDriveHandler();
   const uiManager = handler?.uiManager;
@@ -680,7 +676,7 @@ async function executeBridgeCommand(
   }
 
   if (command === "summary-seek" && typeof value === "number") {
-    handler?.summarizerController?.seekTo?.(value);
+    handler?.summarizerController?.seekTo?.(value, closeAfterSeek);
     return;
   }
 
@@ -690,16 +686,6 @@ async function executeBridgeCommand(
       : await wakeAndWaitForGoogleDriveHandler();
     resolvedHandler?.summarizerController?.onDrawerLanguageSelected?.(value);
     postBridgeStateToParent();
-    return;
-  }
-
-  if (
-    neuroDiagnosticsEnabled &&
-    (command === "summary-neuro-reduce" || command === "summary-neuro-save")
-  ) {
-    await handler?.summarizerController?.runNeuroDiagnostic?.(
-      command === "summary-neuro-reduce" ? "reduce" : "save",
-    );
     return;
   }
 
@@ -715,7 +701,7 @@ async function executeBridgeCommand(
       const strings = getSummaryLocaleStrings(lang);
       fallbackSummarySnapshot = {
         railState: "off",
-        buttonLabel: `${strings.buttonLabel} (YandexGPT)`,
+        buttonLabel: strings.buttonLabel,
         open: true,
         language: lang,
         viewMode: "error",
@@ -869,9 +855,6 @@ function handleTopFrameBridgeMessage(event: MessageEvent<unknown>): void {
     command === "summary-toggle" ||
     command === "summary-close" ||
     command === "summary-retry" ||
-    (neuroDiagnosticsEnabled &&
-      (command === "summary-neuro-reduce" ||
-        command === "summary-neuro-save")) ||
     command === "summary-seek" ||
     command === "summary-set-language" ||
     command === "request-state" ||
@@ -900,6 +883,7 @@ function handleTopFrameBridgeMessage(event: MessageEvent<unknown>): void {
         typeof value === "boolean"
         ? value
         : undefined,
+      command === "summary-seek" && payload.closeAfterSeek === true,
     ).finally(() => {
       globalThis.setTimeout(() => {
         scheduleSyncAndShow();
@@ -951,7 +935,7 @@ function ensureGoogleDriveProxyControls(
     const summaryButton = createProxyButton(
       "summary",
       SUMMARY_SPARKLES_ICON,
-      "Пересказ (YandexGPT)",
+      "Пересказ (AI)",
     );
     const pipButton = createProxyButton(
       "pip",
@@ -1080,7 +1064,7 @@ function syncProxyControlsState(
   proxyControls.summaryButton.dataset.state = summaryState;
   proxyControls.summaryButton.setAttribute(
     "aria-label",
-    summarySource?.getAttribute("aria-label") || "Пересказ (YandexGPT)",
+    summarySource?.getAttribute("aria-label") || "Пересказ (AI)",
   );
   proxyControls.summaryButton.classList.toggle(
     "is-active",

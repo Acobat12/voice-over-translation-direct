@@ -20,13 +20,15 @@ const LOCALE_STORAGE_KEYS: readonly LocaleStorageKey[] = [
 ];
 const DEFAULT_LOCALE: FlatPhrases = toFlatObj(rawDefaultLocale);
 const BUNDLED_LOCALE_BY_LANG: Record<string, FlatPhrases> = (() => {
-  const modules = import.meta.glob<Record<string, unknown>>(
-    "./locales/*.json",
-    {
+  let modules: Record<string, Record<string, unknown>> = {};
+  try {
+    modules = import.meta.glob<Record<string, unknown>>("./locales/*.json", {
       eager: true,
       import: "default",
-    },
-  );
+    });
+  } catch {
+    modules = {};
+  }
   const map: Record<string, FlatPhrases> = {};
 
   for (const [path, locale] of Object.entries(modules)) {

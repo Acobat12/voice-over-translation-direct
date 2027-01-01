@@ -4,6 +4,8 @@ import { YANDEX_TTL_MS } from "../../core/cacheManager";
 import {
   discardForkAudio,
   forgetForkAudio,
+  getForkAudioTranslationId,
+  invalidateForkAudio,
   lookupForkAudio,
   rememberForkAudio,
 } from "../../core/forkAudioEngine";
@@ -1330,16 +1332,26 @@ async function requestAndApplyTranslationWithoutCache(
     ),
   ]);
   const signal = self.actionsAbortController.signal;
+  const isYouTube = self.site.host === "youtube";
+  const restoring =
+    isYouTube &&
+    self.translationHandler.prepareYouTubeRestore(
+      options.actionContext.videoId,
+      options.responseLang,
+      getForkAudioTranslationId(alias),
+    );
   let cachedApplied = false;
-  const cached = await lookupForkAudio(alias, signal, () => {
-    forgetForkAudio(alias);
-    if (cachedApplied && !self.isActionStale(options.actionContext))
-      void self
-        .refreshTranslationAudio()
-        .catch((error) =>
-          console.warn("[FORK][AudioCache] recovery failed", error),
-        );
-  });
+  const cached = restoring
+    ? null
+    : await lookupForkAudio(alias, signal, () => {
+        forgetForkAudio(alias);
+        if (cachedApplied && !self.isActionStale(options.actionContext))
+          void self
+            .refreshTranslationAudio()
+            .catch((error) =>
+              console.warn("[FORK][AudioCache] recovery failed", error),
+            );
+      });
   if (cached) {
     try {
       if (self.isActionStale(options.actionContext)) return null;
@@ -1347,6 +1359,14 @@ async function requestAndApplyTranslationWithoutCache(
       if (self.isActionStale(options.actionContext)) return null;
       if (self.audioPlayer.player.hasLocalCache) {
         cachedApplied = true;
+        if (isYouTube) {
+          self.translationHandler.recordAppliedYouTubeTranslation(
+            options.actionContext.videoId,
+            options.requestLang,
+            options.responseLang,
+            cached.translationId,
+          );
+        }
         return cached;
       }
     } catch (error) {
@@ -1370,16 +1390,28 @@ async function requestAndApplyTranslationWithoutCache(
     },
     actionContext: options.actionContext,
     isActionStale: (ctx) => self.isActionStale(ctx),
-    updateTranslation: (url, ctx) => self.updateTranslation(url, ctx),
+    updateTranslation: (url, ctx) =>
+      self.updateTranslation(url, ctx, restoring),
     scheduleTranslationRefresh: () => self.scheduleTranslationRefresh(),
   });
   if (!translateRes) return null;
-  if (!self.isActionStale(options.actionContext))
+  if (!self.isActionStale(options.actionContext)) {
+    if (restoring) forgetForkAudio(alias);
     rememberForkAudio(
       alias,
       self.audioPlayer.player.src,
       translateRes.usedLivelyVoice,
+      translateRes.translationId,
     );
+    if (isYouTube) {
+      self.translationHandler.recordAppliedYouTubeTranslation(
+        options.actionContext.videoId,
+        options.requestLang,
+        options.responseLang,
+        translateRes.translationId,
+      );
+    }
+  }
 
   const subsCacheKey = self.videoData
     ? self.getSubtitlesCacheKey(
@@ -1455,6 +1487,7 @@ export function proxifyAudio(this: VideoHandler, audioUrl: string): string {
   const proxiedAudioUrl = proxifyYandexAudioUrl(audioUrl, {
     translateProxyEnabled: this.data?.translateProxyEnabled,
     proxyWorkerHost: this.data?.proxyWorkerHost,
+    umpBaseUrl: this.data?.umpBaseUrl,
     proxyServerPreset: this.data?.proxyServerPreset,
   });
   if (proxiedAudioUrl !== audioUrl) {
@@ -1495,6 +1528,7 @@ export async function handleProxySettingsChanged(
 export function isMultiMethodS3(this: VideoHandler, url: string): boolean {
   return isYandexAudioUrlOrProxy(url, {
     proxyWorkerHost: this.data?.proxyWorkerHost,
+    umpBaseUrl: this.data?.umpBaseUrl,
     proxyServerPreset: this.data?.proxyServerPreset,
   });
 }
@@ -1783,6 +1817,7 @@ export async function updateTranslation(
   this: VideoHandler,
   audioUrl: string,
   actionContext?: ActionContext,
+  refreshCachedAudio = false,
 ): Promise<void> {
   await this.waitForPendingStopTranslate();
   if (this.isActionStale(actionContext)) return;
@@ -1847,6 +1882,10 @@ export async function updateTranslation(
 
   this.externalTranslationSourceUrl = null;
 
+  if (refreshCachedAudio) {
+    await invalidateForkAudio(nextAudioUrl);
+    if (this.isActionStale(actionContext)) return;
+  }
   let applyResult = await applyTranslationSource(
     this,
     nextAudioUrl,
@@ -1872,6 +1911,9 @@ export async function updateTranslation(
           directUrl,
           actionContext,
         );
+        if (refreshCachedAudio && !this.isActionStale(actionContext)) {
+          await invalidateForkAudio(validatedDirectUrl);
+        }
         if (this.isActionStale(actionContext)) {
           await rollbackStaleAppliedSourceIfStillCurrent(
             this,

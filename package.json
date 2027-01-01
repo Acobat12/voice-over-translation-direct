@@ -35,6 +35,7 @@
     "test:unit:watch": "bun test --watch",
     "test:ui": "vite build --config vite.test-ui.config.ts",
     "repair:vot-node-modules": "node ./scripts/repair-vot-node-modules.mjs",
+    "postinstall": "node ./scripts/repair-vot-node-modules.mjs",
     "build": "vite build --config vite.config.ts",
     "build:min": "vite build --mode minify --config vite.config.ts",
     "build:all": "npx run-p build build:min",

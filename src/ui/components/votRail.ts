@@ -142,12 +142,12 @@ export default class VOTRail {
       "vot-summary-button",
     ]);
     UI.makeButtonLike(summaryButton, {
-      ariaLabel: "Пересказ (YandexGPT)",
+      ariaLabel: "Пересказ (AI)",
     });
     summaryButton.dataset.summaryState = "off";
     summaryButton.setAttribute("aria-pressed", "false");
     render(SUMMARY_SPARKLES_ICON, summaryButton);
-    summaryButton.setAttribute("title", "Пересказ (YandexGPT)");
+    summaryButton.setAttribute("title", "Пересказ (AI)");
 
     const pipButton = UI.createEl("vot-block", [
       "vot-rail-button",

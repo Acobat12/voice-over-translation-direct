@@ -1,5 +1,5 @@
 /* ==========================================================================
-   YandexGPT Video Summarizer Drawer & YouTube Action Bar Button Styles
+   AI Video Summary Drawer & YouTube Action Bar Button Styles
    ========================================================================== */
 
 :root {
@@ -170,6 +170,59 @@ html:not([dark]):has(ytd-app) {
 
 .yt-summary-drawer-header:active {
   cursor: grabbing;
+}
+
+.yt-summary-seek-option {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--yts-border);
+  color: var(--yts-text-primary);
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.yt-summary-seek-option input {
+  appearance: none;
+  position: relative;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--yts-text-secondary, #777);
+  border-radius: 999px;
+  background-color: var(--yts-surface, #212121);
+  cursor: inherit;
+}
+
+.yt-summary-seek-option input::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: var(--yts-text-secondary, #aaa);
+}
+
+.yt-summary-seek-option input:checked {
+  border-color: var(--yts-accent, #fc3f1d);
+  background-color: var(--yts-accent, #fc3f1d);
+}
+
+.yt-summary-seek-option input:checked::before {
+  inset-inline-start: 19px;
+  background-color: #fff;
+}
+
+.yt-summary-seek-option input:focus-visible {
+  outline: 2px solid var(--yts-text-primary, #fff);
+  outline-offset: 3px;
 }
 
 .yt-summary-header-title {
@@ -368,16 +421,16 @@ html:not([dark]):has(ytd-app) {
 }
 
 /* Short overview uses the same palette as the existing summary panel. */
+.yt-summary-brief-card,
+.yt-summary-overview-card {
+  border-radius: 10px;
+  margin-bottom: 4px;
+  min-width: 0;
+}
+
 .yt-summary-brief-card {
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--yts-border);
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 4px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
 }
 
 .yt-summary-brief-title {
@@ -403,80 +456,65 @@ html:not([dark]):has(ytd-app) {
   );
   border: 1px solid rgba(252, 63, 29, 0.25);
   border-inline-start: 3px solid var(--yts-accent);
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  transition: all 0.2s ease;
 }
 
-.yt-summary-overview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  user-select: none;
-}
-
-.yt-summary-overview-title {
+.yt-summary-card-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.yt-summary-card-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.yt-summary-card-toggle:hover {
+  background-color: var(--yts-surface-hover);
+}
+
+.yt-summary-card-toggle:focus-visible {
+  outline: 2px solid var(--yts-text-primary);
+  outline-offset: -2px;
+}
+
+.yt-summary-overview-title {
   font-size: 13.5px;
   font-weight: 700 !important;
   color: var(--yts-text-primary);
   letter-spacing: 0.2px;
 }
 
-.yt-summary-overview-title svg {
+.yt-summary-card-icon {
+  flex: 0 0 18px;
+  text-align: center;
+}
+
+.yt-summary-overview-title .yt-summary-card-icon {
   color: var(--yts-accent);
-  fill: currentColor;
 }
 
-.yt-summary-overview-badge {
-  font-size: 10px;
-  font-weight: 700 !important;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background-color: var(--yts-accent);
-  color: #fff;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.yt-summary-overview-toggle {
-  background: none;
-  border: none;
+.yt-summary-card-chevron {
+  flex: 0 0 16px;
+  margin-inline-start: auto;
   color: var(--yts-text-secondary);
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 4px;
+}
+
+.yt-summary-brief-card[open] .yt-summary-card-chevron,
+.yt-summary-overview-card[open] .yt-summary-card-chevron {
+  transform: rotate(180deg);
+}
+
+.yt-summary-card-content {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    color 0.15s ease,
-    transform 0.2s ease;
-}
-
-.yt-summary-overview-toggle:hover {
-  color: var(--yts-text-primary);
-}
-
-.yt-summary-overview-toggle svg {
-  width: 16px;
-  height: 16px;
-  fill: currentColor;
-  transition: transform 0.2s ease;
-}
-
-.yt-summary-overview-card.collapsed .yt-summary-overview-toggle svg {
-  transform: rotate(-90deg);
-}
-
-.yt-summary-overview-card.collapsed .yt-summary-overview-body {
-  display: none;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 14px 12px;
 }
 
 .yt-summary-overview-list {
@@ -494,6 +532,13 @@ html:not([dark]):has(ytd-app) {
   font-size: 13px;
   line-height: 1.45;
   color: var(--yts-text-primary);
+}
+
+.yt-summary-amount-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--yts-text-secondary, #aaa);
+  font-size: 11px;
 }
 
 .yt-summary-overview-item::before {

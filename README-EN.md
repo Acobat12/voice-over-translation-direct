@@ -67,20 +67,20 @@ This fork extends voice-over video translation in the browser. It is based on th
 
 ---
 
-## AI Video Summarization (YandexGPT)
+## AI Video Summarization
 
 The extension allows you to get a concise summary of a YouTube video without having to watch it in full.
 
 ### Key Features
 
-- AI-powered video summarization using YandexGPT.
+- A brief summary, key takeaways, and chapters. YouTube summaries start with the video link and fall back to subtitles when needed.
 - Key moments with clickable timestamps.
 - Support for over 60 summary languages.
 - Independent language selection for summaries and voice-over translation.
 - Export of summaries with key moments and timestamps.
 - Dedicated panel for viewing video summaries.
 
-The list of languages supported by **YandexGPT AI video summarization** can be expanded based on user requests. If your preferred summary language is missing, please submit a request in the [Issues](https://github.com/Acobat12/voice-over-translation-direct/issues) section.
+If your preferred AI summary language is missing, please submit a request in the [Issues](https://github.com/Acobat12/voice-over-translation-direct/issues) section.
 
 **Note:** Adding new AI summary languages does not expand the list of supported voice-over translation languages.
 

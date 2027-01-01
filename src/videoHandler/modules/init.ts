@@ -4,10 +4,15 @@ import {
   defaultAutoVolume,
   defaultDetectService,
   defaultTranslationService,
+  defaultUmpBaseUrl,
   m3u8ProxyHost,
   proxyOnlyCountries,
   proxyWorkerHost,
 } from "../../config/config";
+import {
+  deriveUmpOriginFromStorage,
+  syncRuntimeUmpConfig,
+} from "../../config/umpConfig";
 import { isMobileYouTubeLikeSite } from "../../core/hostPolicies";
 import type { VideoHandler } from "../../index";
 import { VOTSummarizerController } from "../../summarizer/controller";
@@ -84,6 +89,7 @@ export async function init(this: VideoHandler) {
     subtitlesHotkey: null,
     m3u8ProxyHost,
     proxyWorkerHost,
+    umpBaseUrl: "",
     proxyServerPreset: "builtin",
     translateProxyEnabled: 0,
     translateProxyEnabledDefault: true,
@@ -100,6 +106,12 @@ export async function init(this: VideoHandler) {
   if (this.data.compatVersion !== actualCompatVersion) {
     this.data = await updateConfig(this.data);
     await votStorage.set("compatVersion", actualCompatVersion);
+  }
+
+  if (!this.data.umpBaseUrl?.trim()) {
+    this.data.umpBaseUrl =
+      deriveUmpOriginFromStorage(this.data) ?? defaultUmpBaseUrl;
+    await votStorage.set("umpBaseUrl", this.data.umpBaseUrl);
   }
 
   try {
@@ -124,6 +136,7 @@ export async function init(this: VideoHandler) {
   }
 
   this.uiManager.data = this.data;
+  syncRuntimeUmpConfig(this.data);
   // Translation volume starts from the user's saved default volume.
   console.log("[FORK] data from db:", this.data);
 

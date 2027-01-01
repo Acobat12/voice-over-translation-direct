@@ -5,6 +5,12 @@ import ExtVOTClient, { VOTWorkerClient } from "@vot.js/ext/client";
 import { getSignature, getUUID } from "@vot.js/shared/secure";
 import type { SessionModule } from "@vot.js/shared/types/secure";
 
+import {
+  getActiveUmpOrigin,
+  isCanonicalUmpMediaUrl,
+  isNonUmpInfrastructureHost,
+  normalizeUmpOrigin,
+} from "./config/umpConfig";
 import { isAbortError, makeAbortError } from "./utils/errors";
 
 type ClientResponse<T = ArrayBuffer> = CoreClientResponse<T> & {
@@ -15,6 +21,16 @@ type ClientResponse<T = ArrayBuffer> = CoreClientResponse<T> & {
   errorCode?: string;
   errorMessage?: string;
 };
+
+export type ForkVOTClientOpts = ConstructorParameters<
+  typeof ExtVOTClient<string>
+>[0] & {
+  umpOrigin?: string | null;
+  maxRetries?: number;
+  retryDelayMs?: number;
+};
+
+const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 429, 502, 503, 504]);
 
 function getResponseHeadersObject(
   headers: Headers,
@@ -77,19 +93,61 @@ function buildRequestErrorResult<T>(error: unknown): ClientResponse<T> {
   };
 }
 
-export default class VOTClient extends ExtVOTClient<string> {
-  override isCustomLink(url: string): boolean {
-    try {
-      const parsed = new URL(url);
+function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(makeAbortError());
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(makeAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
-      if (
-        parsed.origin === "https://media-proxy.mooo.com" &&
-        parsed.pathname.startsWith("/media/")
-      ) {
-        return false;
+export default class VOTClient extends ExtVOTClient<string> {
+  protected configuredUmpOrigin?: string;
+  protected maxRetries: number;
+  protected retryDelayMs: number;
+
+  constructor(opts?: ForkVOTClientOpts) {
+    super(opts);
+    this.configuredUmpOrigin = normalizeUmpOrigin(opts?.umpOrigin);
+    this.maxRetries = Math.max(0, Math.min(3, opts?.maxRetries ?? 1));
+    this.retryDelayMs = Math.max(50, opts?.retryDelayMs ?? 250);
+  }
+
+  protected getTrustedUmpOrigins(): string[] {
+    const origins = new Set<string>();
+    if (this.configuredUmpOrigin) {
+      origins.add(this.configuredUmpOrigin);
+    }
+
+    const hostCandidate = `${this.schema}://${this.host}`;
+    if (!isNonUmpInfrastructureHost(hostCandidate)) {
+      const fromClientHost = normalizeUmpOrigin(hostCandidate);
+      if (fromClientHost) {
+        origins.add(fromClientHost);
       }
-    } catch {
-      // Use default URL classification.
+    }
+
+    const activeRuntime = getActiveUmpOrigin();
+    if (activeRuntime) {
+      origins.add(activeRuntime);
+    }
+
+    return [...origins];
+  }
+
+  override isCustomLink(url: string): boolean {
+    if (isCanonicalUmpMediaUrl(url, this.getTrustedUmpOrigins())) {
+      return false;
     }
 
     return super.isCustomLink(url);
@@ -101,22 +159,38 @@ export default class VOTClient extends ExtVOTClient<string> {
     headers: Record<string, string> = {},
     method = "POST",
   ): Promise<CoreClientResponse<T>> {
-    const options = this.getOpts(new Blob([body.slice()]), headers, method);
+    const signal = (this.fetchOpts as { signal?: AbortSignal } | undefined)
+      ?.signal;
+    const targetUrl = `${this.schema}://${this.host}${path}`;
 
-    try {
-      const res = await this.fetch(
-        `${this.schema}://${this.host}${path}`,
-        options,
-      );
-      return await buildBinaryResponseResult<T>(res);
-    } catch (error) {
-      if (isAbortError(error)) {
-        throw makeAbortError();
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const options = this.getOpts(new Blob([body.slice()]), headers, method);
+      try {
+        const res = await this.fetch(targetUrl, options);
+        if (
+          RETRYABLE_HTTP_STATUSES.has(res.status) &&
+          attempt < this.maxRetries &&
+          !signal?.aborted
+        ) {
+          await waitWithSignal(this.retryDelayMs * 2 ** attempt, signal);
+          continue;
+        }
+        return await buildBinaryResponseResult<T>(res);
+      } catch (error) {
+        if (isAbortError(error) || signal?.aborted) {
+          throw makeAbortError();
+        }
+        if (attempt < this.maxRetries) {
+          await waitWithSignal(this.retryDelayMs * 2 ** attempt, signal);
+          continue;
+        }
+
+        console.error("[FORK] request failed:", error);
+        return buildRequestErrorResult<T>(error);
       }
-
-      console.error("[FORK] request failed:", error);
-      return buildRequestErrorResult<T>(error);
     }
+
+    return buildRequestErrorResult<T>(new Error("Request retries exhausted"));
   }
 
   override async createSession(module: SessionModule) {

@@ -84,9 +84,6 @@ export class OverlayView {
       OverlayViewEventMap["click:downloadSubtitles"]
     >(),
     "click:translate": new EventImpl<OverlayViewEventMap["click:translate"]>(),
-    "click:restoreTranslation": new EventImpl<
-      OverlayViewEventMap["click:restoreTranslation"]
-    >(),
     "click:subtitles": new EventImpl<OverlayViewEventMap["click:subtitles"]>(),
     "click:summary": new EventImpl<OverlayViewEventMap["click:summary"]>(),
     "select:voiceMode": new EventImpl<
@@ -118,7 +115,6 @@ export class OverlayView {
   downloadTranslationButton?: DownloadButton;
   downloadSubtitlesButton?: HTMLElement;
   openSettingsButton?: HTMLElement;
-  restoreTranslationButton?: HTMLElement;
   languagePairSelect?: LanguagePairSelect<RequestLang, ResponseLang>;
   subtitlesSelectLabel?: Label;
   subtitlesSelect?: Select;
@@ -455,7 +451,7 @@ export class OverlayView {
       const summaryStrings = getSummaryLocaleStrings(targetSummaryLang);
       this.votButton.setButtonLabels({
         subtitles: localizationProvider.get("VOTSubtitles"),
-        summary: `${summaryStrings.buttonLabel} (YandexGPT)`,
+        summary: summaryStrings.buttonLabel,
         pip: "Picture in picture",
         menu: localizationProvider.get("VOTSettings"),
       });
@@ -1214,17 +1210,6 @@ export class OverlayView {
         { signal },
       );
     }
-
-    this.restoreTranslationButton?.addEventListener(
-      "click",
-      (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.votMenu.hidden = true;
-        this.events["click:restoreTranslation"].dispatch();
-      },
-      { signal },
-    );
 
     if (this.voiceModeMenu) {
       this.voiceModeMenu.container.addEventListener(

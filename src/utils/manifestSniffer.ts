@@ -1,3 +1,5 @@
+import { parseCloudMailRuManifest } from "@vot.js/ext/helpers/CloudMailRuHelper";
+import { getActiveUmpOrigin } from "../config/umpConfig";
 import { normalizePageUrl } from "./pageContext";
 
 const manifestPatterns = [
@@ -20,9 +22,12 @@ type ManifestCandidate = {
 let bestManifest: ManifestCandidate | null = null;
 let installed = false;
 let cloudMailRuManifest = "";
+let cloudMailRuManifestPage = "";
 
 export function getCloudMailRuManifestUrl(): string {
-  return cloudMailRuManifest;
+  return cloudMailRuManifestPage === globalThis.location?.href
+    ? cloudMailRuManifest
+    : "";
 }
 
 function isDirectMediaCandidate(url: string): boolean {
@@ -47,29 +52,6 @@ function isBadSegmentUrl(url: string): boolean {
 }
 function rememberManifest(url: string): void {
   const normalized = normalizePageUrl(url);
-  // Cloud Mail.ru: prefer /video/0p/ over lower-quality variants.
-  try {
-    const parsed = new URL(normalized, globalThis.location?.href);
-    const isCloudHls =
-      /^[^.]+\.cloud\.mail\.ru$/i.test(parsed.hostname) &&
-      /^\/video\/(?:0p|\d+p(?:_\d+)?)\/[^/]+\.m3u8$/i.test(parsed.pathname);
-    if (isCloudHls) {
-      const incomingIs0p = /^\/video\/0p\//i.test(parsed.pathname);
-      const storedIs0p = /\/video\/0p\//i.test(cloudMailRuManifest);
-      if (!cloudMailRuManifest || incomingIs0p || !storedIs0p) {
-        cloudMailRuManifest = parsed.href;
-        (globalThis as any).__FORK_CLOUDMAILRU_MANIFEST__ = cloudMailRuManifest;
-        console.info("[FORK][mailru] saved", {
-          incoming: parsed.href,
-          saved: getCloudMailRuManifestUrl(),
-          verified: getCloudMailRuManifestUrl() === parsed.href,
-        });
-      }
-    }
-  } catch {
-    /* ignore invalid URLs */
-  }
-
   if (isBadSegmentUrl(normalized)) {
     return;
   }
@@ -95,16 +77,28 @@ function rememberManifest(url: string): void {
   }
 }
 
+function rememberCloudMailRuManifest(url: URL): void {
+  if (!/^cloclo\d+\.cloud\.mail\.ru$/iu.test(url.hostname)) return;
+  const parsed = parseCloudMailRuManifest(url.href);
+  if (!parsed) return;
+  const stored = getCloudMailRuManifestUrl();
+  const master = url.pathname.includes("/0p/");
+  if (stored && !master && new URL(stored).pathname.includes("/0p/")) return;
+
+  cloudMailRuManifest = parsed.url;
+  cloudMailRuManifestPage = globalThis.location?.href ?? "";
+  Object.assign(globalThis, {
+    __FORK_CLOUDMAILRU_MANIFEST__: cloudMailRuManifest,
+    __FORK_CLOUDMAILRU_MANIFEST_PAGE__: cloudMailRuManifestPage,
+  });
+}
+
 function scoreManifestUrl(url: string): number {
   let score = 0;
 
   if (/\.mp4(?:$|[?#])/i.test(url)) score += 5;
   if (/\.m3u8(?:$|[?#])/i.test(url)) score += 4;
-  if (
-    /^[a-z0-9-]+\.cloud\.mail\.ru\/video\/0p\//i.test(
-      url.replace(/^https?:\/\//i, ""),
-    )
-  )
+  if (parseCloudMailRuManifest(url) && new URL(url).pathname.includes("/0p/"))
     score += 20;
   if (/master\.m3u8/i.test(url)) score += 3;
   if (/\.mpd(?:$|[?#])/i.test(url)) {
@@ -123,10 +117,11 @@ function scoreManifestUrl(url: string): number {
 
 export function getLastManifestUrl(): string {
   if (
-    globalThis.location?.hostname === "cloud.mail.ru" &&
-    cloudMailRuManifest
+    /^(?:(?:www\.)?cloud|app)\.mail\.ru$/iu.test(
+      globalThis.location?.hostname ?? "",
+    )
   ) {
-    return cloudMailRuManifest;
+    return getCloudMailRuManifestUrl();
   }
   return bestManifest?.url ?? "";
 }
@@ -134,7 +129,9 @@ export function getLastManifestUrl(): string {
 export function clearLastManifestUrl(): void {
   bestManifest = null;
   cloudMailRuManifest = "";
+  cloudMailRuManifestPage = "";
   delete (globalThis as any).__FORK_CLOUDMAILRU_MANIFEST__;
+  delete (globalThis as any).__FORK_CLOUDMAILRU_MANIFEST_PAGE__;
 }
 
 const DIRECT_SOURCES_KEY = "__VOT_DIRECT_SOURCES__";
@@ -452,7 +449,15 @@ const ignore = (reason: string) => {
   ignoredCounts[reason] = (ignoredCounts[reason] || 0) + 1;
 };
 const ownHost =
-  /(?:^|\.)(?:vtrans\.s3-private\.mds\.yandex\.net|api\.browser\.yandex\.ru|media-proxy\.mooo\.com)$/i;
+  /(?:^|\.)(?:vtrans\.s3-private\.mds\.yandex\.net|brosubs\.s3-private\.mds\.yandex\.net|api\.browser\.yandex\.ru)$/i;
+
+function isOwnInfrastructureUrl(candidate: URL): boolean {
+  if (ownHost.test(candidate.hostname)) {
+    return true;
+  }
+  const activeUmpOrigin = getActiveUmpOrigin();
+  return Boolean(activeUmpOrigin && candidate.origin === activeUmpOrigin);
+}
 function isStructuredMime(mime: string): boolean {
   return /(?:json|javascript|text\/plain)/i.test(mime);
 }
@@ -493,10 +498,11 @@ function captureMedia(
     return;
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return;
-  if (ownHost.test(u.hostname)) {
+  if (isOwnInfrastructureUrl(u)) {
     ignore("own-vot-service");
     return;
   }
+  rememberCloudMailRuManifest(u);
   const path = u.pathname.toLowerCase();
   const ct = u.searchParams.get("ct");
   const declaredMime = u.searchParams.get("mime_type") || "";

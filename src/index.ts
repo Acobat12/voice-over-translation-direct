@@ -8,10 +8,11 @@ import { startLightweightVideoProbe } from "./bootstrap/lightweightVideoProbe";
 import { ensureRuntimeActivated } from "./bootstrap/runtimeActivation";
 import { bindObserverListeners } from "./bootstrap/videoObserverBinding";
 import VOTClient, { VOTWorkerClient } from "./client";
-import { authCallbackOrigin } from "./config/config";
+import { authCallbackOrigin, defaultUmpBaseUrl } from "./config/config";
 import { extraSites } from "./config/extraSites";
 import { GENERIC_PLAYER_SELECTOR } from "./config/playerSelectors";
 import { resolveProxyRouting } from "./config/proxyRouting";
+import { getRuntimeUmpConfig, syncRuntimeUmpConfig } from "./config/umpConfig";
 import { resolveVideoObserverPolicy } from "./config/videoObserverPolicy";
 import { resolveBootstrapMode } from "./core/bootstrapPolicy";
 import { CacheManager, VOTSessionStorageCache } from "./core/cacheManager";
@@ -994,11 +995,13 @@ export class VideoHandler {
   async initVOTClient() {
     const mode = this.data?.translateProxyEnabled ?? 0;
     const preset = this.data?.proxyServerPreset ?? "builtin";
+    const runtimeUmp = syncRuntimeUmpConfig(this.data);
 
     const routing = resolveProxyRouting(
       mode,
       preset,
       this.data?.proxyWorkerHost,
+      this.data?.umpBaseUrl,
     );
     const transportHost = routing.host;
     const sessionKey = `${routing.client}:${transportHost}`;
@@ -1012,6 +1015,7 @@ export class VideoHandler {
       apiToken: this.data?.account?.token,
       hostVOT: `https://${transportHost}`,
       host: transportHost,
+      umpOrigin: routing.umpOrigin ?? runtimeUmp?.origin,
     };
 
     this.votClient =
@@ -2379,6 +2383,9 @@ if (startAliceWorker()) {
   } else {
     const runBootstrap = async () => {
       try {
+        if (!getRuntimeUmpConfig()) {
+          syncRuntimeUmpConfig({ umpBaseUrl: defaultUmpBaseUrl });
+        }
         await main();
         bootState.status = "booted";
       } catch (e) {

@@ -16,10 +16,6 @@ import {
   getSummaryLocaleStrings,
   normalizeTargetSummaryLang,
 } from "../summarizer/i18n";
-import {
-  type NeuroDiagnosticAction,
-  neuroDiagnosticsEnabled,
-} from "../summarizer/neuroDiagnostics";
 import { SummaryDrawerPanel } from "../summarizer/panel";
 import type { SelectItem } from "../types/components/select";
 import type { Position, Status } from "../types/components/votRail";
@@ -103,8 +99,6 @@ type BridgeMessage =
         | "summary-toggle"
         | "summary-close"
         | "summary-retry"
-        | "summary-neuro-reduce"
-        | "summary-neuro-save"
         | "summary-seek"
         | "summary-set-language"
         | "request-state"
@@ -126,6 +120,7 @@ type BridgeMessage =
         | "set-use-lively-voice";
       mode?: "standard" | "lively";
       value?: string | number | boolean;
+      closeAfterSeek?: boolean;
       topFrameTitle?: string;
     };
 
@@ -293,7 +288,10 @@ function postBridgeMessage(message: BridgeMessage): void {
 function postBridgeCommand(
   command: Extract<BridgeMessage, { kind: "command" }>["command"],
   extra: Partial<
-    Pick<Extract<BridgeMessage, { kind: "command" }>, "value" | "mode">
+    Pick<
+      Extract<BridgeMessage, { kind: "command" }>,
+      "value" | "mode" | "closeAfterSeek"
+    >
   > = {},
 ): void {
   postBridgeMessage({
@@ -715,13 +713,6 @@ function ensureSummaryPanel(): SummaryDrawerPanel {
   summaryPanel = new SummaryDrawerPanel({
     container: popupRoot,
     language: initialLang,
-    ...(neuroDiagnosticsEnabled && {
-      onNeuroDiagnostic: (action: NeuroDiagnosticAction) => {
-        postBridgeCommand(
-          action === "reduce" ? "summary-neuro-reduce" : "summary-neuro-save",
-        );
-      },
-    }),
     onClose: () => {
       clearSummaryHandshakeTimer();
       optimisticSummaryPending = false;
@@ -730,8 +721,8 @@ function ensureSummaryPanel(): SummaryDrawerPanel {
       );
       postBridgeCommand("summary-close");
     },
-    onTimecodeClick: (seconds) => {
-      postBridgeCommand("summary-seek", { value: seconds });
+    onTimecodeClick: (seconds, closeAfterSeek) => {
+      postBridgeCommand("summary-seek", { value: seconds, closeAfterSeek });
     },
     onRetry: () => {
       const lang = normalizeTargetSummaryLang(
@@ -767,7 +758,7 @@ function ensureSummaryPanel(): SummaryDrawerPanel {
       postBridgeCommand("summary-set-language", { value: normalized });
       void ensureSummaryLocaleStrings(normalized).then((strings) => {
         button?.setButtonLabels({
-          summary: `${strings.buttonLabel} (YandexGPT)`,
+          summary: strings.buttonLabel,
         });
       });
     },
@@ -789,9 +780,16 @@ function computeSummaryRenderSignature(
     data?.videoId ?? "",
     data?.summaryLanguage ?? "",
     data?.title ?? "",
-    String(data?.keypoints?.length ?? 0),
-    String(data?.overallTheses?.length ?? 0),
-    data?.overallTheses?.[0] ?? "",
+    data?.briefSummary ?? "",
+    data?.briefSummaryProvider ?? "",
+    JSON.stringify(data?.keypoints ?? []),
+    data?.overallTheses?.join("\n") ?? "",
+    data?.unverifiedOverviewAmounts?.join(",") ?? "",
+    String(data?.incompleteSummary ?? false),
+    data?.yandexTruncation ?? "",
+    String(data?.chapterRequestFailed ?? false),
+    String(data?.summaryMayBeIncomplete ?? false),
+    String(data?.translationIncomplete ?? false),
   ].join("|");
 }
 
@@ -854,9 +852,6 @@ function applyBridgedSummaryState(
     }
   }
 
-  if (neuroDiagnosticsEnabled) {
-    panel.updateNeuroDiagnostics(summary.neuroDiagnostics);
-  }
   if (summary.open) {
     if (!panel.isOpen()) {
       panel.show();
@@ -1234,7 +1229,7 @@ function ensureButton(): VOTRail {
   );
   button.setButtonLabels({
     subtitles: localizationProvider.get("VOTSubtitles"),
-    summary: `${initialSummaryStrings.buttonLabel} (YandexGPT)`,
+    summary: initialSummaryStrings.buttonLabel,
     pip: "Picture in picture",
     menu: localizationProvider.get("VOTSettings"),
   });

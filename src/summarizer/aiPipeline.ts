@@ -3,15 +3,24 @@ export type BriefProvider = "gemini" | "alice";
 
 export const AI_CONFIG = {
   briefOrder: ["gemini", "alice"] as readonly BriefProvider[],
-  gemini: { enabled: true as boolean, inputBytes: 26_000, timeoutMs: 180_000 },
-  alice: { enabled: true as boolean, inputChars: 85_000, timeoutMs: 700_000 },
-  yandex: { inputChars: 24_000, timeoutMs: 180_000, pollLimit: 60 },
+  // Gemini map calls run in bounded parallel batches; strict 10,000 UTF-8 bytes per part.
+  gemini: {
+    enabled: true as boolean,
+    inputBytes: 10_000,
+    timeoutMs: 120_000,
+    tokenTimeoutMs: 30_000,
+    requestTimeoutMs: 60_000,
+    maxTimeoutMs: 1_800_000,
+  },
+  // Alice uses one worker tab and processes chunks sequentially; strict 10,000 chars per part.
+  alice: {
+    enabled: true as boolean,
+    inputChars: 10_000,
+    timeoutMs: 480_000,
+    maxTimeoutMs: 2_400_000,
+  },
   retry: { attempts: 2, delayMs: 4_000 },
 } as const;
-
-export function briefGenerationEnabled(): boolean {
-  return AI_CONFIG.briefOrder.some((provider) => AI_CONFIG[provider].enabled);
-}
 
 export function abortError(): Error {
   return new DOMException("Summary request aborted", "AbortError");
@@ -48,7 +57,7 @@ export function isRetryable(error: unknown): boolean {
     )
   )
     return false;
-  return /HTTP (?:408|5\d\d)\b|timeout|timed out|network|failed to fetch|empty (?:Gemini|Alice|AI) response|истекло ожидание/iu.test(
+  return /HTTP (?:408|5\d\d)\b|timeout|timed out|network|failed to fetch|empty (?:Gemini|Alice|AI) response|истекло ожидание|bridge port disconnected before response/iu.test(
     message,
   );
 }
@@ -80,7 +89,7 @@ export async function withDeadline<T>(
 ): Promise<T> {
   checkAbort(parent);
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout>;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: () => void = () => {};
   const guard = new Promise<never>((_, reject) => {
     abort = () => {
@@ -99,43 +108,43 @@ export async function withDeadline<T>(
       guard,
     ]);
   } finally {
-    clearTimeout(timer!);
+    if (timer !== undefined) clearTimeout(timer);
     parent?.removeEventListener("abort", abort);
   }
 }
 
-/** Retry transient failures once, then use the next explicit brief provider. */
-export async function generateWithProviders(
-  generate: (provider: BriefProvider, signal: AbortSignal) => Promise<string>,
+/** A provider must finish the whole summary before its result can be used. */
+export async function generateWithProviders<T>(
+  generate: (provider: BriefProvider, signal: AbortSignal) => Promise<T>,
   signal?: AbortSignal,
-  policy: { attempts: number; delayMs: number } = AI_CONFIG.retry,
-): Promise<{ text: string; provider: BriefProvider } | undefined> {
+  deadlineFor: (provider: BriefProvider) => number = (provider) =>
+    AI_CONFIG[provider].timeoutMs,
+): Promise<{ result: T; provider: BriefProvider } | undefined> {
   for (const provider of AI_CONFIG.briefOrder) {
     checkAbort(signal);
     if (!AI_CONFIG[provider].enabled) continue;
     try {
-      const text = await runWithRetry(
-        () =>
-          withDeadline(
-            async (requestSignal) => {
-              const result = (await generate(provider, requestSignal)).trim();
-              if (!result) throw new Error("Empty AI response");
-              return result;
-            },
-            AI_CONFIG[provider].timeoutMs,
-            signal,
-          ),
+      const result = await withDeadline(
+        (requestSignal) => generate(provider, requestSignal),
+        deadlineFor(provider),
         signal,
-        policy,
       );
-      return { text, provider };
+      return { result, provider };
     } catch (error) {
       checkAbort(signal);
       // Do not log prompts, credentials, response bodies or video URLs.
+      const reason =
+        error instanceof Error
+          ? error.message
+              .replace(/https?:\/\/\S+/giu, "[url]")
+              .replace(/(?:AIza[\w-]{20,}|ya29\.[\w-]+)/gu, "[redacted]")
+              .slice(0, 160)
+          : "unknown error";
       console.warn(
-        "[VOT Summary] Brief provider failed",
+        "[VOT Summary] Provider failed",
         provider,
         isRetryable(error) ? "transient" : "non-transient",
+        reason,
       );
     }
   }

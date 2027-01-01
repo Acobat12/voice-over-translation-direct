@@ -722,7 +722,9 @@ export function buildVerifiedEntityGlossary(
   }
   const highTrustJoined = highTrustSources.join(" ");
   for (const [word, count] of capCounts.entries()) {
-    if (count >= 1 || highTrustJoined.includes(word)) {
+    // A single capitalized occurrence is commonly just sentence-initial casing.
+    // Require recurrence in the transcript or explicit metadata confirmation.
+    if (count >= 2 || highTrustJoined.includes(word)) {
       const sk = toPhoneticSkeleton(word, false);
       if (sk.length >= 5 && !techMap.has(sk)) {
         techMap.set(sk, { canonical: word, skeleton: sk });
@@ -1538,9 +1540,9 @@ export function escapeHtmlText(raw: string): string {
 }
 
 /**
- * Wraps invariant Latin technical tokens (e.g. `Next.js 15`, `Vue.js`, `GPT-4o`,
- * `TypeScript`, `WebGPU`, `C++`, `USB-C`, `v2.1.0`) in `<span translate="no">`
- * for HTML-mode NMT providers.
+ * Wraps invariant Latin technical tokens and explicitly verified proper names
+ * (e.g. `Next.js 15`, `GPT-4o`, `Cybertria`, `C++`, `USB-C`) in
+ * `<span translate="no">` for HTML-mode NMT providers.
  */
 export function wrapInvariantTechTermsHtml(
   plainText: string,
@@ -1584,8 +1586,7 @@ export function wrapInvariantTechTermsHtml(
     for (const term of extraExactTerms) {
       if (
         term.length < 3 ||
-        !/^[A-Za-z0-9.+#_/-]+(?:\s+[A-Za-z0-9.+#_/-]+){0,3}$/.test(term) ||
-        /^[A-Z][a-z]+$/.test(term)
+        !/^[A-Za-z0-9.+#_/-]+(?:\s+[A-Za-z0-9.+#_/-]+){0,3}$/.test(term)
       ) {
         continue;
       }

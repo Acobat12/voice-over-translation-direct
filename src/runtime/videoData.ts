@@ -4,10 +4,12 @@ import VideoHelper, {
   availableHelpers,
 } from "../../node_modules/@vot.js/ext/dist/helpers/index.js";
 import { getService as baseGetService } from "../../node_modules/@vot.js/ext/dist/utils/videoData.js";
+import { getActiveUmpOrigin } from "../config/umpConfig";
 import {
   installRuntimeHelperOverrides,
   withRuntimeHelperSiteBridge,
 } from "../core/runtimeHelperOverrides";
+import { getCloudMailRuManifestUrl } from "../utils/manifestSniffer";
 import {
   requestSafariPageVideoData,
   requestSafariPageVideoID,
@@ -55,7 +57,7 @@ export async function getVideoID(
   const runtimeSite = getBridgedSite(service);
   const serviceHost = String(runtimeSite.host);
 
-  if (shouldUseSafariPageBridge()) {
+  if (serviceHost !== "cloudmailru" && shouldUseSafariPageBridge()) {
     const bridgedId = await requestSafariPageVideoID(runtimeSite);
     if (bridgedId) {
       return bridgedId;
@@ -72,7 +74,9 @@ export async function getVideoID(
   const url = new URL(globalThis.location.href);
 
   if (isAvailableHelper(serviceHost)) {
+    const umpBaseUrl = getActiveUmpOrigin();
     const helper = new VideoHelper({
+      ...(umpBaseUrl ? { umpBaseUrl } : {}),
       ...opts,
       service: runtimeSite,
     }).getHelper(serviceHost);
@@ -89,7 +93,7 @@ export async function getVideoData(
   const runtimeSite = getBridgedSite(service);
   const serviceHost = String(runtimeSite.host);
 
-  if (shouldUseSafariPageBridge()) {
+  if (serviceHost !== "cloudmailru" && shouldUseSafariPageBridge()) {
     const pageData = await requestSafariPageVideoData(
       runtimeSite,
       typeof opts.language === "string" ? opts.language : undefined,
@@ -146,7 +150,12 @@ export async function getVideoData(
     throw new VideoDataError(`Unsupported video helper: "${serviceHost}"`);
   }
 
+  const umpBaseUrl = getActiveUmpOrigin();
   const helper = new VideoHelper({
+    ...(umpBaseUrl ? { umpBaseUrl } : {}),
+    ...(serviceHost === "cloudmailru"
+      ? { manifestUrl: getCloudMailRuManifestUrl() }
+      : {}),
     ...opts,
     service: runtimeSite,
     origin,
