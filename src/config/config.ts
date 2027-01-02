@@ -44,8 +44,7 @@ export const minLongWaitingCount = 5;
 
 export const defaultTranslationService: "yandexbrowser" | "msedge" =
   "yandexbrowser";
-export const defaultDetectService: "yandexbrowser" | "msedge" | "rust-server" =
-  "yandexbrowser";
+export const defaultDetectService = "auto";
 
 export const nonProxyExtensions: string[] = [
   "Tampermonkey",

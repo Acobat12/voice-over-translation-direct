@@ -185,7 +185,10 @@ export function assertYouTubeAudioIsUsefulForVot(
   if (
     requested &&
     requested !== "auto" &&
-    !audioLanguageMatches(actual, requested)
+    !audioLanguageMatches(actual, requested) &&
+    !metadata?.languages.some((language) =>
+      audioLanguageMatches(language, requested),
+    )
   ) {
     throw new Error(
       `Audio downloader. requested ${requested}, metadata identifies ${actual}`,

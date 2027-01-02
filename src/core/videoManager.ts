@@ -75,6 +75,7 @@ type SharedLanguageState = {
 type ResolveDetectedLanguageOptions = {
   isStream: boolean;
   host: string;
+  videoId: string;
   possibleLanguage: unknown;
   subtitles?: unknown;
   userOverrideLanguage?: ResolvedRequestLang;
@@ -653,10 +654,7 @@ function resolveHostDetectedLanguage(host: string): RequestLang | undefined {
 }
 
 // Single YouTube player-response source of truth for source-language detection.
-function findSupportedYoutubeAlternateAudioTrack() {
-  const videoId = globalThis.location.pathname.startsWith("/shorts/")
-    ? globalThis.location.pathname.split("/")[2]
-    : new URLSearchParams(globalThis.location.search).get("v");
+function findSupportedYoutubeAlternateAudioTrack(videoId: string) {
   const metadata = videoId ? getYouTubeAudioMetadata(videoId) : undefined;
   if (!metadata?.usingAlternative || !metadata.trackId || !metadata.language)
     return undefined;
@@ -685,31 +683,9 @@ export async function resolveDetectedLanguageForVideo(
   }
 
   if (options.host === "youtube") {
-    const id = globalThis.location.pathname.startsWith("/shorts/")
-      ? globalThis.location.pathname.split("/")[2]
-      : new URLSearchParams(globalThis.location.search).get("v");
-    const language = id ? getYouTubeAudioMetadata(id)?.language : undefined;
-    if (language) return { detectedLanguage: language as RequestLang };
-  }
-
-  // For YouTube, ambiguous caption arrays must not poison source-language
-  // detection. When no concrete audio/caption source evidence
-  // exists, title/description detection is safer than possibleLanguage,
-  // both of which may contain a value derived from an earlier caption guess.
-  if (options.host === "youtube" && options.allowTextLanguageDetection) {
-    const text = buildDetectText(options.title, options.description);
-    if (text && text.length >= MIN_DETECT_TEXT_LENGTH) {
-      const detectedLanguage = await options.detectLanguage(text);
-      if (isResolvedLanguage(detectedLanguage)) {
-        debug.log("[language] YouTube source language resolved from metadata", {
-          language: detectedLanguage,
-          source: "title-description",
-        });
-        return {
-          detectedLanguage,
-        };
-      }
-    }
+    // The title and description may be localized independently of the audio.
+    const language = getYouTubeAudioMetadata(options.videoId)?.language;
+    return { detectedLanguage: normalizeToRequestLang(language) ?? "auto" };
   }
 
   const normalizedPossibleLanguage = normalizeToRequestLang(
@@ -777,6 +753,10 @@ export class VOTVideoManager {
     sharedLanguageState.userLanguageOverride = normalizedLanguage;
   }
 
+  getUserLanguageSelection(videoId: string): ResolvedRequestLang | undefined {
+    return sharedLanguageStateByVideoId.get(videoId)?.userLanguageOverride;
+  }
+
   rememberDetectedLanguage(videoId: string, language: RequestLang): void {
     const normalizedLanguage = normalizeToRequestLang(language);
     if (!isResolvedLanguage(normalizedLanguage)) {
@@ -799,7 +779,7 @@ export class VOTVideoManager {
     }
 
     const task: Promise<ResolvedRequestLang | undefined> = (async () => {
-      debug.log(`Detecting language text: ${text}`);
+      debug.log("[language] detecting text", { videoId, chars: text.length });
       const language = normalizeToRequestLang(await detect(text));
       return isResolvedLanguage(language) ? language : undefined;
     })();
@@ -821,6 +801,15 @@ export class VOTVideoManager {
       return;
     }
 
+    if (
+      this.videoHandler.site.host === "youtube" &&
+      this.videoHandler.translateFromLang === "auto"
+    ) {
+      const language = getYouTubeAudioMetadata(videoData.videoId)?.language;
+      videoData.detectedLanguage = normalizeToRequestLang(language) ?? "auto";
+      return;
+    }
+
     // First resolve "auto" normally. Unlike the old implementation, do NOT
     // return merely because a language such as "pt" has already been detected:
     // it still has to pass the translation-source whitelist.
@@ -829,6 +818,7 @@ export class VOTVideoManager {
       const { detectedLanguage } = await resolveDetectedLanguageForVideo({
         isStream: videoData.isStream,
         host: this.videoHandler.site.host,
+        videoId: videoData.videoId,
         possibleLanguage: videoData.detectedLanguage,
         subtitles: videoData.subtitles,
         userOverrideLanguage: sharedLanguageState.userLanguageOverride,
@@ -862,7 +852,9 @@ export class VOTVideoManager {
       detected !== "auto" &&
       this.videoHandler.site.host === "youtube"
     ) {
-      const alternate = findSupportedYoutubeAlternateAudioTrack();
+      const alternate = findSupportedYoutubeAlternateAudioTrack(
+        videoData.videoId,
+      );
       if (alternate) {
         videoData.detectedLanguage = alternate.language;
         this.videoHandler.translateFromLang = alternate.language;
@@ -1321,6 +1313,7 @@ export class VOTVideoManager {
     const { detectedLanguage } = await resolveDetectedLanguageForVideo({
       isStream,
       host: this.videoHandler.site.host,
+      videoId,
       possibleLanguage,
       subtitles,
       userOverrideLanguage: sharedLanguageState.userLanguageOverride,
@@ -1420,21 +1413,25 @@ export class VOTVideoManager {
         ? this.videoHandler.videoData.detectedLanguage
         : this.videoHandler.translateFromLang;
 
-    // Stop before translateFunc/API/downloader when the real source language
-    // is known but Yandex VOT does not support it. In auto mode this preserves
-    // YouTube's real language (for example pt) instead of silently changing it
-    // to en and uploading the wrong audio.
+    // YouTube Auto defers to the media formats so an unsupported original
+    // can still have a supported audio track available for download.
     const normalizedSourceLanguage =
       this.videoHandler.site.host === "youtube"
         ? normalizeYoutubeSourceLanguage(sourceLanguage)
         : normalizeToRequestLang(sourceLanguage);
     if (
+      !(
+        this.videoHandler.site.host === "youtube" &&
+        this.videoHandler.translateFromLang === "auto"
+      ) &&
       normalizedSourceLanguage &&
       normalizedSourceLanguage !== "auto" &&
       !SUPPORTED_TRANSLATION_SOURCE_LANGS.has(normalizedSourceLanguage)
     ) {
       if (this.videoHandler.site.host === "youtube") {
-        const alternate = findSupportedYoutubeAlternateAudioTrack();
+        const alternate = findSupportedYoutubeAlternateAudioTrack(
+          videoData.videoId,
+        );
         if (alternate) {
           videoData.detectedLanguage = alternate.language;
           this.videoHandler.translateFromLang = alternate.language;
@@ -1591,7 +1588,12 @@ export class VOTVideoManager {
       console.log(`[FORK] Set translation from ${normalizedFrom} to ${to}`);
       sharedLanguageState.lastLoggedLangPair = langPairLogKey;
     }
-    videoData.detectedLanguage = normalizedFrom;
+    if (
+      normalizedFrom !== "auto" ||
+      this.videoHandler.site.host !== "youtube"
+    ) {
+      videoData.detectedLanguage = normalizedFrom;
+    }
     videoData.responseLanguage = to;
     this.videoHandler.translateFromLang = normalizedFrom;
     this.videoHandler.translateToLang = to;

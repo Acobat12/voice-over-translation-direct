@@ -21,10 +21,13 @@ export {
 
 const WEB_ABR_DOWNLOAD_QUEUE = new Map<string, Promise<void>>();
 
-// Fail closed: a downloader must prove the language of the media it selected.
-
 function assertResolvedAudioLanguage(videoId: string): void {
   const resolved = getWebAbrResolvedAudioLanguage(videoId);
+  if (
+    resolved?.selection === "native-auto" &&
+    (!resolved.requestedLanguage || resolved.requestedLanguage === "auto")
+  )
+    return;
   const language = resolved?.actualLanguage
     ?.trim()
     .toLowerCase()
@@ -72,10 +75,8 @@ export async function* getSabrAudioChunks(
 ): AsyncGenerator<AudioChunk> {
   void transportStartIndex;
 
-  // Preflight against the track the native player is actually playing. This is
-  // intentionally outside all SABR/WEB_CREATOR fallback catches: a proven
-  // unsupported or mismatched language must not fall through to another
-  // downloader and upload the same wrong audio.
+  // Validate explicit requests before attempting a transport, then bind the
+  // downloadable audio track using the selected player response.
   assertYouTubeAudioIsUsefulForVot(targetWindow, videoId, sourceLanguage);
 
   const queueKey = String(videoId);
@@ -119,7 +120,7 @@ export async function* getSabrAudioChunks(
           }
 
           if (attemptChunks.length > 0) {
-            // Do not expose even the first chunk unless SABR confirmed its language.
+            // Explicit languages must match; auto can use a bound default track with no language tag.
             assertResolvedAudioLanguage(videoId);
             debug.log(
               "[FORK][SABR][PURE_ONLY] validated complete SABR attempt",

@@ -14,7 +14,12 @@ import {
   WEB_MSE_PROXY_STRATEGY,
   YT_AUDIO_STRATEGY,
 } from "../audioDownloader/strategies";
-import { YOUTUBE_VOT_SOURCE_LANGUAGES } from "../audioDownloader/strategies/youtubeAudioMetadata";
+import {
+  getYouTubeAudioMetadata,
+  isYouTubeTranslationRequestLanguage,
+  YOUTUBE_VOT_SOURCE_LANGUAGES,
+  youtubeLanguage,
+} from "../audioDownloader/strategies/youtubeAudioMetadata";
 import { getYouTubeAudioMode } from "../audioDownloader/youtubeAudioMode";
 import { localizationProvider } from "../localization/localizationProvider";
 import type {
@@ -2631,6 +2636,7 @@ export class VOTTranslationHandler {
             )
           : message,
         signal,
+        "notice",
       );
 
       if (
@@ -2741,18 +2747,29 @@ export class VOTTranslationHandler {
     const subtitleSourceUrl = this.videoHandler.videoData?.url;
     clearTimeout(this.videoHandler.autoRetry);
     this.finishDownloadSuccess();
+    const restore = this.getYouTubeRestore(videoData.videoId, responseLang);
+    const restoreMethod =
+      restore?.method ??
+      this.getYouTubeRefreshMethod(
+        videoData.videoId,
+        requestLang,
+        responseLang,
+      );
 
     // A validator may replace an unsupported original with a concrete supported
     // YouTube dub after the caller has already captured requestLang (e.g. pt).
     // Do not let that stale argument reach Yandex or any audio downloader.
     if (this.isYouTubeTranslationRequest(videoData)) {
-      const detected = String(videoData.detectedLanguage || "")
-        .toLowerCase()
-        .split(/[-_]/)[0];
-      const requested = String(requestLang || "")
-        .toLowerCase()
-        .split(/[-_]/)[0];
+      const selectedForRestore =
+        restoreMethod === "selected-language" && requestLang === "auto"
+          ? getYouTubeAudioMetadata(videoData.videoId)?.language
+          : undefined;
+      const detected = youtubeLanguage(
+        selectedForRestore ?? videoData.detectedLanguage,
+      );
+      const requested = youtubeLanguage(requestLang);
       if (
+        (requested !== "auto" || restoreMethod === "selected-language") &&
         !YOUTUBE_VOT_SOURCE_LANGUAGES.has(requested) &&
         YOUTUBE_VOT_SOURCE_LANGUAGES.has(detected)
       ) {
@@ -2766,28 +2783,16 @@ export class VOTTranslationHandler {
         );
         requestLang = detected as RequestLang;
       }
-      if (
-        !YOUTUBE_VOT_SOURCE_LANGUAGES.has(
-          String(requestLang).toLowerCase().split(/[-_]/)[0],
-        )
-      ) {
+      if (!isYouTubeTranslationRequestLanguage(requestLang)) {
         throw new Error(
           `Audio downloader. unsupported YouTube source language: ${requestLang}`,
         );
       }
     }
 
-    const restore = this.getYouTubeRestore(videoData.videoId, responseLang);
-    const restoreMethod =
-      restore?.method ??
-      this.getYouTubeRefreshMethod(
-        videoData.videoId,
-        requestLang,
-        responseLang,
-      );
     const legacyRestore = restoreMethod === "legacy";
-    const forceSourceLang = restoreMethod === "selected-language";
-    // Keep a concrete language for the audio downloader while the API detects independently.
+    const forceSourceLang =
+      restoreMethod === "selected-language" && requestLang !== "auto";
     const requestLangForApi =
       restoreMethod === "auto-language"
         ? "auto"
@@ -3123,6 +3128,7 @@ export class VOTTranslationHandler {
           await this.videoHandler.updateTranslationErrorMsg(
             localizationProvider.get("restoreTranslationUnchanged"),
             signal,
+            "notice",
           );
           return null;
         }
@@ -3151,7 +3157,7 @@ export class VOTTranslationHandler {
           : message;
       const updateProcessingUi = () => {
         void this.videoHandler
-          .updateTranslationErrorMsg(processingMessage, signal)
+          .updateTranslationErrorMsg(processingMessage, signal, "notice")
           .catch((error) => {
             debug.log("[translateVideoImpl] updateTranslationErrorMsg failed", {
               message: getErrorMessage(error),
@@ -3208,6 +3214,7 @@ export class VOTTranslationHandler {
         await this.videoHandler.updateTranslationErrorMsg(
           processingMessage,
           signal,
+          "notice",
         );
       }
 
@@ -3388,6 +3395,7 @@ export class VOTTranslationHandler {
               )
             : localizationProvider.get("translationTakeFewMinutes"),
           signal,
+          "notice",
         );
 
         return this.scheduleRetry(
@@ -3416,6 +3424,7 @@ export class VOTTranslationHandler {
         await this.videoHandler.updateTranslationErrorMsg(
           localizationProvider.get("translationTakeFewMinutes"),
           signal,
+          "notice",
         );
 
         return this.scheduleRetry(

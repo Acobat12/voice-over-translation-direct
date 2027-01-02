@@ -8,16 +8,13 @@ import { GM_fetch } from "./gm";
 import { votStorage } from "./storage";
 
 // Small in-memory caches to avoid repeated async storage reads.
-// Settings rarely change during a session, but `translate()`/`detect()` can be
+// Settings rarely change during a session, but `translate()` can be
 // called from retry/error flows where every call used to hit storage.
 const SETTINGS_CACHE_TTL_MS = 5_000;
-// Immutable translation/detection results are safe to cache "forever".
+// Reuse translation results for identical requests.
 const IMMUTABLE_API_CACHE_TTL_MS = Number.MAX_SAFE_INTEGER;
 
-function createServiceReader(
-  key: "translationService" | "detectService",
-  fallback: string,
-) {
+function createServiceReader(key: "translationService", fallback: string) {
   let cachedValue: string | null = null;
   let cachedAt = 0;
   return async (): Promise<string> => {
@@ -34,11 +31,6 @@ const getTranslationServiceCached = createServiceReader(
   "translationService",
   defaultTranslationService,
 );
-const getDetectServiceCached = createServiceReader(
-  "detectService",
-  defaultDetectService,
-);
-
 type FOSWLYErrorResponse = {
   error: string;
 };
@@ -46,6 +38,9 @@ type FOSWLYErrorResponse = {
 // Services supported by our FOSWLY Translate API wrapper.
 const foswlyServices = ["yandexbrowser", "msedge"] as const;
 type FoswlyService = (typeof foswlyServices)[number];
+const detectionProviders = [...foswlyServices, "rust-server"] as const;
+type DetectionProvider = (typeof detectionProviders)[number];
+const detectServices = ["auto", ...detectionProviders] as const;
 
 /**
  * Limit: 10k symbols for yandex, 50k for msedge
@@ -125,41 +120,27 @@ const FOSWLYTranslateAPI = new (class {
   }
 
   async detect(text: string, service: FoswlyService) {
-    const result = await this.request<{ lang: string }>(
-      `/detect?${new URLSearchParams({
-        text,
-        service,
-      })}`,
-    );
-
-    return result ? result.lang : "en";
+    const query = new URLSearchParams({ text, service });
+    const response = await GM_fetch(`${foswlyTranslateUrl}/detect?${query}`, {
+      timeout: 3000,
+      forceGmXhr: true,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const result = (await response.json()) as { lang?: unknown } | null;
+    return result?.lang;
   }
 })();
 
 const RustServerAPI = {
   async detect(text: string) {
-    try {
-      const response = await GM_fetch(detectRustServerUrl, {
-        method: "POST",
-        body: text,
-        timeout: 3000,
-        forceGmXhr: true,
-        responseCache: {
-          ttlMs: IMMUTABLE_API_CACHE_TTL_MS,
-          cacheName: "vot-rust-detect-v1",
-          allowStaleOnError: true,
-        },
-      });
-
-      return await response.text();
-    } catch (error) {
-      console.error(
-        `[FORK] Error getting lang from text, because ${
-          (error as Error).message
-        }`,
-      );
-      return "en";
-    }
+    const response = await GM_fetch(detectRustServerUrl, {
+      method: "POST",
+      body: text,
+      timeout: 3000,
+      forceGmXhr: true,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.text();
   },
 };
 
@@ -186,20 +167,58 @@ async function translate(
   }
 }
 
-async function detect(text: string) {
-  const service = await getDetectServiceCached();
-  switch (service) {
-    case "yandexbrowser":
-    case "msedge":
-      return await FOSWLYTranslateAPI.detect(text, service);
-    case "rust-server":
-      return await RustServerAPI.detect(text);
-    default:
-      return "en";
+function normalizeDetectedLanguage(result: unknown): string | undefined {
+  if (typeof result !== "string") return undefined;
+  const tag = result.trim().toLowerCase().replaceAll("_", "-");
+  const base = tag.split("-")[0];
+  if (
+    /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/u.test(tag) &&
+    !["und", "mul", "zxx", "err"].includes(base)
+  )
+    return tag;
+}
+
+async function requestDetection(service: DetectionProvider, text: string) {
+  return service === "rust-server"
+    ? await RustServerAPI.detect(text)
+    : await FOSWLYTranslateAPI.detect(text, service);
+}
+
+export async function detectTextWithProviders(
+  text: string,
+  preferred: unknown,
+  request = requestDetection,
+): Promise<string | undefined> {
+  const sample = text.trim();
+  if (!/\p{L}/u.test(sample)) return undefined;
+  const first = detectionProviders.find((service) => service === preferred);
+  const order = first
+    ? [first, ...detectionProviders.filter((service) => service !== first)]
+    : detectionProviders;
+  for (const service of order) {
+    try {
+      const language = normalizeDetectedLanguage(
+        await request(service, sample),
+      );
+      if (language) return language;
+    } catch (error) {
+      const status =
+        error instanceof Error
+          ? /\bHTTP \d{3}\b/u.exec(error.message)?.[0]
+          : undefined;
+      console.warn(
+        "[VOT language] Detection service failed",
+        service,
+        status ?? "request",
+      );
+    }
   }
 }
 
-const detectServices = [...foswlyServices, "rust-server"] as const;
+async function detect(text: string) {
+  const preferred = await votStorage.get("detectService", defaultDetectService);
+  return await detectTextWithProviders(text, preferred);
+}
 
 export {
   detect,

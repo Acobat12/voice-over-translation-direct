@@ -5,6 +5,7 @@ import {
   normalizeAudioLanguageTag as normalizeAudioLanguage,
 } from "../utils";
 import { requestSafariPagePoToken } from "./safariPageBridge";
+import { selectYouTubeAudioTrack } from "./youtubeAudioMetadata";
 
 export { getAudioFormatLanguage, normalizeAudioLanguage };
 
@@ -68,6 +69,9 @@ type WebEmbeddedPlayerResponse = {
     mainAppWebResponseContext?: { datasyncId?: string };
   };
   videoDetails?: { videoId?: string };
+  microformat?: {
+    playerMicroformatRenderer?: { defaultAudioLanguage?: string };
+  };
   playabilityStatus?: {
     status?: string;
     reason?: string;
@@ -640,6 +644,7 @@ export function selectEconomyAudioFormat(
 export function selectAudioFormat(
   formats: WebEmbeddedFormat[],
   requestedLanguage?: string,
+  metadata?: { trackId?: string; originalLanguage?: string },
 ): WebEmbeddedFormat {
   const withUrl = formats.filter(
     ({ url, signatureCipher }) =>
@@ -653,6 +658,16 @@ export function selectAudioFormat(
   // If VOT explicitly selected a source language, prefer that YouTube audio
   // track. BCP-47 variants are matched by exact tag first, then base language.
   const normalizedRequestedLanguage = normalizeAudioLanguage(requestedLanguage);
+  if (!normalizedRequestedLanguage || normalizedRequestedLanguage === "auto") {
+    const automatic = selectYouTubeAudioTrack(audioOnly, {
+      preferredTrackId: metadata?.trackId,
+      originalLanguage: metadata?.originalLanguage,
+    });
+    if (automatic) return automatic.format;
+    throw new Error(
+      "Audio downloader. No usable YouTube audio track for automatic translation",
+    );
+  }
   const exactLanguageCandidates =
     normalizedRequestedLanguage && normalizedRequestedLanguage !== "auto"
       ? audioOnly.filter(

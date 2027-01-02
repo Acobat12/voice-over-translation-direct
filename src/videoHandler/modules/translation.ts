@@ -1457,7 +1457,7 @@ export async function refreshTranslationAudio(
   if (!videoId) return;
   const videoData = this.videoData;
   const requestLang =
-    this.translateFromLang === "auto"
+    this.translateFromLang === "auto" && this.site.host !== "youtube"
       ? videoData.detectedLanguage
       : this.translateFromLang;
   const responseLang = videoData.responseLanguage;
@@ -2171,7 +2171,9 @@ export async function translateFunc(
   const normalizedTranslationHelp = normalizeTranslationHelp(translationHelp);
   await this.videoManager.ensureDetectedLanguageForTranslation(videoData);
   const resolvedRequestLang =
-    requestLang === "auto" && videoData.detectedLanguage !== "auto"
+    requestLang === "auto" &&
+    this.site.host !== "youtube" &&
+    videoData.detectedLanguage !== "auto"
       ? videoData.detectedLanguage
       : requestLang;
   const cacheKey = this.getTranslationCacheKey(

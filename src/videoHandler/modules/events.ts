@@ -1,6 +1,7 @@
 import { getVideoID } from "@vot.js/ext/utils/videoData";
 import { availableLangs } from "@vot.js/shared/consts";
 import type { RequestLang } from "@vot.js/shared/types/data";
+import { getYouTubeAudioMetadata } from "../../audioDownloader/strategies/youtubeAudioMetadata";
 import { defaultAutoHideDelay } from "../../config/config";
 import {
   isDesktopYouTubeLikeSite,
@@ -490,35 +491,41 @@ function bindYouTubeVolumeSync(ctx: ExtraEventsContext): void {
 }
 function bindAudioTrackLanguageSync(ctx: ExtraEventsContext): void {
   const { self } = ctx;
-  if (!isDesktopYouTubeLikeSite(self.site)) return;
-  let lastSyncedAudioTrackLanguage: RequestLang | undefined;
+  const isYouTube = self.site.host === "youtube";
+  if (!isYouTube && !isDesktopYouTubeLikeSite(self.site)) return;
   const syncAudioTrackLanguage = async () => {
     try {
       if (!self.videoData) return;
+      if (isYouTube && self.translateFromLang !== "auto") return;
       const player = YoutubeHelper.getPlayer();
-      const availableTracks = player?.getAvailableAudioTracks?.() ?? null;
-      if (!Array.isArray(availableTracks) || availableTracks.length <= 1)
-        return;
-      const currentTrackInfo = player?.getAudioTrack?.()?.getLanguageInfo?.();
-      const currentTrackId = currentTrackInfo?.id;
-      const currentLanguageCode =
-        currentTrackId && currentTrackId !== "und"
-          ? currentTrackId.toLowerCase().split(/[-_.]/)[0]
-          : undefined;
+      let currentLanguageCode: string | undefined;
+      if (isYouTube) {
+        currentLanguageCode = getYouTubeAudioMetadata(
+          self.videoData.videoId,
+        )?.language;
+      } else {
+        const availableTracks = player?.getAvailableAudioTracks?.();
+        if (!Array.isArray(availableTracks) || availableTracks.length <= 1)
+          return;
+        const trackId = player?.getAudioTrack?.()?.getLanguageInfo?.()?.id;
+        if (trackId && trackId !== "und") {
+          currentLanguageCode = trackId.toLowerCase().split(/[-_.]/)[0];
+        }
+      }
       if (!currentLanguageCode) return;
       if (!availableLangs.includes(currentLanguageCode as RequestLang)) return;
       const currentLanguage = currentLanguageCode as RequestLang;
-      if (currentLanguage === lastSyncedAudioTrackLanguage) return;
-      lastSyncedAudioTrackLanguage = currentLanguage;
       if (currentLanguage === self.videoData.detectedLanguage) return;
       self.videoManager.rememberDetectedLanguage(
         self.videoData.videoId,
         currentLanguage,
       );
-      self.setSelectMenuValues(
-        currentLanguage,
-        self.videoData.responseLanguage,
-      );
+      if (!isYouTube) {
+        self.setSelectMenuValues(
+          currentLanguage,
+          self.videoData.responseLanguage,
+        );
+      }
       if (
         self.data?.autoTranslate &&
         currentLanguage !== self.videoData.responseLanguage
@@ -527,7 +534,11 @@ function bindAudioTrackLanguageSync(ctx: ExtraEventsContext): void {
           `[FORK] Audio track language changed to ${currentLanguage}, triggering auto-translation`,
         );
         try {
-          await self.uiManager.handleTranslationBtnClick();
+          if (isYouTube) {
+            await self.translationOrchestrator.runAutoTranslationIfEligible();
+          } else {
+            await self.uiManager.handleTranslationBtnClick();
+          }
         } catch (error) {
           debug.log(
             "[FORK] Failed to trigger auto-translation on audio track change:",

@@ -1,6 +1,8 @@
 import type { VideoHandler } from "..";
 import { maxAudioVolume, repositoryUrl } from "../config/config";
 import { dispatchGoogleDriveBridgeSync } from "../core/google-drive-bridge";
+import { getShortTranslationError } from "../core/translationErrorDisplay";
+import type { AutoTranslationOutcome } from "../core/translationOrchestrator";
 import { localizationProvider } from "../localization/localizationProvider";
 import { serializeProcessedSubtitles } from "../subtitles/standards";
 import type { Status } from "../types/components/votRail";
@@ -562,14 +564,14 @@ export class UIManager {
   private async startTranslationFlow(
     videoHandler: VideoHandler,
     automatic = false,
-  ) {
+  ): Promise<AutoTranslationOutcome> {
     debug.log("[voice-menu] startTranslationFlow called", {
       status: this.votOverlayView?.votButton.status,
       loading: this.votOverlayView?.votButton.loading ?? false,
       hasActiveSource: videoHandler.hasActiveSource(),
       activeTranslation: Boolean(videoHandler.activeTranslation),
     });
-    await videoHandler.videoValidator();
+    if (!automatic) await videoHandler.videoValidator();
     const sourceAudioState = videoHandler.syncSourceAudioAvailabilityUi({
       forceVisible: true,
     });
@@ -578,8 +580,9 @@ export class UIManager {
         reason: "source-audio-not-ready",
         state: sourceAudioState,
       });
-      return;
+      return "not-ready";
     }
+    if (automatic) await videoHandler.videoValidator();
     if (this.votOverlayView?.votButton.status === "disabled") {
       this.transformBtn("none", localizationProvider.get("translateVideo"));
     }
@@ -633,7 +636,8 @@ export class UIManager {
 
     try {
       const requestLang =
-        videoHandler.translateFromLang === "auto"
+        videoHandler.translateFromLang === "auto" &&
+        videoHandler.site.host !== "youtube"
           ? videoData.detectedLanguage
           : videoHandler.translateFromLang;
 
@@ -654,6 +658,8 @@ export class UIManager {
       debug.warn("[voice-menu] translation failed", err);
       throw err;
     }
+    // The translation handler owns server polling and displays terminal errors.
+    return "handled";
   }
 
   private async applyVoiceModeSelection(
@@ -1441,36 +1447,40 @@ export class UIManager {
         method,
       );
     try {
-      return await this.runTranslationAction(videoHandler);
+      await this.runTranslationAction(videoHandler);
+      return this;
     } finally {
       finishRestore();
     }
   }
 
   // Automatic startup must never toggle an already active translation off.
-  async startAutomaticTranslation(): Promise<boolean> {
+  async startAutomaticTranslation(): Promise<AutoTranslationOutcome> {
     const handler = this.videoHandler;
-    if (!handler || !this.votOverlayView?.isInitialized()) return false;
-    if (handler.hasActiveSource()) return true;
-    await this.handleTranslationBtnClick(false, true);
-    return (
-      handler.hasActiveSource() ||
-      handler.isAwaitingAutoplayRecovery() ||
-      Boolean(handler.activeTranslation)
-    );
+    if (!handler || !this.votOverlayView?.isInitialized()) return "not-ready";
+    if (handler.hasActiveSource()) return "handled";
+    return this.handleTranslationAction(false, true);
   }
 
   async handleTranslationBtnClick(
     preserveYouTubeReprocess = false,
     automatic = false,
   ) {
+    await this.handleTranslationAction(preserveYouTubeReprocess, automatic);
+    return this;
+  }
+
+  private async handleTranslationAction(
+    preserveYouTubeReprocess: boolean,
+    automatic: boolean,
+  ): Promise<AutoTranslationOutcome> {
     if (!this.votOverlayView?.isInitialized()) {
       throw new Error("[FORK] OverlayView isn't initialized");
     }
 
     const videoHandler = this.videoHandler;
     if (!videoHandler) {
-      return this;
+      return "not-ready";
     }
 
     // A normal Translate/voice-mode action must never inherit a pending
@@ -1489,15 +1499,15 @@ export class UIManager {
     if (videoHandler.isAwaitingAutoplayRecovery()) {
       debug.log("[handleTranslationBtnClick] resume pending autoplay recovery");
       await videoHandler.resumePendingAutoplayRecovery("button");
-      return this;
+      return "handled";
     }
 
     // Реально выключаем только если перевод уже играет
     if (videoHandler.hasActiveSource()) {
-      if (automatic) return this;
+      if (automatic) return "handled";
       debug.log("[handleTranslationBtnClick] stop active translation");
       await videoHandler.stopTranslation();
-      return this;
+      return "handled";
     }
 
     // Если уже идёт запуск перевода — игнорируем повторный вызов
@@ -1506,7 +1516,7 @@ export class UIManager {
       this.votOverlayView.votButton.loading
     ) {
       debug.log("[handleTranslationBtnClick] ignore re-entry while loading");
-      return this;
+      return "not-ready";
     }
 
     return this.runTranslationAction(videoHandler, automatic);
@@ -1515,23 +1525,33 @@ export class UIManager {
   private async runTranslationAction(
     videoHandler: VideoHandler,
     automatic = false,
-  ) {
+  ): Promise<AutoTranslationOutcome> {
     const actionGeneration = ++this.translationActionGeneration;
     this.translationActionInFlight = true;
 
     try {
-      await this.startTranslationFlow(videoHandler, automatic);
+      return await this.startTranslationFlow(videoHandler, automatic);
     } catch (err) {
       if (this.isAbortError(err)) {
         this.transformBtn("none", localizationProvider.get("translateVideo"));
-        return this;
+        return "not-ready";
+      }
+
+      if (
+        automatic &&
+        err instanceof VOTLocalizedError &&
+        (err.unlocalizedMessage === "VOTStartVideoForTranslation" ||
+          err.unlocalizedMessage === "VOTAudioNotYetAvailable")
+      ) {
+        videoHandler.syncSourceAudioAvailabilityUi();
+        return "not-ready";
       }
 
       console.error("[FORK]", err);
 
       if (!(err instanceof Error)) {
         this.transformBtn("error", String(err));
-        return this;
+        return "handled";
       }
 
       const message =
@@ -1546,7 +1566,7 @@ export class UIManager {
       }
     }
 
-    return this;
+    return "handled";
   }
 
   private async getVideoDataForTranslation(videoHandler: VideoHandler) {
@@ -1586,16 +1606,23 @@ export class UIManager {
     );
   }
 
-  transformBtn(status: Status, text: string) {
+  transformBtn(status: Status, text: string, { preserveText = false } = {}) {
     if (!this.votOverlayView?.isInitialized()) {
       throw new Error("[FORK] OverlayView isn't initialized");
     }
 
+    const loading = status === "error" && this.isLoadingText(text);
+    const label =
+      (status === "error" || status === "disabled") && !loading && !preserveText
+        ? getShortTranslationError(text, (key) => localizationProvider.get(key))
+        : text;
+    if (status === "error" && label !== text) {
+      debug.log("[VOT] Translation error details", text);
+    }
     this.votOverlayView.votButton.status = status;
-    this.votOverlayView.votButton.loading =
-      status === "error" && this.isLoadingText(text);
-    this.votOverlayView.votButton.setText(text);
-    this.votOverlayView.votButtonTooltip.setContent(text);
+    this.votOverlayView.votButton.loading = loading;
+    this.votOverlayView.votButton.setText(label);
+    this.votOverlayView.votButtonTooltip.setContent(label);
     this.votOverlayView.syncVoiceModeUi();
     dispatchGoogleDriveBridgeSync();
     return this;

@@ -1,5 +1,7 @@
 import debug from "../utils/debug";
 
+export type AutoTranslationOutcome = "not-ready" | "handled";
+
 export type TranslationState =
   | { status: "idle" }
   | { status: "pending"; reason: "auto" }
@@ -11,7 +13,7 @@ export interface TranslationOrchestratorDeps {
   setFirstPlay(next: boolean): void;
   isAutoTranslateEnabled(): boolean;
   getVideoId(): string | undefined;
-  scheduleAutoTranslate(): Promise<boolean>;
+  scheduleAutoTranslate(): Promise<AutoTranslationOutcome>;
   /** Returns true if on mobile YouTube and video is currently muted */
   isMobileYouTubeMuted?(): boolean;
   /** Sets up a one-time watcher to trigger callback when video is unmuted */
@@ -33,6 +35,7 @@ export class TranslationOrchestrator {
   private setState(next: TranslationState) {
     this.state = next;
     debug.log("[TranslationOrchestrator] state", next);
+    return next;
   }
 
   reset() {
@@ -44,12 +47,11 @@ export class TranslationOrchestrator {
       return;
     }
 
+    const videoId = this.deps.getVideoId();
     if (
-      !(
-        this.deps.isFirstPlay() &&
-        this.deps.isAutoTranslateEnabled() &&
-        this.deps.getVideoId()
-      )
+      !videoId ||
+      !this.deps.isFirstPlay() ||
+      !this.deps.isAutoTranslateEnabled()
     ) {
       return;
     }
@@ -59,22 +61,32 @@ export class TranslationOrchestrator {
       debug.log(
         "[TranslationOrchestrator] Mobile YouTube video is muted, deferring auto-translate",
       );
-      this.setState({ status: "deferred", reason: "muted" });
+      const deferred = this.setState({ status: "deferred", reason: "muted" });
       this.deps.setMuteWatcher?.(() => {
+        if (this.state !== deferred || this.deps.getVideoId() !== videoId) {
+          return;
+        }
         debug.log(
           "[TranslationOrchestrator] Video unmuted, running deferred auto-translate",
         );
         this.setState({ status: "idle" });
-        void this.runAutoTranslationIfEligible();
+        void this.runAutoTranslationIfEligible().catch((error) => {
+          debug.log(
+            "[TranslationOrchestrator] deferred auto-translate failed",
+            error,
+          );
+        });
       });
       return;
     }
 
-    this.setState({ status: "pending", reason: "auto" });
+    const pending = this.setState({ status: "pending", reason: "auto" });
 
     try {
-      const started = await this.deps.scheduleAutoTranslate();
-      if (!started) {
+      const outcome = await this.deps.scheduleAutoTranslate();
+      if (this.state !== pending || this.deps.getVideoId() !== videoId) return;
+
+      if (outcome === "not-ready") {
         debug.log(
           "[TranslationOrchestrator] Auto-translate prerequisites not ready yet; keeping firstPlay for retry",
         );
@@ -84,6 +96,8 @@ export class TranslationOrchestrator {
       this.deps.setFirstPlay(false);
       this.reset();
     } catch (err) {
+      if (this.state !== pending || this.deps.getVideoId() !== videoId) return;
+      this.deps.setFirstPlay(false);
       this.setState({ status: "error", message: err });
       throw err;
     }

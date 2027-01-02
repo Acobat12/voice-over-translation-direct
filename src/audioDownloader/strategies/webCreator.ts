@@ -1,6 +1,7 @@
 import { config } from "@vot.js/shared";
 import { createAbortableDelay } from "../../utils/abort";
 import { type AudioChunk, concatBuffers } from "./audioChunks";
+import { getYouTubeAudioMetadata } from "./youtubeAudioMetadata";
 import {
   buildMediaRanges,
   buildWebCreatorPlayerRequest,
@@ -557,7 +558,11 @@ export async function* getWebCreatorAudioChunks(
     );
   }
 
-  const format = selectAudioFormat(formats, sourceLanguage);
+  const format = selectAudioFormat(
+    formats,
+    sourceLanguage,
+    getYouTubeAudioMetadata(videoId),
+  );
   const poTokenBinding = selectGvsPoTokenBinding(videoId, {
     loggedIn: sessionAuthenticated,
     dataSyncId:

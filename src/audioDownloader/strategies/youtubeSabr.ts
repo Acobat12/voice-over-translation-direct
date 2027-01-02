@@ -5,8 +5,7 @@ import { normalizeAudioLanguageTag as normalizeAudioLanguage } from "../utils";
 import { type AudioChunk, concatBuffers } from "./audioChunks";
 import {
   getYouTubeAudioMetadata,
-  isSupportedYouTubeSourceLanguage,
-  selectSmallestYouTubeAudio,
+  selectYouTubeAudioTrack,
 } from "./youtubeAudioMetadata";
 import {
   buildSabrPlayerRequest,
@@ -128,63 +127,37 @@ export async function* trySabrAudioChunks(
   const playerServerAbrStreamingUrl =
     player.streamingData?.serverAbrStreamingUrl;
 
-  // One source of truth for the selected supported audio language and logical track.
-  // A supported alternate is allowed when the original is unsupported.
   const metadata = getYouTubeAudioMetadata(videoId);
-  const availableAudio = [
+  const rawFormats = [
     ...(player.streamingData?.adaptiveFormats ?? []),
     ...(player.streamingData?.formats ?? []),
-  ].filter((format) => format.mimeType?.startsWith("audio/"));
-  const availableTrackIds = [
-    ...new Set(
-      availableAudio
-        .map((format) => format.audioTrackId ?? format.audioTrack?.id)
-        .filter((id): id is string => Boolean(id)),
-    ),
   ];
-  // Player captions can be absent in Shorts. Use the selected response's
-  // actual format track IDs rather than assuming that means single-language.
-  const metadataTrackId = metadata?.trackId;
-  const sabrAudioTrackId =
-    metadataTrackId && availableTrackIds.includes(metadataTrackId)
-      ? metadataTrackId
-      : (availableTrackIds.find(
-          (id) => id.endsWith(".4") && isSupportedYouTubeSourceLanguage(id),
-        ) ??
-        (availableTrackIds.length === 1 ? availableTrackIds[0] : undefined));
-  const actualSabrLanguage =
-    sabrAudioTrackId?.split(".")[0] ?? metadata?.language;
   const requestedSabrLanguage = normalizeAudioLanguage(sourceLanguage);
-  const sabrTrackSelection = "player-response" as const;
-
-  // Missing/unknown metadata is not proof that the selected audio is unusable.
-  // Allow SABR to fetch it; language detection for translation happens later.
-  // Keep rejecting explicitly known unsupported languages.
-  const knownSabrLanguage =
-    actualSabrLanguage &&
-    !["unknown", "auto", "und"].includes(actualSabrLanguage.toLowerCase())
-      ? actualSabrLanguage
-      : undefined;
-  if (
-    knownSabrLanguage &&
-    !isSupportedYouTubeSourceLanguage(knownSabrLanguage)
-  ) {
+  const audioTrack = selectYouTubeAudioTrack(rawFormats, {
+    requestedLanguage: requestedSabrLanguage,
+    preferredTrackId: metadata?.trackId,
+    originalLanguage:
+      player.microformat?.playerMicroformatRenderer?.defaultAudioLanguage ??
+      metadata?.originalLanguage,
+  });
+  if (!audioTrack) {
     throw new Error(
-      `Audio downloader. unsupported selected YouTube language for ${videoId}: ${knownSabrLanguage}`,
+      `Audio downloader. SABR found no VOT-supported audio track for ${requestedSabrLanguage || "auto"}`,
     );
   }
-  if (!sabrAudioTrackId && availableTrackIds.length > 1) {
-    throw new Error(
-      `Audio downloader. ambiguous multilingual YouTube audio for ${videoId}`,
-    );
-  }
+  const {
+    trackId: sabrAudioTrackId,
+    language,
+    format: selected,
+    formats: audioFormatsForSelection,
+  } = audioTrack;
 
   WEB_ABR_RESOLVED_AUDIO_LANGUAGES.set(videoId, {
     videoId,
     requestedLanguage: requestedSabrLanguage || undefined,
-    actualLanguage: knownSabrLanguage,
+    actualLanguage: language,
     trackId: sabrAudioTrackId,
-    selection: sabrTrackSelection,
+    selection: language ? "player-response" : "native-auto",
   });
 
   // Keep config/formats from one coherent player response. SabrStream starts
@@ -209,39 +182,6 @@ export async function* trySabrAudioChunks(
     );
   }
 
-  const rawFormats = [
-    ...(player.streamingData?.adaptiveFormats ?? []),
-    ...(player.streamingData?.formats ?? []),
-  ];
-  const audioCandidates = rawFormats.filter(
-    (format) =>
-      format.mimeType?.includes("audio/") &&
-      !format.mimeType?.includes("video/"),
-  );
-
-  // Multi-audio videos reuse the same itags (249/250/251/140...) for every
-  // language. Selecting by itag alone therefore aliases all tracks to whichever
-  // duplicate happens to occur first (observed as ar.10 / array index 0).
-  // Resolve the concrete track first, then choose the economy representation
-  // *inside that track*. Never convert a track position into a hard-coded index.
-  // Only accept formats of the chosen logical track on multilingual videos.
-  // If adaptiveFormats lacks track IDs, SABR cannot safely bind a format to a language.
-  const selected = selectSmallestYouTubeAudio(
-    audioCandidates,
-    sabrAudioTrackId,
-    availableTrackIds.length > 1,
-  );
-  if (!selected) {
-    throw new Error(
-      `Audio downloader. no audio format for ${sabrAudioTrackId ?? "default"}`,
-    );
-  }
-  const audioFormatsForSelection = audioCandidates.filter((format) =>
-    availableTrackIds.length > 1
-      ? (format.audioTrackId ?? format.audioTrack?.id) === sabrAudioTrackId
-      : true,
-  );
-
   if (!selected?.itag)
     throw new Error("Audio downloader. SABR audio format is unavailable");
 
@@ -253,8 +193,8 @@ export async function* trySabrAudioChunks(
     trackId: sabrAudioTrackId,
     itag: selected.itag,
     expectedBytes: selected.contentLength,
-    candidateCount: audioCandidates.length,
-    availableTrackIds,
+    candidateCount: audioFormatsForSelection.length,
+    language: language ?? "auto",
     playerSource: player === nativePlayer ? "native" : "innertube",
   });
   const selectedSabr = toSabrFormat(selected);

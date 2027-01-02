@@ -679,8 +679,14 @@ export class VideoHandler {
       updateSubtitlesLangSelect: () => this.updateSubtitlesLangSelect(),
       enableSubtitlesForCurrentLangPair: () =>
         this.enableSubtitlesForCurrentLangPair(),
-      setSelectMenuValues: (from: string, to: string) =>
-        this.setSelectMenuValues(from, to),
+      setSelectMenuValues: (from: string, to: string) => {
+        const videoId = this.videoData?.videoId;
+        const source =
+          this.site.host === "youtube" && videoId
+            ? (this.videoManager.getUserLanguageSelection(videoId) ?? "auto")
+            : from;
+        this.setSelectMenuValues(source, to);
+      },
       get translateToLang() {
         return self().translateToLang;
       },
@@ -1643,6 +1649,7 @@ export class VideoHandler {
   async updateTranslationErrorMsg(
     errorMessage: any,
     signal?: AbortSignal,
+    kind: "error" | "notice" = "error",
   ): Promise<void> {
     if (signal?.aborted) {
       return;
@@ -1658,11 +1665,16 @@ export class VideoHandler {
         : 0;
     debug.log("longWaitingResCount", this.longWaitingResCount);
     debug.log("updateTranslationErrorMsg message", errorMessage);
+    const showMessage = (text: string) =>
+      this.uiManager.transformBtn("error", text, {
+        preserveText: kind === "notice",
+      });
     if (errorMessage?.name === "VOTLocalizedError") {
-      this.transformBtn("error", errorMessage.localizedMessage);
+      showMessage(errorMessage.localizedMessage);
     } else if (errorMessage instanceof Error) {
-      this.transformBtn("error", errorMessage?.message);
+      showMessage(errorMessage.message);
     } else if (
+      kind === "notice" &&
       this.data?.translateAPIErrors &&
       lang !== "ru" &&
       !errorMessage?.includes(translationTake)
@@ -1677,7 +1689,7 @@ export class VideoHandler {
       const cacheKey = `${lang}:${messageStr}`;
       const cached = this.errorTranslationCache.get(cacheKey);
       if (cached) {
-        this.transformBtn("error", cached);
+        showMessage(cached);
       } else {
         overlayView.votButton.loading = true;
         const translatedMessage = await translate(messageStr, "ru", lang);
@@ -1693,7 +1705,7 @@ export class VideoHandler {
           const oldestKey = this.errorTranslationCache.keys().next().value;
           if (oldestKey) this.errorTranslationCache.delete(oldestKey);
         }
-        this.transformBtn("error", translatedText);
+        showMessage(translatedText);
       }
       if (signal?.aborted) {
         return;
@@ -1702,7 +1714,7 @@ export class VideoHandler {
       const msg = Array.isArray(errorMessage)
         ? errorMessage.join("\n")
         : String(errorMessage ?? "");
-      this.transformBtn("error", msg);
+      showMessage(msg);
     }
     if (signal?.aborted) {
       return;
