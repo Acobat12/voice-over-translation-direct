@@ -1,3 +1,4 @@
+import { DomUtils, parseDocument } from "htmlparser2";
 import type { BriefProvider } from "./aiPipeline";
 import { aliceEditor } from "./aliceSend";
 import { aliceStorage } from "./aliceStorage";
@@ -18,6 +19,23 @@ const ACTIVATION_WORDS =
   /^(?:включить|активировать|начать работу|turn on|enable|activate|get started|jetzt aktivieren|activer|activar|ativar|有効にする)$/iu;
 const TERMS =
   /условия использования|условиями использования|terms of (?:use|service)|nutzungsbedingungen|conditions d’utilisation|condiciones del servicio/iu;
+
+function isGoogleCookiePrompt(text: string): boolean {
+  const label = text.replace(/\s+/gu, " ");
+  return GOOGLE_COOKIE_WORDS.test(label) && GOOGLE_COOKIE_CHOICES.test(label);
+}
+
+function isGoogleSignInLink(href: string): boolean {
+  try {
+    const url = new URL(href);
+    return (
+      url.origin === "https://accounts.google.com" &&
+      /^\/ServiceLogin\b/iu.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function providerAddressState(
   provider: BriefProvider,
@@ -63,12 +81,7 @@ export function detectProviderDocument(
     );
     if (
       consentForm ||
-      dialogs.some((dialog) => {
-        const text = dialog.textContent ?? "";
-        return (
-          GOOGLE_COOKIE_WORDS.test(text) && GOOGLE_COOKIE_CHOICES.test(text)
-        );
-      })
+      dialogs.some((dialog) => isGoogleCookiePrompt(dialog.textContent ?? ""))
     )
       return "consent";
     if (
@@ -88,11 +101,10 @@ export function detectProviderDocument(
     ).some((element) => element.getClientRects().length > 0);
     if (composer) return "ready";
     if (
-      Array.from(
-        doc.querySelectorAll<HTMLAnchorElement>(
-          'a[href*="accounts.google.com/ServiceLogin"]',
-        ),
-      ).some((link) => link.getClientRects().length > 0)
+      Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]")).some(
+        (link) =>
+          isGoogleSignInLink(link.href) && link.getClientRects().length > 0,
+      )
     )
       return "sign-in";
     if (
@@ -127,34 +139,60 @@ export function detectProviderHtml(
 ): ProviderReadiness | undefined {
   const address = providerAddressState(provider, url);
   if (address) return address;
-  const markup = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  const elements = DomUtils.findAll(() => true, parseDocument(html).children);
   if (provider === "gemini") {
     if (
-      /<form\b[^>]*action=["'][^"']*https:\/\/consent\.google\.com(?:\/|["'])/iu.test(
-        markup,
-      ) ||
-      (/(?:role=["']dialog["']|aria-modal=["']true["'])/iu.test(markup) &&
-        GOOGLE_COOKIE_WORDS.test(markup) &&
-        GOOGLE_COOKIE_CHOICES.test(markup))
+      elements.some((element) => {
+        const { name, attribs } = element;
+        if (
+          name === "form" &&
+          providerAddressState("gemini", attribs.action ?? "") === "consent"
+        ) {
+          return true;
+        }
+        const isDialog =
+          attribs.role === "dialog" ||
+          attribs["aria-modal"] === "true" ||
+          (name === "dialog" && Object.hasOwn(attribs, "open"));
+        return isDialog && isGoogleCookiePrompt(DomUtils.innerText(element));
+      })
     )
       return "consent";
     if (
-      Array.from(
-        markup.matchAll(/<button\b[^>]*>\s*([^<]{1,60})\s*<\/button>/giu),
-      ).some(([, label]) => ACTIVATION_WORDS.test(label.trim()))
+      elements.some(
+        (element) =>
+          (element.name === "button" || element.attribs.role === "button") &&
+          ACTIVATION_WORDS.test(DomUtils.innerText(element).trim()),
+      )
     )
       return "activation";
-    if (hasGeminiToken || /<rich-textarea\b/iu.test(markup)) return "ready";
     if (
-      /<a\b[^>]*href=["']https:\/\/accounts\.google\.com\/ServiceLogin\b/iu.test(
-        markup,
+      hasGeminiToken ||
+      elements.some((element) => element.name === "rich-textarea")
+    )
+      return "ready";
+    if (
+      elements.some(
+        ({ name, attribs }) =>
+          name === "a" && isGoogleSignInLink(attribs.href ?? ""),
       )
     )
       return "sign-in";
   } else {
-    if (/<button\b[^>]*data-testid=["']login-button["']/iu.test(markup))
+    if (
+      elements.some(
+        ({ name, attribs }) =>
+          name === "button" && attribs["data-testid"] === "login-button",
+      )
+    )
       return "sign-in";
-    if (/<textarea\b[^>]*data-testid=["']inputbase-textarea["']/iu.test(markup))
+    if (
+      elements.some(
+        ({ name, attribs }) =>
+          name === "textarea" &&
+          attribs["data-testid"] === "inputbase-textarea",
+      )
+    )
       return "ready";
   }
 }

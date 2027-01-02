@@ -8,6 +8,9 @@ import {
 } from "@vot.js/shared/alternativeUrls";
 import { ExtVideoService } from "../types/service.js";
 
+const youtubeHost = /^(?:www\.)?youtube(?:-nocookie|kids)?\.com$/;
+const facebookHost = /^(?:[a-z0-9-]+\.)*facebook\.com$/;
+
 const sharedSelectors = {
   bilibiliPlayer:
     ".bpx-player-video-wrap, div.player-mobile-box.player-mobile-autoplay",
@@ -57,7 +60,7 @@ export default [
     additionalData: "mobile",
     host: CoreVideoService.youtube,
     url: "https://youtu.be/",
-    match: /^m.youtube.com$/,
+    match: /^m\.youtube\.com$/,
     selector: ".player-container",
     needExtraData: true,
   },
@@ -65,7 +68,7 @@ export default [
     host: CoreVideoService.youtube,
     url: "https://youtu.be/",
     match: (enteredUrl) =>
-      /^(www.)?youtube(-nocookie|kids)?.com$/.test(enteredUrl.hostname) &&
+      youtubeHost.test(enteredUrl.hostname) &&
       enteredUrl.pathname.startsWith("/tv"),
     selector: "#container",
     needExtraData: true,
@@ -74,7 +77,7 @@ export default [
     host: CoreVideoService.youtube,
     url: "https://youtu.be/",
     match: (url) =>
-      /^(www.)?youtube(-nocookie|kids)?.com$/.test(url.host) &&
+      youtubeHost.test(url.host) &&
       !url.pathname.startsWith("/embed/"),
     selector: ".html5-video-container:not(#inline-player *)",
     needExtraData: true,
@@ -84,7 +87,7 @@ export default [
     url: "https://youtu.be/",
     additionalData: "embed",
     match: (url) =>
-      /^(www.)?youtube(-nocookie|kids)?.com$/.test(url.host) &&
+      youtubeHost.test(url.host) &&
       url.pathname.startsWith("/embed/"),
     selector: "html",
     needExtraData: true,
@@ -121,7 +124,7 @@ export default [
   {
     host: CoreVideoService.zdf,
     url: "https://www.zdf.de/play/",
-    match: [/^zdf.de$/, /^(www.)?zdf.de$/],
+    match: /^(?:www\.)?zdf\.de$/,
     selector: "div.zdfplayer-app.zdfplayer-desktop, div.zdfplayer-app",
   },
   {
@@ -134,7 +137,7 @@ export default [
     additionalData: "mobile",
     host: CoreVideoService.vk,
     url: "https://vk.com/",
-    match: [/^m.vk.(com|ru)$/, /^m.vkvideo.ru$/],
+    match: [/^m\.vk\.(?:com|ru)$/, /^m\.vkvideo\.ru$/],
     selector: sharedSelectors.vkVideoPlayer,
     shadowRoot: true,
     needExtraData: true,
@@ -143,7 +146,7 @@ export default [
     additionalData: "clips",
     host: CoreVideoService.vk,
     url: "https://vk.com/",
-    match: /^(www.|m.)?vk.(com|ru)$/,
+    match: /^(?:(?:www|m)\.)?vk\.(?:com|ru)$/,
     selector: 'div[data-testid="clipcontainer-video"]',
     needExtraData: true,
   },
@@ -157,7 +160,7 @@ export default [
   {
     host: CoreVideoService.nine_gag,
     url: "https://9gag.com/gag/",
-    match: /^9gag.com$/,
+    match: /^9gag\.com$/,
     selector: ".video-post",
     needExtraData: true,
   },
@@ -165,10 +168,10 @@ export default [
     host: CoreVideoService.twitch,
     url: "https://twitch.tv/",
     match: [
-      /^m.twitch.tv$/,
-      /^(www.)?twitch.tv$/,
-      /^clips.twitch.tv$/,
-      /^player.twitch.tv$/,
+      /^m\.twitch\.tv$/,
+      /^(?:www\.)?twitch\.tv$/,
+      /^clips\.twitch\.tv$/,
+      /^player\.twitch\.tv$/,
     ],
     needExtraData: true,
     selector: ".video-ref, main > div > section > div > div > div",
@@ -183,14 +186,14 @@ export default [
   {
     host: CoreVideoService.tiktok,
     url: "https://www.tiktok.com/",
-    match: /^(www.)?tiktok.com$/,
+    match: /^(?:www\.)?tiktok\.com$/,
     selector: null,
     needExtraData: true,
   },
   {
     host: ExtVideoService.douyin,
     url: "https://www.douyin.com/",
-    match: /^(www.)?douyin.com/,
+    match: /^(?:www\.)?douyin\.com$/,
     selector: ".xg-video-container",
     needExtraData: true,
     needBypassCSP: true,
@@ -198,14 +201,14 @@ export default [
   {
     host: CoreVideoService.vimeo,
     url: "https://vimeo.com/",
-    match: /^(www\.|m\.)?vimeo.com$/,
+    match: /^(?:(?:www|m)\.)?vimeo\.com$/,
     needExtraData: true,
     selector: sharedSelectors.player,
   },
   {
     host: CoreVideoService.vimeo,
     url: "https://player.vimeo.com/",
-    match: /^player.vimeo.com$/,
+    match: /^player\.vimeo\.com$/,
     additionalData: "embed",
     needExtraData: true,
     needBypassCSP: true,
@@ -215,9 +218,9 @@ export default [
     host: CoreVideoService.xvideos,
     url: "https://www.xvideos.com/",
     match: [
-      /^(www.)?xvideos(-ar)?.com$/,
-      /^(www.)?xvideos(\d\d\d).com$/,
-      /^(www.)?xv-ru.com$/,
+      /^(?:www\.)?xvideos(?:-ar)?\.com$/,
+      /^(?:www\.)?xvideos\d{3}\.com$/,
+      /^(?:www\.)?xv-ru\.com$/,
     ],
     selector: "#hlsplayer",
     needBypassCSP: true,
@@ -272,7 +275,7 @@ export default [
   {
     host: CoreVideoService.pornhub,
     url: "https://rt.pornhub.com/view_video.php?viewkey=",
-    match: /^[a-z]+.pornhub.(com|org)$/,
+    match: /^[a-z]+\.pornhub\.(?:com|org)$/,
     selector: "div.video-element-wrapper-js",
   },
   {
@@ -280,28 +283,28 @@ export default [
     host: CoreVideoService.pornhub,
     url: "https://rt.pornhub.com/view_video.php?viewkey=",
     match: (url) =>
-      /^[a-z]+.pornhub.(com|org)$/.exec(url.host) &&
+      /^[a-z]+\.pornhub\.(?:com|org)$/.test(url.host) &&
       url.pathname.startsWith("/embed/"),
     selector: sharedSelectors.idPlayer,
   },
   {
     host: CoreVideoService.twitter,
     url: "https://twitter.com/i/status/",
-    match: /^(twitter|x).com$/,
+    match: /^(?:twitter|x)\.com$/,
     selector: 'div[data-testid="videoComponent"]',
     needBypassCSP: true,
   },
   {
     host: CoreVideoService.rumble,
     url: "https://rumble.com/",
-    match: /^rumble.com$/,
+    match: /^rumble\.com$/,
     selector: `[id^="vid_"] > div`,
   },
   {
     host: CoreVideoService.facebook,
     url: "https://facebook.com/",
     match: (url) =>
-      url.host.includes("facebook.com") && url.pathname.includes("/videos/"),
+      facebookHost.test(url.hostname) && url.pathname.includes("/videos/"),
     selector: 'div[role="main"] div[data-pagelet$="video" i]',
     needBypassCSP: true,
   },
@@ -310,27 +313,27 @@ export default [
     host: CoreVideoService.facebook,
     url: "https://facebook.com/",
     match: (url) =>
-      url.host.includes("facebook.com") && url.pathname.includes("/reel/"),
+      facebookHost.test(url.hostname) && url.pathname.includes("/reel/"),
     selector: 'div[role="main"]',
     needBypassCSP: true,
   },
   {
     host: CoreVideoService.rutube,
     url: "https://rutube.ru/video/",
-    match: /^rutube.ru$/,
+    match: /^rutube\.ru$/,
     selector: `div[class*="videoWrapper"]`,
   },
   {
     additionalData: "embed",
     host: CoreVideoService.rutube,
     url: "https://rutube.ru/video/",
-    match: /^rutube.ru$/,
+    match: /^rutube\.ru$/,
     selector: "#app > div > div",
   },
   {
     host: CoreVideoService.bilibili,
     url: "https://www.bilibili.com/",
-    match: /^(www|m|player).bilibili.com$/,
+    match: /^(?:www|m|player)\.bilibili\.com$/,
     selector: sharedSelectors.bilibiliPlayer,
   },
   {
@@ -343,25 +346,25 @@ export default [
     additionalData: "old",
     host: CoreVideoService.bilibili,
     url: "https://www.bilibili.com/",
-    match: /^(www|m).bilibili.com$/,
+    match: /^(?:www|m)\.bilibili\.com$/,
     selector: null,
   },
   {
     host: CoreVideoService.mailru,
     url: "https://my.mail.ru/",
-    match: /^my.mail.ru$/,
+    match: /^my\.mail\.ru$/,
     selector: "#b-video-wrapper",
   },
   {
     host: CoreVideoService.bitchute,
     url: "https://www.bitchute.com/video/",
-    match: /^(www.)?bitchute.com$/,
+    match: /^(?:www\.)?bitchute\.com$/,
     selector: sharedSelectors.videoJsUniversal,
   },
   {
     host: CoreVideoService.eporner,
     url: "https://www.eporner.com/",
-    match: /^(www.)?eporner.com$/,
+    match: /^(?:www\.)?eporner\.com$/,
     selector: sharedSelectors.videoJsUniversal,
   },
   {
@@ -380,14 +383,14 @@ export default [
   {
     host: CoreVideoService.trovo,
     url: "https://trovo.live/s/",
-    match: /^trovo.live$/,
+    match: /^trovo\.live$/,
     selector: ".player-video",
   },
   {
     host: CoreVideoService.yandexdisk,
     url: "https://yadi.sk/",
     match:
-      /^disk.yandex.(ru|kz|com(\.(am|ge|tr))?|by|az|co\.il|ee|lt|lv|md|net|tj|tm|uz)$/,
+      /^disk\.yandex\.(?:ru|kz|com(?:\.(?:am|ge|tr))?|by|az|co\.il|ee|lt|lv|md|net|tj|tm|uz)$/,
     selector: "yaplayertag > div:has(> video)",
     eventSelector: 'div[data-player-skin="true"]',
     needBypassCSP: true,
@@ -396,27 +399,27 @@ export default [
   {
     host: CoreVideoService.okru,
     url: "https://ok.ru/video/",
-    match: /^ok.ru$/,
+    match: /^ok\.ru$/,
     selector: sharedSelectors.vkVideoPlayer,
     shadowRoot: true,
   },
   {
     host: CoreVideoService.googledrive,
     url: "https://drive.google.com/file/d/",
-    match: /^youtube.googleapis.com$/,
+    match: /^youtube\.googleapis\.com$/,
     selector: "html",
   },
   {
     host: CoreVideoService.bannedvideo,
     url: "https://madmaxworld.tv/watch?id=",
-    match: /^(www.)?banned.video|madmaxworld.tv$/,
+    match: /^(?:(?:www\.)?banned\.video|(?:[a-z0-9-]+\.)*madmaxworld\.tv)$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
   },
   {
     host: CoreVideoService.weverse,
     url: "https://weverse.io/",
-    match: /^weverse.io$/,
+    match: /^weverse\.io$/,
     selector: ".webplayer-internal-source-wrapper",
     needExtraData: true,
   },
@@ -442,39 +445,39 @@ export default [
   {
     host: CoreVideoService.newgrounds,
     url: "https://www.newgrounds.com/",
-    match: /^(www.)?newgrounds.com$/,
+    match: /^(?:www\.)?newgrounds\.com$/,
     selector: ".ng-video-player",
   },
   {
     host: CoreVideoService.egghead,
     url: "https://egghead.io/",
-    match: /^egghead.io$/,
+    match: /^egghead\.io$/,
     selector: ".cueplayer-react-video-holder",
   },
   {
     host: CoreVideoService.youku,
     url: "https://v.youku.com/",
-    match: /^v.youku.com$/,
+    match: /^v\.youku\.com$/,
     selector: "#ykPlayer",
   },
   {
     host: CoreVideoService.archive,
     url: "https://archive.org/details/",
-    match: /^archive.org$/,
+    match: /^archive\.org$/,
     selector: sharedSelectors.jwPlayer,
     needExtraData: true,
   },
   {
     host: CoreVideoService.kodik,
     url: "stub",
-    match: /^kodikplayer.com$/,
+    match: /^kodikplayer\.com$/,
     selector: sharedSelectors.flowplayer,
     needExtraData: true,
   },
   {
     host: CoreVideoService.patreon,
     url: "stub",
-    match: /^(www.)?patreon.com$/,
+    match: /^(?:www\.)?patreon\.com$/,
     selector: `[class*="videoArea"]`,
     needExtraData: true,
   },
@@ -482,7 +485,7 @@ export default [
     additionalData: "old",
     host: CoreVideoService.reddit,
     url: "stub",
-    match: /^old.reddit.com$/,
+    match: /^old\.reddit\.com$/,
     selector: ".reddit-video-player-root",
     needExtraData: true,
     needBypassCSP: true,
@@ -490,7 +493,7 @@ export default [
   {
     host: CoreVideoService.reddit,
     url: "stub",
-    match: /^(www.|new.)?reddit.com$/,
+    match: /^(?:(?:www|new)\.)?reddit\.com$/,
     selector: "div[slot=post-media-container]",
     shadowRoot: true,
     needExtraData: true,
@@ -499,14 +502,14 @@ export default [
   {
     host: CoreVideoService.kick,
     url: "https://kick.com/",
-    match: /^kick.com$/,
+    match: /^kick\.com$/,
     selector: "#injected-embedded-channel-player-video > div",
     needExtraData: true,
   },
   {
     host: CoreVideoService.appledeveloper,
     url: "https://developer.apple.com/",
-    match: /^developer.apple.com$/,
+    match: /^developer\.apple\.com$/,
     selector: ".developer-video-player",
     needExtraData: true,
     needBypassCSP: true,
@@ -514,14 +517,14 @@ export default [
   {
     host: CoreVideoService.epicgames,
     url: "https://dev.epicgames.com/community/learning/",
-    match: /^dev.epicgames.com$/,
+    match: /^dev\.epicgames\.com$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
   },
   {
     host: CoreVideoService.odysee,
     url: "stub",
-    match: /^odysee.com$/,
+    match: /^odysee\.com$/,
     selector: ".video-js-parent",
     needExtraData: true,
   },
@@ -535,7 +538,7 @@ export default [
   {
     host: CoreVideoService.sap,
     url: "https://learning.sap.com/courses/",
-    match: /^learning.sap.com$/,
+    match: /^learning\.sap\.com$/,
     selector: ".kaltura-player-container",
     needExtraData: true,
     needBypassCSP: true,
@@ -543,7 +546,7 @@ export default [
   {
     host: ExtVideoService.udemy,
     url: "https://www.udemy.com/",
-    match: /udemy.com$/,
+    match: /^(?:[a-z0-9-]+\.)*udemy\.com$/,
     selector: sharedSelectors.shakaPlayer,
     needExtraData: true,
   },
@@ -558,14 +561,14 @@ export default [
   {
     host: ExtVideoService.coursera,
     url: "https://www.coursera.org/",
-    match: /coursera.org$/,
+    match: /^(?:[a-z0-9-]+\.)*coursera\.org$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
   },
   {
     host: CoreVideoService.watchpornto,
     url: "https://watchporn.to/",
-    match: /^watchporn.to$/,
+    match: /^watchporn\.to$/,
     selector: sharedSelectors.flowplayer,
   },
   {
@@ -578,7 +581,7 @@ export default [
   {
     host: CoreVideoService.linkedin,
     url: "https://www.linkedin.com/learning/",
-    match: /^(www.)?linkedin.com$/,
+    match: /^(?:www\.)?linkedin\.com$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
     needBypassCSP: true,
@@ -586,21 +589,21 @@ export default [
   {
     host: CoreVideoService.incestflix,
     url: "https://www.incestflix.net/watch/",
-    match: /^(www.)?incestflix.(net|to|com)$/,
+    match: /^(?:www\.)?incestflix\.(?:net|to|com)$/,
     selector: "#incflix-stream",
     needExtraData: true,
   },
   {
     host: CoreVideoService.porntn,
     url: "https://porntn.com/videos/",
-    match: /^porntn.com$/,
+    match: /^porntn\.com$/,
     selector: sharedSelectors.flowplayer,
     needExtraData: true,
   },
   {
     host: CoreVideoService.dzen,
     url: "https://dzen.ru/video/watch/",
-    match: /^dzen.ru$/,
+    match: /^dzen\.ru$/,
     selector: `[class*="player__playerWrap"] > div`,
   },
   {
@@ -616,13 +619,13 @@ export default [
   {
     host: CoreVideoService.cloudflarestream,
     url: "stub",
-    match: /^(watch|embed|iframe|customer-[^.]+).cloudflarestream.com$/,
+    match: /^(?:watch|embed|iframe|customer-[a-z0-9-]+)\.cloudflarestream\.com$/,
     selector: null,
   },
   {
     host: CoreVideoService.loom,
     url: "https://www.loom.com/share/",
-    match: /^(www.)?loom.com$/,
+    match: /^(?:www\.)?loom\.com$/,
     selector: ".VideoLayersContainer",
     needExtraData: true,
     needBypassCSP: true,
@@ -630,14 +633,14 @@ export default [
   {
     host: ExtVideoService.artstation,
     url: "https://www.artstation.com/learning/",
-    match: /^(www.)?artstation.com$/,
+    match: /^(?:www\.)?artstation\.com$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
   },
   {
     host: CoreVideoService.rtnews,
     url: "https://www.rt.com/",
-    match: /^(www.)?rt.com$/,
+    match: /^(?:www\.)?rt\.com$/,
     selector: sharedSelectors.jwPlayer,
     needExtraData: true,
   },
@@ -651,35 +654,35 @@ export default [
   {
     host: CoreVideoService.bitview,
     url: "https://www.bitview.net/watch?v=",
-    match: /^(www.)?bitview.net$/,
+    match: /^(?:www\.)?bitview\.net$/,
     selector: ".vlScreen",
     needExtraData: true,
   },
   {
     host: ExtVideoService.kickstarter,
     url: "https://www.kickstarter.com/",
-    match: /^(www.)?kickstarter.com/,
+    match: /^(?:www\.)?kickstarter\.com$/,
     selector: ".ksr-video-player",
     needExtraData: true,
   },
   {
     host: CoreVideoService.thisvid,
     url: "https://thisvid.com/",
-    match: /^(www.)?thisvid.com$/,
+    match: /^(?:www\.)?thisvid\.com$/,
     selector: sharedSelectors.flowplayer,
   },
   {
     additionalData: "regional",
     host: CoreVideoService.ign,
     url: "https://de.ign.com/",
-    match: /^(\w{2}.)?ign.com$/,
+    match: /^(?:[a-z0-9]{2}\.)?ign\.com$/,
     needExtraData: true,
     selector: ".video-container",
   },
   {
     host: CoreVideoService.ign,
     url: "https://www.ign.com/",
-    match: /^(www.)?ign.com$/,
+    match: /^(?:www\.)?ign\.com$/,
     selector: sharedSelectors.player,
     needExtraData: true,
   },
@@ -708,7 +711,7 @@ export default [
   {
     host: ExtVideoService.oraclelearn,
     url: "https://mylearn.oracle.com/ou/course/",
-    match: /^mylearn\.oracle\.com/,
+    match: /^mylearn\.oracle\.com$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
     needBypassCSP: true,
@@ -727,7 +730,7 @@ export default [
   {
     host: ExtVideoService.netacad,
     url: "https://www.netacad.com/",
-    match: /^(www\.)?netacad\.com/,
+    match: /^(?:www\.)?netacad\.com$/,
     selector: sharedSelectors.videoJsUniversal,
     needExtraData: true,
   },
@@ -749,7 +752,7 @@ export default [
   {
     host: ExtVideoService.skilljar,
     url: "https://anthropic.skilljar.com/",
-    match: /skilljar\.com$/,
+    match: /^(?:[a-z0-9-]+\.)*skilljar\.com$/,
     selector: sharedSelectors.jwPlayer,
     needExtraData: true,
   },

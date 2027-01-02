@@ -4,10 +4,10 @@ import { UmpHelper } from "./ump.js";
 export default class DouyinHelper extends UmpHelper {
   siteId = "douyin";
   decodeText(value) {
-    return String(value || "")
-      .replace(/\\u0026/g, "&")
-      .replace(/\\\//g, "/")
-      .replace(/&amp;/g, "&");
+    return String(value || "").replace(
+      /\\u0026(?:amp;)?|\\\/|&amp;/g,
+      (escape) => (escape === "\\/" ? "/" : "&"),
+    );
   }
 
   cleanUrl(url) {

@@ -80,6 +80,16 @@ const GEMINI_WEB_RPC_URL =
   "https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate";
 let geminiRequestSucceeded = false;
 
+function createGeminiRequestId(): number {
+  const sample = new Uint32Array(1);
+  let value: number;
+  // Sample 20 bits and reject values outside the six-digit request ID range.
+  do {
+    value = crypto.getRandomValues(sample)[0] & 0x0f_ffff;
+  } while (value >= 900_000);
+  return 100_000 + value;
+}
+
 export function parseGeminiStreamResponse(rawText: string): string {
   const lines = rawText.split(/\r?\n/);
   let lastAnswer = "";
@@ -157,8 +167,7 @@ export async function requestGeminiPrompt(
       ...(tokens.at ? { at: tokens.at } : {}),
     }).toString();
 
-    const reqId =
-      (crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000;
+    const reqId = createGeminiRequestId();
     const url = `${GEMINI_WEB_RPC_URL}?bl=${encodeURIComponent(tokens.bl)}&_reqid=${reqId}&rt=c`;
 
     return GM_fetch(url, {

@@ -104,6 +104,47 @@ describe("Gemini first-use readiness", () => {
       canResumeGeminiSetup("activation", "service", "ready", "ready"),
     ).toBe(true);
   });
+
+  test("reads provider controls from parsed markup and ignores script text and comments", () => {
+    expect(
+      detectProviderHtml(
+        "gemini",
+        gemini,
+        `
+      <dialog open><p>We use cookies</p><button><span>Reject</span>&nbsp;all</button></dialog>
+    `,
+      ),
+    ).toBe("consent");
+    expect(
+      detectProviderHtml(
+        "gemini",
+        gemini,
+        `
+      <script>const text = '<button>Enable</button>';</script>
+      <!-- <button>Enable</button> -->
+      <rich-textarea></rich-textarea>
+    `,
+      ),
+    ).toBe("ready");
+    expect(
+      detectProviderHtml(
+        "gemini",
+        gemini,
+        `
+      <main><button title="Continue >"><span>Enable</span></button></main>
+    `,
+      ),
+    ).toBe("activation");
+    expect(
+      detectProviderHtml(
+        "alice",
+        "https://alice.yandex.ru/",
+        `
+      <TEXTAREA data-testid=inputbase-textarea></TEXTAREA>
+    `,
+      ),
+    ).toBe("ready");
+  });
 });
 
 describe("Alice send confirmation", () => {
@@ -246,6 +287,8 @@ test("the initiating Gemini request waits for the user's cookie choice and then 
   const storage = new Map<string, unknown>();
   const actions: string[] = [];
   const sentPrompts: string[] = [];
+  const sentRequestIds: Array<string | null> = [];
+  const randomValues = [0x0f_ffff, 0, 899_999];
   const setupStates: string[] = [];
   let cookiesRejected = false;
   let markConsentSeen: () => void;
@@ -263,6 +306,14 @@ test("the initiating Gemini request waits for the user's cookie choice and then 
   ]);
   const stream = JSON.stringify([["wrb.fr", null, data]]);
 
+  setGlobal("crypto", {
+    randomUUID: crypto.randomUUID.bind(crypto),
+    getRandomValues: (buffer: Uint32Array) => {
+      buffer[0] = randomValues.shift() ?? 0;
+      return buffer;
+    },
+  });
+
   setGlobal("GM", {
     getValue: (key: string) => Promise.resolve(storage.get(key)),
     setValue: (key: string, value: unknown) =>
@@ -279,6 +330,7 @@ test("the initiating Gemini request waits for the user's cookie choice and then 
     }) => {
       const sent = request.method === "POST";
       if (sent) {
+        sentRequestIds.push(new URL(request.url).searchParams.get("_reqid"));
         const body = JSON.parse(
           new URLSearchParams(request.data).get("f.req")!,
         );
@@ -334,6 +386,8 @@ test("the initiating Gemini request waits for the user's cookie choice and then 
       ok: true,
     });
     expect(sentPrompts).toEqual(["original captions", "next captions"]);
+    expect(sentRequestIds).toEqual(["100000", "999999"]);
+    expect(randomValues).toEqual([]);
     expect(setupStates).toEqual(["consent"]);
     expect(
       actions.filter((action) => action === "open" || action === "close"),

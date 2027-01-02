@@ -64,6 +64,7 @@
     "@vot.js/shared": "2.4.18",
     "bowser": "2.14.1",
     "googlevideo": "^4.1.1",
+    "htmlparser2": "12.0.0",
     "lit-html": "3.3.3"
   },
   "bun": {},

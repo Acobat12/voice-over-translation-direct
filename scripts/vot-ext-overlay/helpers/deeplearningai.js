@@ -1,3 +1,4 @@
+import { DomUtils, parseDocument } from "htmlparser2";
 import { UmpHelper } from "./ump.js";
 
 const PAGE_HOSTS = new Set([
@@ -215,13 +216,9 @@ export default class DeepLearningAIHelper extends UmpHelper {
         )
           return undefined;
       }
-      const html = await response.text();
-      return readLessonVideo(
-        Array.from(
-          html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
-          (match) => match[1],
-        ),
-      );
+      const { children } = parseDocument(await response.text());
+      const scripts = DomUtils.getElementsByTagName("script", children);
+      return readLessonVideo(scripts.map(DomUtils.textContent));
     } catch {
       return undefined;
     }

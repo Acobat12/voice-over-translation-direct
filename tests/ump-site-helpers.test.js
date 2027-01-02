@@ -8,6 +8,7 @@ import NHKHelper from "../node_modules/@vot.js/ext/dist/helpers/NHKHelper.js";
 import NHKJapanHelper from "../node_modules/@vot.js/ext/dist/helpers/NHKJapanHelper.js";
 import TikTokHelper from "../node_modules/@vot.js/ext/dist/helpers/tiktok.js";
 import { clearHelperUmpCaches } from "../node_modules/@vot.js/ext/dist/helpers/ump.js";
+import { getService } from "../node_modules/@vot.js/ext/dist/utils/videoData.js";
 
 const origin = "https://ump.example";
 const savedGlobals = new Map();
@@ -56,6 +57,60 @@ afterEach(() => {
   }
   savedGlobals.clear();
   clearHelperUmpCaches();
+});
+
+test("site routing retains supported domains, regional hosts and player variants", () => {
+  const cases = [
+    ["https://m.youtube.com/watch?v=fixture", "youtube", "mobile"],
+    ["https://www.youtube.com/tv/watch", "youtube", undefined, "#container"],
+    ["https://www.youtube-nocookie.com/embed/fixture", "youtube", "embed"],
+    ["https://www.youtube.com/shorts/fixture", "youtube"],
+    ["https://www.tiktok.com/video/42", "tiktok"],
+    ["https://www.douyin.com/video/42", "douyin"],
+    ["https://player.vimeo.com/video/42", "vimeo", "embed"],
+    ["https://m.facebook.com/profile/videos/42", "facebook"],
+    ["https://www.facebook.com/reel/42", "facebook", "reels"],
+    ["https://player.bilibili.com/", "bilibili"],
+    ["https://m.bilibili.com/", "bilibili", "old"],
+    ["https://old.reddit.com/", "reddit", "old"],
+    ["https://new.reddit.com/", "reddit"],
+    ["https://www.madmaxworld.tv/watch?id=fixture", "bannedvideo"],
+    ["https://developer.apple.com/", "apple_developer"],
+    ["https://dev.epicgames.com/", "epicgames"],
+    ["https://learning.sap.com/", "sap"],
+    ["https://www.linkedin.com/learning/fixture", "linkedin"],
+    ["https://customer-demo.cloudflarestream.com/fixture", "cloudflarestream"],
+    ["https://www.loom.com/share/fixture", "loom"],
+    ["https://www.artstation.com/learning/", "artstation"],
+    ["https://www.kickstarter.com/projects/fixture", "kickstarter"],
+    ["https://de.ign.com/", "ign", "regional"],
+    ["https://www.ign.com/", "ign"],
+    ["https://cloud.mail.ru/public/fixture", "cloudmailru"],
+    ["https://learn-staging.deeplearning.ai/courses/fixture", "deeplearningai"],
+    [
+      "https://www.deeplearning.ai/courses/fixture/lesson/demo",
+      "deeplearningai",
+    ],
+    ["https://business.udemy.com/", "udemy"],
+    ["https://www.coursera.org/learn/fixture", "coursera"],
+  ];
+  for (const [url, host, additionalData, selector] of cases) {
+    setGlobal("window", { location: new URL(url) });
+    const matches = getService();
+    expect(
+      matches.some(
+        (site) =>
+          site.host === host &&
+          site.additionalData === additionalData &&
+          (selector === undefined || site.selector === selector),
+      ),
+      url,
+    ).toBe(true);
+  }
+  setGlobal("window", {
+    location: new URL("https://unrelated.example/videos/42"),
+  });
+  expect(getService()).toEqual([]);
 });
 
 test("NHK World skips unsupported playback playlists and checks the manifest ID", async () => {
@@ -279,7 +334,7 @@ test("DeepLearning.AI reads the current lesson after SPA navigation", async () =
   helper.fetch = async (target) => {
     expect(target).toBe(lesson);
     const response = new Response(
-      `<script>${lessonVideoScript(22, mp4)}</script>`,
+      `<SCRIPT data-description="chapter > introduction">${lessonVideoScript(22, mp4)}</SCRIPT>`,
     );
     Object.defineProperty(response, "url", { value: target });
     return response;
@@ -306,7 +361,7 @@ test("Douyin registers the current post without a browser-side CDN probe", async
         aweme_id: awemeId,
         video: {
           playApiH265: circular,
-          playApi: `https://example.test/?video_id=${videoId}`,
+          playApi: String.raw`https:\/\/example.test\/?v=1\u0026amp;video_id=${videoId}`,
         },
       },
     },
