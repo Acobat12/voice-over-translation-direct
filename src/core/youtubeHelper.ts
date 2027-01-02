@@ -19,6 +19,7 @@ type YoutubeTranslationLanguage = {
 type YoutubePlayerResponse = {
   microformat?: {
     playerMicroformatRenderer?: {
+      defaultAudioLanguage?: string;
       liveBroadcastDetails?: { isLiveNow?: boolean };
     };
   };

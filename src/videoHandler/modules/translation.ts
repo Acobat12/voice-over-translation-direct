@@ -35,6 +35,7 @@ import {
   normalizeTranslationHelp,
   notifyTranslationFailureIfNeeded,
   requestAndApplyTranslation,
+  resolveTranslationSourceLanguage,
   type TranslationAudioResult,
 } from "./translationShared";
 
@@ -1456,11 +1457,19 @@ export async function refreshTranslationAudio(
   const videoId = this.videoData.videoId;
   if (!videoId) return;
   const videoData = this.videoData;
-  const requestLang =
-    this.translateFromLang === "auto" && this.site.host !== "youtube"
-      ? videoData.detectedLanguage
-      : this.translateFromLang;
   const responseLang = videoData.responseLanguage;
+  const requestLang =
+    (this.site.host === "youtube"
+      ? this.translationHandler.getAppliedYouTubeRequestLanguage(
+          videoId,
+          responseLang,
+        )
+      : undefined) ??
+    resolveTranslationSourceLanguage(
+      this.translateFromLang,
+      videoData.detectedLanguage,
+      this.site.host,
+    );
   if (this.actionsAbortController?.signal?.aborted) {
     this.resetActionsAbortController("refreshTranslationAudio");
   }
@@ -2170,12 +2179,11 @@ export async function translateFunc(
 
   const normalizedTranslationHelp = normalizeTranslationHelp(translationHelp);
   await this.videoManager.ensureDetectedLanguageForTranslation(videoData);
-  const resolvedRequestLang =
-    requestLang === "auto" &&
-    this.site.host !== "youtube" &&
-    videoData.detectedLanguage !== "auto"
-      ? videoData.detectedLanguage
-      : requestLang;
+  const resolvedRequestLang = resolveTranslationSourceLanguage(
+    requestLang,
+    videoData.detectedLanguage,
+    this.site.host,
+  );
   const cacheKey = this.getTranslationCacheKey(
     VIDEO_ID,
     resolvedRequestLang,
@@ -2203,11 +2211,6 @@ export async function translateFunc(
     }
     const reqLang = resolvedRequestLang;
     const resLang = responseLang;
-    // Always request translation from the server; never read local audio cache.
-    // Do not short-circuit on cached failures.
-    // Users must be able to retry immediately (especially after changing
-    // proxy settings or recovering from transient backend issues).
-
     const translateRes = await requestAndApplyTranslationWithoutCache(this, {
       videoData,
       requestLang: reqLang,

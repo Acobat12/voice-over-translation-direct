@@ -526,17 +526,20 @@ export class OverlayView {
     // #endregion VOT Menu Header
     // #region VOT Menu Body
 
-    const detectedLanguage =
-      this.videoHandler?.videoData?.detectedLanguage ?? "en";
+    const handler = this.videoHandler;
+    const youtube = handler?.site.host === "youtube";
+    const sourceLanguage = youtube
+      ? handler.translateFromLang
+      : (handler?.videoData?.detectedLanguage ?? "en");
+    const sourceItems = Select.genLanguageItems(availableLangs, sourceLanguage);
+    const autoItem = sourceItems.find((item) => item.value === "auto");
+    if (youtube && autoItem)
+      autoItem.label = handler.videoManager.getYouTubeAutoLanguageLabel();
     const responseLanguage = this.data.responseLanguage ?? "ru";
     this.languagePairSelect = new LanguagePairSelect({
       from: {
-        // `detectedLanguage` is dynamic and may include codes that aren't in
-        // the compile-time Phrase union.
-        selectTitle: localizationProvider.get(
-          `langs.${detectedLanguage}` as any,
-        ),
-        items: Select.genLanguageItems(availableLangs, detectedLanguage),
+        selectTitle: localizationProvider.getLangLabel(sourceLanguage),
+        items: sourceItems,
       },
       to: {
         selectTitle: localizationProvider.get(
@@ -1402,6 +1405,22 @@ export class OverlayView {
             this.videoHandler.videoData.videoId,
             language,
           );
+          if (this.videoHandler.site.host === "youtube") {
+            if (language === "auto") {
+              void this.videoHandler.videoManager
+                .ensureDetectedLanguageForTranslation(
+                  this.videoHandler.videoData,
+                )
+                .catch((error) => {
+                  debug.log(
+                    "[language] Could not update YouTube source language",
+                    error,
+                  );
+                });
+            } else {
+              this.videoHandler.videoManager.syncYouTubeAutoLanguageLabel();
+            }
+          }
         }
         this.events["select:fromLanguage"].dispatch(language);
       },

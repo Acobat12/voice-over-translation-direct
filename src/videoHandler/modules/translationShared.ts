@@ -1,5 +1,6 @@
 import type { RequestLang, ResponseLang } from "@vot.js/shared/types/data";
 
+import { isSupportedYouTubeSourceLanguage } from "../../audioDownloader/strategies/youtubeAudioMetadata";
 import type { CacheTranslationSuccess } from "../../types/core/cacheManager";
 import type { VideoData } from "../shared";
 
@@ -8,6 +9,18 @@ export type TranslationAudioResult = {
   usedLivelyVoice: boolean;
   translationId?: string;
 };
+
+/** Use the detected language for the normal cache lookup and API request. */
+export function resolveTranslationSourceLanguage(
+  selection: RequestLang,
+  detectedLanguage: RequestLang,
+  host: string,
+): RequestLang {
+  if (selection !== "auto") return selection;
+  if (host === "youtube" && !isSupportedYouTubeSourceLanguage(detectedLanguage))
+    return "auto";
+  return detectedLanguage;
+}
 
 /** Subtitle formats belong to the local renderer, not the translation request. */
 export function getTranslationRequestVideoData({

@@ -635,16 +635,10 @@ export class UIManager {
     });
 
     try {
-      const requestLang =
-        videoHandler.translateFromLang === "auto" &&
-        videoHandler.site.host !== "youtube"
-          ? videoData.detectedLanguage
-          : videoHandler.translateFromLang;
-
       await videoHandler.translateFunc(
         videoData.videoId,
         videoData.isStream,
-        requestLang,
+        videoHandler.translateFromLang,
         videoData.responseLanguage,
         videoData.translationHelp,
       );

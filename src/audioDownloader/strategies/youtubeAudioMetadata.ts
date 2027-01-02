@@ -1,4 +1,5 @@
 /** YouTube audio metadata only. Transport-specific code belongs to its strategy. */
+import YoutubeHelper from "../../core/youtubeHelper";
 import { getYoutubeAudioFormatLanguage } from "../utils";
 
 export type AudioFormat = {
@@ -71,23 +72,47 @@ function audioFormatLanguage(format: AudioFormat): string | undefined {
 }
 
 type AudioPlayer = HTMLElement & {
+  wrappedJSObject?: AudioPlayer;
   getPlayerResponse?: () => PlayerResponse;
+  getVideoData?: () => { videoId?: string; video_id?: string };
   getAudioTrack?: () => { getLanguageInfo?: () => { id?: string } };
 };
 
-function getPlayerForVideo(videoId: string) {
-  const players = document.querySelectorAll<HTMLElement>(".html5-video-player");
+function getPlayerForVideo(
+  videoId: string,
+): { player?: AudioPlayer; response: PlayerResponse } | undefined {
+  if (!videoId || typeof document === "undefined") return undefined;
+  const players = document.querySelectorAll<AudioPlayer>(
+    ".html5-video-player, #movie_player, #shorts-player, ytm-player, ytmusic-player",
+  );
+  let matchedPlayer: AudioPlayer | undefined;
   for (const element of players) {
-    const player = element as AudioPlayer;
     try {
+      const player = element.wrappedJSObject ?? element;
       const response = player.getPlayerResponse?.();
-      if (response?.videoDetails?.videoId === videoId)
-        return { player, response };
+      const responseId = response?.videoDetails?.videoId;
+      if (responseId) {
+        if (responseId === videoId) return { player, response };
+        continue;
+      }
+      const data = player.getVideoData?.();
+      if ((data?.videoId ?? data?.video_id) === videoId)
+        matchedPlayer ??= player;
     } catch {
       // Another player can still be available while this one is being replaced.
     }
   }
-  return undefined;
+  try {
+    const response = YoutubeHelper.getPlayerResponse();
+    if (response?.videoDetails?.videoId === videoId) {
+      return { player: matchedPlayer, response };
+    }
+  } catch {
+    // The local runtime helper may also be unavailable during navigation.
+  }
+  if (matchedPlayer) {
+    return { player: matchedPlayer, response: { videoDetails: { videoId } } };
+  }
 }
 
 export function getYouTubePlayerResponse(
@@ -102,7 +127,7 @@ export function getYouTubeAudioMetadata(videoId: string) {
   const { player, response } = active;
   let currentTrackId: string | undefined;
   try {
-    currentTrackId = player.getAudioTrack?.()?.getLanguageInfo?.()?.id;
+    currentTrackId = player?.getAudioTrack?.()?.getLanguageInfo?.()?.id;
   } catch {
     // Audio formats can still identify the track before this API is ready.
   }
@@ -115,20 +140,29 @@ export function getYouTubeAudioMetadata(videoId: string) {
   const original =
     tracks.find((t) => t.audioTrackId?.endsWith(".4")) ??
     tracks[captions?.defaultAudioTrackIndex ?? -1];
-  const asr = (captions?.captionTracks ?? []).filter((t) => t.kind === "asr");
-  const originalLanguage = youtubeLanguage(
-    response.microformat?.playerMicroformatRenderer?.defaultAudioLanguage ??
-      original?.audioTrackId ??
-      formats
-        .map((format) =>
-          format.audioTrack?.audioIsDefault ||
-          getTrackId(format)?.endsWith(".4")
-            ? audioFormatLanguage(format)
-            : undefined,
-        )
-        .find(Boolean) ??
-      (asr.length === 1 ? asr[0].languageCode : undefined),
+  const asr = new Set(
+    (captions?.captionTracks ?? [])
+      .filter((track) => track.kind === "asr")
+      .map((track) => youtubeLanguage(track.languageCode))
+      .filter((language) => language && language !== "und"),
   );
+  const defaultFormat = formats.find(
+    (format) =>
+      (format.audioTrack?.audioIsDefault ||
+        getTrackId(format)?.endsWith(".4")) &&
+      audioFormatLanguage(format),
+  );
+  const originalLanguage = [
+    youtubeLanguage(
+      response.microformat?.playerMicroformatRenderer?.defaultAudioLanguage,
+    ),
+    youtubeLanguage(original?.audioTrackId),
+    defaultFormat && audioFormatLanguage(defaultFormat),
+    currentTrackId?.endsWith(".4")
+      ? youtubeLanguage(currentTrackId)
+      : undefined,
+    asr.size === 1 ? asr.values().next().value : undefined,
+  ].find((language) => language && language !== "und" && language !== "auto");
   // The original language and the media language are different concepts.
   // When the original is unsupported, select a concrete supported alternate.
   const selected = isSupportedYouTubeSourceLanguage(originalLanguage)
@@ -149,14 +183,13 @@ export function getYouTubeAudioMetadata(videoId: string) {
     preferredTrackId,
     originalLanguage,
   });
-  const trackId = fromFormats ? fromFormats.trackId : preferredTrackId;
-  const language = fromFormats
-    ? fromFormats.language
-    : trackId
-      ? youtubeLanguage(trackId)
-      : isSupportedYouTubeSourceLanguage(originalLanguage)
-        ? originalLanguage
-        : undefined;
+  const trackId = fromFormats?.trackId ?? preferredTrackId;
+  const language =
+    fromFormats?.language ??
+    youtubeLanguage(trackId) ??
+    (isSupportedYouTubeSourceLanguage(originalLanguage)
+      ? originalLanguage
+      : undefined);
   const languages = [
     ...new Set(
       [

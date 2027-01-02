@@ -366,6 +366,15 @@ export class VOTTranslationHandler {
       : undefined;
   }
 
+  getAppliedYouTubeRequestLanguage(
+    videoId: string,
+    responseLang: ResponseLang,
+  ): RequestLang | undefined {
+    const applied = this.lastAppliedYouTubeTranslation;
+    if (applied?.videoId === videoId && applied.responseLang === responseLang)
+      return applied.requestLang;
+  }
+
   cancelYouTubeReprocess(reason = "cancelled"): void {
     const restore = this.youTubeRestore;
     this.youTubeRestore = undefined;
