@@ -9,6 +9,8 @@
  *  - Display notifications (GM_notification / GM.notification).
  */
 
+import { providerAddressState } from "../summarizer/providerReadiness";
+import { providerJobUrl } from "../summarizer/providerTabs";
 import debug from "../utils/debug";
 import { arrayBufferToBase64, base64ToBytes, bytesToBase64 } from "./base64";
 import {
@@ -18,13 +20,13 @@ import {
 } from "./bodySerialization";
 import { PORT_NAME } from "./constants";
 import {
-  aliceTabCreate,
-  aliceTabGet,
-  aliceTabRemove,
   ext,
   lastErrorMessage,
   notificationsClear,
   notificationsCreate,
+  providerTabCreate,
+  providerTabGet,
+  providerTabRemove,
   storageGet,
   storageRemove,
   storageSet,
@@ -1197,52 +1199,100 @@ ext?.notifications?.onClicked?.addListener?.((notificationId: string) => {
   }
 });
 
-// Only dedicated Alice tabs; never accept arbitrary URLs or tab IDs from pages.
+const providerTabIndexKey = (tabId: number) =>
+  `vot-ai-provider-tab-index-v1:${tabId}`;
+
+async function notifyProviderNavigation(tabId: number): Promise<void> {
+  const index = providerTabIndexKey(tabId);
+  const job = (await storageGet<Record<string, string>>(index))[index];
+  if (job)
+    await storageSet({ [`vot-ai-provider-navigation-v1:${job}`]: Date.now() });
+}
+
+ext?.tabs?.onUpdated?.addListener?.((id, change) => {
+  if (change.url || change.status === "complete")
+    void notifyProviderNavigation(id).catch(() => undefined);
+});
+ext?.tabs?.onRemoved?.addListener?.((id) => {
+  void notifyProviderNavigation(id).catch(() => undefined);
+});
+
+// Dedicated provider tabs. Page messages name a provider and job, never a URL or tab ID.
 ext?.runtime?.onMessage?.addListener?.(
   (msg: any, sender: any, respond: any) => {
-    if (msg?.type !== "alice_open" && msg?.type !== "alice_close") return;
-    const job = msg.job;
+    if (msg?.type !== "ai_provider_tab") return;
+    const { job, provider, action } = msg;
     if (
       typeof job !== "string" ||
       !/^[a-f0-9-]{36}$/i.test(job) ||
+      (provider !== "alice" && provider !== "gemini") ||
+      !["open", "close", "focus", "status", "resume"].includes(action) ||
       sender.frameId !== 0 ||
       !Number.isInteger(sender.tab?.id)
     ) {
-      respond({ ok: false, error: "Invalid Alice tab request" });
+      respond({ ok: false, error: "Invalid AI provider tab request" });
       return;
     }
-    const key = `vot-alice-tab-v1:${job}`;
-    const url = `https://alice.yandex.ru/#votjob=${job}`;
+    const key = `vot-ai-provider-tab-v1:${provider}:${job}`;
+    const url = new URL(providerJobUrl(provider, job));
     void (async () => {
       try {
-        const previous = (await storageGet<Record<string, any>>(key))[key];
-        if (msg.type === "alice_open") {
-          if (previous) throw new Error("Alice job already exists");
-          const tab = await aliceTabCreate(url);
+        const previous = (
+          await storageGet<Record<string, { owner: number; tab: number }>>(key)
+        )[key];
+        if (previous && previous.owner !== sender.tab.id)
+          throw new Error("AI provider job owner mismatch");
+        if (action === "open") {
+          if (previous) throw new Error("AI provider job already exists");
+          const tab = await providerTabCreate(url.href, msg.active === true);
           if (typeof tab.id !== "number")
-            throw new Error("Missing Alice tab ID");
+            throw new Error("Missing AI provider tab ID");
           try {
-            await storageSet({ [key]: { owner: sender.tab.id, tab: tab.id } });
+            await storageSet({
+              [key]: { owner: sender.tab.id, tab: tab.id },
+              [providerTabIndexKey(tab.id)]: job,
+            });
           } catch (e) {
-            await aliceTabRemove(tab.id);
+            await providerTabRemove(tab.id);
             throw e;
           }
-        } else if (previous) {
-          if (previous.owner !== sender.tab.id)
-            throw new Error("Alice job owner mismatch");
-          try {
-            const tab = await aliceTabGet(previous.tab).catch(() => null);
-            const current = tab?.pendingUrl || tab?.url;
-            if (
-              tab &&
-              (!current || new URL(current).hostname === "alice.yandex.ru")
-            )
-              await aliceTabRemove(previous.tab);
-          } finally {
-            await storageRemove(key);
-          }
+          respond({ ok: true });
+          return;
         }
-        respond({ ok: true });
+        if (!previous) {
+          respond({ ok: true, status: "closed" });
+          return;
+        }
+        const tab = await providerTabGet(previous.tab).catch(() => null);
+        const address = tab?.pendingUrl || tab?.url;
+        const current = address ? new URL(address) : undefined;
+        const isService = current?.origin === url.origin;
+        const status = !tab
+          ? "closed"
+          : isService
+            ? "service"
+            : (providerAddressState(provider, address ?? "") ?? "other");
+        const hasJob = Boolean(isService && current?.hash === url.hash);
+        if (action === "close") {
+          try {
+            if (isService) await providerTabRemove(previous.tab);
+          } finally {
+            await storageRemove([
+              key,
+              providerTabIndexKey(previous.tab),
+              `vot-ai-provider-navigation-v1:${job}`,
+            ]);
+          }
+        } else if (
+          action === "focus" &&
+          (isService || status === "sign-in" || status === "consent")
+        ) {
+          await tabsUpdate(previous.tab, { active: true });
+        } else if (action === "resume" && isService && !hasJob && current) {
+          current.hash = url.hash;
+          await tabsUpdate(previous.tab, { url: current.href });
+        }
+        respond({ ok: true, status, hasJob });
       } catch (e) {
         respond({ ok: false, error: asErrorMessage(e) });
       }

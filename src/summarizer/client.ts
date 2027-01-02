@@ -4,9 +4,9 @@ import { makeAbortError } from "../utils/errors";
 import { GM_fetch } from "../utils/gm";
 import {
   AI_CONFIG,
+  type BriefProvider,
   checkAbort,
   generateWithProviders,
-  withDeadline,
 } from "./aiPipeline";
 import { withAliceSession } from "./aliceClient";
 import { BRIEF_SUMMARY_VERSION, briefLengthLimit } from "./briefSummary";
@@ -21,6 +21,14 @@ import {
 import type { SummaryEntityContext } from "./entityGlossary";
 import { mapReduceVideo } from "./geminiMapReduce";
 import {
+  clearGeminiWebSession,
+  fetchGeminiWebSession,
+  type GeminiWebSession,
+  prepareGemini,
+  type SetupObserver,
+  setupGemini,
+} from "./geminiSession";
+import {
   buildGeminiYouTubePrompt,
   extractYouTubeUrlVideoId,
   extractYouTubeVideoId,
@@ -33,6 +41,13 @@ import {
   translateSummaryResult,
 } from "./i18n";
 import { findUnverifiedOverviewAmounts } from "./overviewAmounts";
+import {
+  detectProviderHtml,
+  type ProviderReadiness,
+  providerAddressState,
+  savedProviderReadiness,
+  saveProviderReadiness,
+} from "./providerReadiness";
 import {
   buildTranscriptFromLoadedCues,
   extractHtmlVideoTextTracksTranscript,
@@ -47,6 +62,7 @@ export { extractYouTubeVideoId } from "./geminiYouTube";
 export type SummaryProgress = {
   status: "starting" | "progress";
   approximateWaitingTime?: number;
+  setup?: { provider: BriefProvider; state: ProviderReadiness };
 };
 
 type SharedSourceTask = {
@@ -60,72 +76,9 @@ class SummarySubtitlesUnavailable extends Error {}
 const utf8Encoder = new TextEncoder();
 const utf8ByteLength = (text: string) => utf8Encoder.encode(text).length;
 
-const GEMINI_WEB_URL = "https://gemini.google.com/app";
 const GEMINI_WEB_RPC_URL =
   "https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate";
-const GEMINI_TOKEN_CACHE_TTL_MS = 10 * 60 * 1000;
-
-let cachedGeminiTokens: { at: string; bl: string; expiresAt: number } | null =
-  null;
-let geminiTokensInFlight: Promise<{ at: string; bl: string }> | null = null;
-
-async function fetchGeminiWebTokens(
-  signal?: AbortSignal,
-  forceRefresh = false,
-): Promise<{
-  at: string;
-  bl: string;
-}> {
-  if (
-    !forceRefresh &&
-    cachedGeminiTokens &&
-    cachedGeminiTokens.expiresAt > Date.now()
-  ) {
-    return { at: cachedGeminiTokens.at, bl: cachedGeminiTokens.bl };
-  }
-
-  if (!forceRefresh && geminiTokensInFlight) {
-    return geminiTokensInFlight;
-  }
-
-  const fetchPromise = (async () => {
-    const res = await GM_fetch(GEMINI_WEB_URL, {
-      method: "GET",
-      headers: {
-        Accept: "text/html,application/xhtml+xml",
-      },
-      forceGmXhr: true,
-      timeout: AI_CONFIG.gemini.tokenTimeoutMs,
-      signal,
-    });
-
-    if (!res.ok) {
-      throw new Error(`Gemini Web GET HTTP ${res.status}`);
-    }
-
-    const html = await res.text();
-    const at = /"SNlM0e":"([^"]+)"/.exec(html)?.[1] ?? "";
-    const bl =
-      /"cfb2h":"([^"]+)"/.exec(html)?.[1] ??
-      "boq_assistant-bard-web-server_20261201.00_p0";
-
-    cachedGeminiTokens = {
-      at,
-      bl,
-      expiresAt: Date.now() + GEMINI_TOKEN_CACHE_TTL_MS,
-    };
-    return { at, bl };
-  })();
-
-  geminiTokensInFlight = fetchPromise;
-  try {
-    return await fetchPromise;
-  } finally {
-    if (geminiTokensInFlight === fetchPromise) {
-      geminiTokensInFlight = null;
-    }
-  }
-}
+let geminiRequestSucceeded = false;
 
 export function parseGeminiStreamResponse(rawText: string): string {
   const lines = rawText.split(/\r?\n/);
@@ -178,9 +131,11 @@ export async function requestGeminiPrompt(
   {
     lang = "ru",
     signal,
+    onSetup,
   }: {
     lang?: string;
     signal?: AbortSignal;
+    onSetup?: SetupObserver;
   } = {},
 ): Promise<string> {
   const promptBytes = utf8ByteLength(prompt);
@@ -220,23 +175,78 @@ export async function requestGeminiPrompt(
     });
   };
 
-  let tokens = await fetchGeminiWebTokens(signal, false);
+  let tokens = await prepareGemini(signal, onSetup);
   let res = await sendPost(tokens);
   if (
     !res.ok &&
     (res.status === 400 || res.status === 401 || res.status === 403)
   ) {
-    cachedGeminiTokens = null;
-    tokens = await fetchGeminiWebTokens(signal, true);
+    clearGeminiWebSession();
+    tokens = await fetchGeminiWebSession(signal, true);
+    if (tokens.readiness === "consent" || tokens.readiness === "activation") {
+      tokens = await setupGemini(tokens.readiness, signal, onSetup);
+    }
     res = await sendPost(tokens);
   }
 
-  if (!res.ok) {
-    throw new Error(`Gemini Web POST HTTP ${res.status}`);
+  const responseSetup = async (response: Response) => {
+    const address = providerAddressState("gemini", response.url);
+    if (address) return address;
+    if (!response.headers.get("content-type")?.includes("text/html"))
+      return undefined;
+    return detectProviderHtml(
+      "gemini",
+      response.url,
+      await response.clone().text(),
+    );
+  };
+  const requiredByResponse = await responseSetup(res);
+  if (
+    requiredByResponse === "consent" ||
+    requiredByResponse === "activation" ||
+    requiredByResponse === "sign-in"
+  ) {
+    tokens = await setupGemini(requiredByResponse, signal, onSetup);
+    res = await sendPost(tokens);
   }
-
-  const raw = await res.text();
-  return parseGeminiStreamResponse(raw);
+  const readReply = async (response: Response) => {
+    if (!response.ok)
+      throw new Error(`Gemini Web POST HTTP ${response.status}`);
+    return parseGeminiStreamResponse(await response.text());
+  };
+  let text: string;
+  try {
+    text = await readReply(res);
+  } catch (error) {
+    checkAbort(signal);
+    if (
+      !(error instanceof Error) ||
+      !/\bHTTP (?:401|403)\b/u.test(error.message)
+    )
+      throw error;
+    const saved = await savedProviderReadiness("gemini");
+    let required = tokens.readiness;
+    if (/\bHTTP 401\b/u.test(error.message)) required = "sign-in";
+    if (
+      required !== "sign-in" &&
+      required !== "consent" &&
+      required !== "activation"
+    ) {
+      if (geminiRequestSucceeded || saved === "ready") throw error;
+      required = "connection-error";
+    }
+    const prepared: GeminiWebSession = await setupGemini(
+      required,
+      signal,
+      onSetup,
+    );
+    text = await readReply(await sendPost(prepared));
+  }
+  if (text) {
+    geminiRequestSucceeded = true;
+    void saveProviderReadiness("gemini", "ready");
+  }
+  return text;
 }
 
 export type SummaryVideoTarget = {
@@ -541,20 +551,24 @@ export class VideoSummarizer {
     videoId: string,
     duration: number | undefined,
     signal: AbortSignal,
+    onProgress: (progress: SummaryProgress) => void,
   ) {
     try {
-      const response = await withDeadline(
-        (requestSignal) =>
-          requestGeminiPrompt(
-            buildGeminiYouTubePrompt(
-              videoId,
-              Math.min(1200, briefLengthLimit(duration)),
-            ),
-            { signal: requestSignal },
-          ),
-        AI_CONFIG.gemini.requestTimeoutMs,
-        signal,
+      const response = await requestGeminiPrompt(
+        buildGeminiYouTubePrompt(
+          videoId,
+          Math.min(1200, briefLengthLimit(duration)),
+        ),
+        {
+          signal,
+          onSetup: (state) =>
+            onProgress({
+              status: "progress",
+              setup: { provider: "gemini", state },
+            }),
+        },
       );
+      onProgress({ status: "progress" });
       const summary = parseGeminiYouTubeSummary(response, videoId, duration);
       if (summary) return summary;
       console.info(
@@ -585,6 +599,8 @@ export class VideoSummarizer {
     const clipSpan =
       (timedCues.at(-1)?.startSec ?? 0) - (timedCues[0]?.startSec ?? 0);
     const estimatedParts = Math.max(1, Math.ceil(clipSpan / 240));
+    const onSetup = (provider: BriefProvider) => (state: ProviderReadiness) =>
+      onProgress({ status: "progress", setup: { provider, state } });
     return generateWithProviders(
       (provider, requestSignal) => {
         const run = (send: (prompt: string) => Promise<string>) =>
@@ -600,16 +616,20 @@ export class VideoSummarizer {
                 completed,
                 total,
               });
-              if (!completed) onProgress({ status: "progress" });
+              onProgress({ status: "progress" });
             },
           });
         return provider === "gemini"
           ? run((prompt) =>
-              requestGeminiPrompt(prompt, { signal: requestSignal }),
+              requestGeminiPrompt(prompt, {
+                signal: requestSignal,
+                onSetup: onSetup("gemini"),
+              }),
             )
           : withAliceSession(
               (send) => run((prompt) => send(prompt, requestSignal)),
               requestSignal,
+              { onSetup: onSetup("alice") },
             );
       },
       signal,
@@ -626,6 +646,11 @@ export class VideoSummarizer {
             (gemini ? Math.ceil(requests / 3) * 60_000 : requests * 90_000),
         );
       },
+      async (provider, prepareSignal) => {
+        if (provider === "gemini")
+          await prepareGemini(prepareSignal, onSetup("gemini"));
+        onProgress({ status: "progress" });
+      },
     );
   }
 
@@ -640,7 +665,7 @@ export class VideoSummarizer {
     const youtubeId = extractYouTubeUrlVideoId(target.videoUrl);
     const direct =
       youtubeId && AI_CONFIG.gemini.enabled && !target.isPrivateCloudVideo
-        ? await this.tryGeminiYouTube(youtubeId, duration, signal)
+        ? await this.tryGeminiYouTube(youtubeId, duration, signal, onProgress)
         : null;
     checkAbort(signal);
     const transcript = direct

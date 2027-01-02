@@ -24,6 +24,11 @@ type WebExtNamespace = {
     onConnect?: { addListener?: (...args: unknown[]) => void };
   };
   storage?: {
+    onChanged?: {
+      addListener?: (
+        listener: (changes: Record<string, unknown>, area: string) => void,
+      ) => void;
+    };
     local?: {
       get?: (...args: unknown[]) => unknown;
       set?: (...args: unknown[]) => unknown;
@@ -43,6 +48,12 @@ type WebExtNamespace = {
     remove?: (...args: unknown[]) => unknown;
     get?: (...args: unknown[]) => unknown;
     update?: (...args: unknown[]) => unknown;
+    onUpdated?: {
+      addListener?: (
+        listener: (id: number, info: { url?: string; status?: string }) => void,
+      ) => void;
+    };
+    onRemoved?: { addListener?: (listener: (id: number) => void) => void };
   };
   declarativeNetRequest?: {
     updateSessionRules?: (...args: unknown[]) => unknown;
@@ -188,22 +199,22 @@ export async function tabsUpdate(
   });
 }
 
-export function aliceRuntimeMessage(message: unknown) {
+export function providerRuntimeMessage(message: unknown) {
   return callAsync<any>(ext?.runtime?.sendMessage?.bind(ext.runtime), [
     message,
   ]);
 }
-export function aliceTabCreate(url: string) {
+export function providerTabCreate(url: string, active: boolean) {
   return callAsync<{ id?: number }>(ext?.tabs?.create?.bind(ext.tabs), [
-    { url, active: false },
+    { url, active },
   ]);
 }
-export function aliceTabGet(id: number) {
-  return callAsync<{ url?: string; pendingUrl?: string }>(
+export function providerTabGet(id: number) {
+  return callAsync<{ url?: string; pendingUrl?: string; active?: boolean }>(
     ext?.tabs?.get?.bind(ext.tabs),
     [id],
   );
 }
-export function aliceTabRemove(id: number) {
+export function providerTabRemove(id: number) {
   return callAsync<void>(ext?.tabs?.remove?.bind(ext.tabs), [id]);
 }

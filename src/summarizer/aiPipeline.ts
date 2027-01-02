@@ -1,6 +1,8 @@
 /** Central generation policy. No runtime storage overrides or experimental results. */
 export type BriefProvider = "gemini" | "alice";
 
+export class ProviderInteractionError extends Error {}
+
 export const AI_CONFIG = {
   briefOrder: ["gemini", "alice"] as readonly BriefProvider[],
   // Gemini map calls run in bounded parallel batches; strict 10,000 UTF-8 bytes per part.
@@ -50,6 +52,7 @@ export function abortableDelay(
 }
 
 export function isRetryable(error: unknown): boolean {
+  if (error instanceof ProviderInteractionError) return false;
   const message = error instanceof Error ? error.message : String(error);
   if (
     /HTTP (?:400|401|403|404|429)\b|quota|captcha|rate.?limit|лимит/iu.test(
@@ -119,11 +122,14 @@ export async function generateWithProviders<T>(
   signal?: AbortSignal,
   deadlineFor: (provider: BriefProvider) => number = (provider) =>
     AI_CONFIG[provider].timeoutMs,
+  prepare?: (provider: BriefProvider, signal?: AbortSignal) => Promise<void>,
 ): Promise<{ result: T; provider: BriefProvider } | undefined> {
+  let interactionError: ProviderInteractionError | undefined;
   for (const provider of AI_CONFIG.briefOrder) {
     checkAbort(signal);
     if (!AI_CONFIG[provider].enabled) continue;
     try {
+      await prepare?.(provider, signal);
       const result = await withDeadline(
         (requestSignal) => generate(provider, requestSignal),
         deadlineFor(provider),
@@ -132,6 +138,7 @@ export async function generateWithProviders<T>(
       return { result, provider };
     } catch (error) {
       checkAbort(signal);
+      if (error instanceof ProviderInteractionError) interactionError = error;
       // Do not log prompts, credentials, response bodies or video URLs.
       const reason =
         error instanceof Error
@@ -148,5 +155,6 @@ export async function generateWithProviders<T>(
       );
     }
   }
+  if (interactionError) throw interactionError;
   return undefined;
 }

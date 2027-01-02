@@ -21,6 +21,7 @@ import {
   normalizeTargetSummaryLang,
   type SummaryLocaleStrings,
 } from "./i18n";
+import { providerActionMessage, providerStatusText } from "./providerReadiness";
 
 type TimecodeHandler = (seconds: number, closeAfterSeek: boolean) => void;
 type SummarySection = "brief" | "overview";
@@ -448,9 +449,15 @@ export class SummaryDrawerPanel {
   setLoading(progressInfo: Partial<SummaryProgress> = {}): void {
     this.currentSummary = null;
     const waitTime = progressInfo.approximateWaitingTime;
-    const waitText = waitTime
-      ? this.strings.loadingEta(waitTime)
-      : this.strings.loadingDefault;
+    const setup = progressInfo.setup;
+    const ru = /^ru\b/iu.test(
+      this.doc.documentElement.lang || navigator.language,
+    );
+    const waitText = setup
+      ? providerActionMessage(setup.state, ru)
+      : waitTime
+        ? this.strings.loadingEta(waitTime)
+        : this.strings.loadingDefault;
 
     clearElement(this.contentEl);
     if (!this.contentEl) return;
@@ -463,7 +470,10 @@ export class SummaryDrawerPanel {
 
     const mainText = this.doc.createElement("div");
     mainText.className = "yt-summary-loading-text";
-    mainText.textContent = this.strings.loadingMain;
+    mainText.textContent = setup
+      ? `${setup.provider === "gemini" ? "Gemini" : ru ? "Алиса" : "Alice"} · ${providerStatusText(setup.state, ru)}`
+      : this.strings.loadingMain;
+    if (setup) mainText.setAttribute("role", "status");
 
     const subText = this.doc.createElement("div");
     subText.className = "yt-summary-loading-subtext";

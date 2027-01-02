@@ -35,6 +35,7 @@ import type { SubtitleFontFamily } from "./subtitles/types";
 import { SubtitlesWidget } from "./subtitles/widget";
 import { startAliceWorker } from "./summarizer/aliceWorker";
 import type { VOTSummarizerController } from "./summarizer/controller";
+import { startGeminiSetupWorker } from "./summarizer/geminiSession";
 import type { Status } from "./types/components/votRail";
 import type { StorageData } from "./types/storage";
 import type { OverlayMount } from "./types/uiManager";
@@ -2369,8 +2370,8 @@ async function main(): Promise<void> {
 
 const DOM_BOOTSTRAP_ATTR = "data-vot-bootstrap-active";
 
-if (startAliceWorker()) {
-  // Dedicated Alice tab: do not start video observers.
+if (startAliceWorker() || startGeminiSetupWorker()) {
+  // Provider tabs use the readiness and chat workers.
 } else if (document.documentElement.hasAttribute(DOM_BOOTSTRAP_ATTR)) {
   logBootstrap("dom bootstrap already initialized, skipping duplicate run");
 } else {

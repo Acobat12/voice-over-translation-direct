@@ -8,6 +8,7 @@ import { toBridgeMessage } from "./bridgeTransport";
 import {
   type AnyObject,
   isOurMessage,
+  TYPE_AI_JOB_CHANGED,
   TYPE_NOTIFY,
   TYPE_REQ,
   TYPE_RES,
@@ -82,6 +83,7 @@ function sanitizeNotificationDetails(details: unknown): AnyObject {
 // Request/response plumbing for GM.* promises API.
 let seq = 0;
 const pending = new Map<string, PendingRequest>();
+const aiJobWatchers = new Map<string, Set<() => void>>();
 
 function makeId(): string {
   seq += 1;
@@ -445,9 +447,35 @@ function installPageGmPolyfills() {
     return p;
   };
 
-  (globalThis as any).__votAliceTabs = {
-    open: (job: string) => request("alice_open", { job }),
-    close: (job: string) => request("alice_close", { job }),
+  (globalThis as any).__votProviderTabs = (
+    provider: string,
+    job: string,
+    action: string,
+    active?: boolean,
+  ) => request("ai_provider_tab", { provider, job, action, active });
+  (globalThis as any).__votWatchAIJob = async (
+    key: string,
+    onChange: () => void,
+  ) => {
+    const listeners = aiJobWatchers.get(key) ?? new Set<() => void>();
+    aiJobWatchers.set(key, listeners);
+    const first = listeners.size === 0;
+    listeners.add(onChange);
+    try {
+      if (first) await request("ai_watch_job", { key, enabled: true });
+    } catch (error) {
+      listeners.delete(onChange);
+      if (!listeners.size) aiJobWatchers.delete(key);
+      throw error;
+    }
+    return () => {
+      listeners.delete(onChange);
+      if (listeners.size) return;
+      aiJobWatchers.delete(key);
+      void request("ai_watch_job", { key, enabled: false }).catch(
+        () => undefined,
+      );
+    };
   };
   // GM4 promises API used by src/utils/storage.ts.
   (globalThis as any).GM = {
@@ -487,6 +515,10 @@ function wireMessageHandlers() {
     const data = event.data;
     if (!isOurMessage(data)) return;
 
+    if (data.type === TYPE_AI_JOB_CHANGED) {
+      for (const listener of aiJobWatchers.get(data.key) ?? []) listener();
+      return;
+    }
     if (handlePromiseResponse(data)) return;
     if (handleXhrAck(data)) return;
     handleXhrEvent(data);

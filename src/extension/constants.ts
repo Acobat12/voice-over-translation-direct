@@ -22,6 +22,7 @@ export const TYPE_XHR_ACK = "VOT_EXT_XHR_ACK";
 export const TYPE_XHR_EVENT = "VOT_EXT_XHR_EVENT";
 
 export const TYPE_NOTIFY = "VOT_EXT_NOTIFY";
+export const TYPE_AI_JOB_CHANGED = "VOT_EXT_AI_JOB_CHANGED";
 
 // Background port name (bridge <-> service worker)
 export const PORT_NAME = "vot_gm_xhr";
@@ -75,6 +76,7 @@ export type BridgeWireMessage =
   | BridgeReqMessage
   | BridgeResMessage
   | BridgeNotifyMessage
+  | (BridgeMarked & { type: typeof TYPE_AI_JOB_CHANGED; key: string })
   | BridgeXhrStartMessage
   | BridgeXhrAbortMessage
   | BridgeXhrAckMessage
@@ -84,6 +86,7 @@ const BRIDGE_MESSAGE_TYPES = new Set<string>([
   TYPE_REQ,
   TYPE_RES,
   TYPE_NOTIFY,
+  TYPE_AI_JOB_CHANGED,
   TYPE_XHR_START,
   TYPE_XHR_ABORT,
   TYPE_XHR_ACK,

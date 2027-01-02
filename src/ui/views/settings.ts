@@ -98,6 +98,15 @@ import {
   subtitleFontFamilies,
   subtitleFormats as subtitlesFormats,
 } from "../../subtitles/types";
+import {
+  type ProviderReadiness,
+  providerActionMessage,
+  providerStatusText,
+} from "../../summarizer/providerReadiness";
+import {
+  checkProviderReadiness,
+  configureProvider,
+} from "../../summarizer/providerSettings";
 import type {
   LanguageSelectKey,
   SelectItem,
@@ -399,6 +408,69 @@ export class SettingsView {
     };
   }
 
+  private makeAIProviderSection() {
+    const ru = /^ru\b/iu.test(localizationProvider.lang);
+    const section = this.createAccordionSection(
+      ru ? "AI-провайдеры" : "AI providers",
+    );
+    const controls = (["gemini", "alice"] as const).map((provider) => {
+      const title = provider === "gemini" ? "Gemini" : ru ? "Алиса" : "Alice";
+      const row = ui.createEl("vot-block", ["vot-setting-item"]);
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      const button = ui.createButton(
+        ru
+          ? provider === "gemini"
+            ? "Настроить Gemini"
+            : "Настроить Алису"
+          : `Set up ${title}`,
+      );
+      let busy = false;
+      let revision = 0;
+      const show = (state: ProviderReadiness, action = false) => {
+        status.textContent = `${title} · ${providerStatusText(state, ru)}`;
+        if (action)
+          status.textContent += `. ${providerActionMessage(state, ru)}`;
+      };
+      const refresh = async () => {
+        if (busy) return;
+        const check = ++revision;
+        status.textContent = ru
+          ? `${title} · Проверка…`
+          : `${title} · Checking…`;
+        const state = await checkProviderReadiness(provider);
+        if (check === revision) show(state);
+      };
+      button.addEventListener("click", async () => {
+        if (busy) return;
+        busy = true;
+        revision++;
+        button.setAttribute("aria-disabled", "true");
+        status.textContent = ru
+          ? `${title} · Проверка…`
+          : `${title} · Checking…`;
+        try {
+          await configureProvider(provider, (state) => show(state, true));
+          show("ready");
+        } catch (error) {
+          show("connection-error");
+          if (error instanceof Error)
+            status.textContent += `. ${error.message}`;
+        } finally {
+          busy = false;
+          button.removeAttribute("aria-disabled");
+        }
+      });
+      row.append(status, button);
+      section.content.append(row);
+      return refresh;
+    });
+    section.header.addEventListener("click", () => {
+      if (section.getOpen()) for (const refresh of controls) void refresh();
+    });
+    return section;
+  }
+
   private setSubtitlesSmartLayout(checked: boolean): void {
     this.data.subtitlesSmartLayout = checked;
     void votStorage.set("subtitlesSmartLayout", checked);
@@ -511,6 +583,7 @@ export class SettingsView {
     const subtitlesSection = this.createAccordionSection(
       localizationProvider.get("subtitlesSettings"),
     );
+    const aiProviderSection = this.makeAIProviderSection();
     const hotkeysSection = this.createAccordionSection(
       localizationProvider.get("hotkeysSettings"),
     );
@@ -531,6 +604,7 @@ export class SettingsView {
       accountSection,
       translationSection,
       subtitlesSection,
+      aiProviderSection,
       hotkeysSection,
       proxySection,
       miscSection,

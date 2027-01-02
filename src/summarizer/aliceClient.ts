@@ -1,90 +1,195 @@
-import { AI_CONFIG } from "./aiPipeline";
+import { AI_CONFIG, checkAbort, ProviderInteractionError } from "./aiPipeline";
 import { aliceStorage } from "./aliceStorage";
+import { watchProviderJob } from "./providerJobEvents";
+import {
+  isFirefoxAndroid,
+  type ProviderReadiness,
+  providerActionMessage,
+  saveProviderReadiness,
+} from "./providerReadiness";
+import { createProviderTab } from "./providerTabs";
 
-// Dedicated userscript tab. No direct anonymous WebSocket or credential replay.
-declare function GM_openInTab(
-  url: string,
-  options: { active: boolean; insert: boolean },
-): { close(): void; closed?: boolean };
-type Job = { state: string; seq?: number; text?: string; error?: string };
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+type Job = {
+  state: string;
+  seq?: number;
+  text?: string;
+  error?: string;
+  readiness?: ProviderReadiness;
+};
+const ALICE_READY_TIMEOUT_MS = 35_000;
+const ALICE_SETUP_TIMEOUT_MS = 5 * 60_000;
+const ALICE_SEND_TIMEOUT_MS = 48_000;
+const ALICE_REPLY_TIMEOUT_MS = 310_000;
 
-// The worker waits up to 300 s for Alice's final streaming frame. Keep the
-// client poll alive slightly longer so storage propagation cannot win a race.
-const ALICE_READY_TIMEOUT_MS = 60_000;
-const ALICE_REQUEST_TIMEOUT_MS = 310_000;
+type AliceOptions = {
+  active?: boolean;
+  onSetup?: (state: ProviderReadiness) => void;
+};
+
 export async function withAliceSession<T>(
   run: (
     request: (prompt: string, signal?: AbortSignal) => Promise<string>,
   ) => Promise<T>,
   signal?: AbortSignal,
+  options: AliceOptions = {},
 ): Promise<T> {
-  if (signal?.aborted) throw new Error("Alice aborted");
-  const native = (globalThis as any).__votAliceTabs as
-    | { open(id: string): Promise<void>; close(id: string): Promise<void> }
-    | undefined;
-  if (!native && typeof GM_openInTab !== "function")
-    throw new Error("Alice tab API unavailable");
-  const id = crypto.randomUUID(),
-    key = `vot-alice-worker-v1:${id}`;
-  let tab: ReturnType<typeof GM_openInTab> | undefined;
+  checkAbort(signal);
+  const id = crypto.randomUUID();
+  const key = `vot-alice-worker-v1:${id}`;
+  const tab = createProviderTab("alice", id);
+  const events = await watchProviderJob(key, id);
+  const mobile = isFirefoxAndroid();
+  const active = options.active === true || mobile;
+  const ru =
+    !globalThis.navigator?.language || /^ru\b/iu.test(navigator.language);
   let seq = 0;
-  const check = () => {
-    if (signal?.aborted || tab?.closed)
-      throw new Error("Alice aborted or tab closed");
+  let requesting = false;
+  let opened = false;
+  let lastTabStatusCheck = 0;
+  let lastTabEventVersion = -1;
+
+  const inspectTab = async () => {
+    if (
+      lastTabEventVersion === events.version &&
+      Date.now() - lastTabStatusCheck < 1500
+    )
+      return undefined;
+    lastTabEventVersion = events.version;
+    lastTabStatusCheck = Date.now();
+    const state = await tab.status();
+    if (state.status === "closed") {
+      throw new ProviderInteractionError(
+        ru ? "Вкладка Алисы закрыта." : "The Alice tab was closed.",
+      );
+    }
+    return state;
   };
   const wait = async (
     accept: (v: Job) => boolean,
     ms: number,
-    requestSignal?: AbortSignal,
+    error: string,
+    workSignal?: AbortSignal,
   ): Promise<Job> => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      check();
-      if (requestSignal?.aborted) throw new Error("Alice aborted");
-      const v = await aliceStorage.get<Job>(key);
-      if (v && accept(v)) return v;
-      await sleep(250);
+      checkAbort(workSignal);
+      const version = events.version;
+      const value = await aliceStorage.get<Job>(key);
+      if (value && accept(value)) return value;
+      await inspectTab();
+      await events.wait(version, 220, workSignal);
     }
-    throw new Error("Alice background timeout");
+    throw new ProviderInteractionError(error);
   };
   try {
-    await aliceStorage.set(key, { state: "queued", created: Date.now() });
-    if (native) await native.open(id);
-    else
-      tab = GM_openInTab(`https://alice.yandex.ru/#votjob=${id}`, {
-        active: false,
-        insert: true,
-      });
-    await wait((v) => v.state === "ready", ALICE_READY_TIMEOUT_MS);
-    return await run(async (prompt, requestSignal) => {
-      check();
-      if (requestSignal?.aborted) throw new Error("Alice aborted");
-      if (prompt.length > AI_CONFIG.alice.inputChars)
-        throw new Error(
-          `Alice prompt exceeds ${AI_CONFIG.alice.inputChars} chars (${prompt.length})`,
-        );
-      const n = ++seq;
-      await aliceStorage.set(key, { state: "request", seq: n, prompt });
-      const v = await wait(
-        (v) => v.seq === n && (v.state === "done" || v.state === "error"),
-        ALICE_REQUEST_TIMEOUT_MS,
-        requestSignal,
+    await aliceStorage.set(key, { state: "queued" });
+    await tab.open(active);
+    opened = true;
+    console.info("[VOT Alice] tab opened", { active, mobile });
+    const started = Date.now();
+    let deadline = started + ALICE_READY_TIMEOUT_MS;
+    let setup: ProviderReadiness | undefined;
+    let focused = active;
+    let resumed = false;
+    let ready = false;
+    while (Date.now() < deadline) {
+      checkAbort(signal);
+      const version = events.version;
+      const entry = await aliceStorage.get<Job>(key);
+      if (entry?.state === "error")
+        throw new ProviderInteractionError(entry.error);
+      if (entry?.state === "ready") {
+        ready = true;
+        break;
+      }
+      const state = await inspectTab();
+      if (state?.status === "sign-in") resumed = false;
+      if (state?.status === "service" && !state.hasJob && !resumed) {
+        resumed = true;
+        await tab.resume();
+      }
+      const required =
+        state?.status === "sign-in" ? "sign-in" : entry?.readiness;
+      if (required && required !== "ready" && required !== setup) {
+        if (!setup) deadline = started + ALICE_SETUP_TIMEOUT_MS;
+        setup = required;
+        await saveProviderReadiness("alice", required);
+        options.onSetup?.(required);
+        console.info("[VOT Alice] setup required", {
+          readiness: required,
+          mobile,
+        });
+        if (!focused) {
+          await tab.focus();
+          focused = true;
+        }
+      }
+      await events.wait(version, 250, signal);
+    }
+    if (!ready) {
+      if (!setup) await saveProviderReadiness("alice", "connection-error");
+      throw new ProviderInteractionError(
+        setup
+          ? providerActionMessage(setup, ru)
+          : ru
+            ? "Не удалось подготовить вкладку Алисы. Откройте настройки AI-провайдеров и проверьте доступ."
+            : "Could not prepare the Alice tab. Check access in the AI provider settings.",
       );
-      if (v.state !== "done" || !v.text?.trim())
-        throw new Error(v.error || "Empty Alice response");
-      return v.text;
+    }
+    return await run(async (prompt, requestSignal) => {
+      const workSignal =
+        signal && requestSignal
+          ? AbortSignal.any([signal, requestSignal])
+          : (signal ?? requestSignal);
+      checkAbort(workSignal);
+      if (requesting)
+        throw new ProviderInteractionError("Alice requests must be sequential");
+      if (!prompt.trim() || prompt.length > AI_CONFIG.alice.inputChars)
+        throw new Error("Invalid Alice prompt length");
+      requesting = true;
+      try {
+        const n = ++seq;
+        await aliceStorage.set(key, { state: "request", seq: n, prompt });
+        console.info("[VOT Alice] request queued", {
+          seq: n,
+          chars: prompt.length,
+        });
+        let value = await wait(
+          (v) => v.seq === n && ["sent", "done", "error"].includes(v.state),
+          ALICE_SEND_TIMEOUT_MS,
+          ru
+            ? "Алиса не подтвердила отправку. Проверьте вкладку или чат перед повтором."
+            : "Alice did not confirm sending. Check the tab or chat before retrying.",
+          workSignal,
+        );
+        if (value.state === "sent") {
+          value = await wait(
+            (v) => v.seq === n && ["done", "error"].includes(v.state),
+            ALICE_REPLY_TIMEOUT_MS,
+            ru
+              ? "Алиса приняла сообщение, но не завершила ответ. Проверьте чат."
+              : "Alice received the message but did not complete its reply. Check the chat.",
+            workSignal,
+          );
+        }
+        if (value.state !== "done" || !value.text?.trim())
+          throw new ProviderInteractionError(
+            value.error ||
+              (ru
+                ? "Алиса вернула пустой ответ."
+                : "Alice returned an empty reply."),
+          );
+        return value.text;
+      } finally {
+        requesting = false;
+      }
     });
   } finally {
-    try {
-      await aliceStorage.remove(key);
-    } finally {
-      if (native)
-        await native
-          .close(id)
-          .catch(() => console.warn("[VOT Alice] Tab cleanup failed"));
-      else tab?.close();
-    }
+    events.close();
+    await aliceStorage.remove(key).catch(() => undefined);
+    if (opened)
+      await tab
+        .close()
+        .catch(() => console.warn("[VOT Alice] Tab cleanup failed"));
   }
 }

@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { createPublicKey } from "node:crypto";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +32,11 @@ const _EXTENSION_ASSET_FILES = ["bridge.js", "content.css"] as const;
 const GITHUB_DIST_EXT_RAW_BASE =
   "https://raw.githubusercontent.com/Acobat12/voice-over-translation-direct/my-code/dist-ext";
 const CHROME_UPDATES_MANIFEST_FILE = "vot-extension-chrome-updates.xml";
+const CHROME_PUBLIC_KEY_PATH = path.join(
+  srcDir,
+  "extension",
+  "chrome-public-key.txt",
+);
 const FIREFOX_UPDATES_MANIFEST_FILE = "vot-extension-firefox-updates.json";
 const FIREFOX_UPDATES_MANIFEST_URL = `${GITHUB_DIST_EXT_RAW_BASE}/${FIREFOX_UPDATES_MANIFEST_FILE}`;
 
@@ -544,7 +551,7 @@ function createWebAccessibleResources(
   ];
 }
 
-function buildManifestChrome({
+function buildManifestBase({
   headers,
   includeWorld,
 }: {
@@ -603,6 +610,49 @@ function buildManifestChrome({
     icons: buildIconsMap(EXTENSION_ICON_SIZES),
     content_scripts: contentScripts,
     web_accessible_resources: createWebAccessibleResources(matches),
+  };
+}
+
+// Keep this public key in source control; never put the private key in the repository.
+function getChromeManifestKey(): string {
+  let encoded: string;
+  try {
+    encoded = readFileSync(CHROME_PUBLIC_KEY_PATH, "utf8").replace(/\s/g, "");
+  } catch (error) {
+    throw new Error(
+      `Chrome public key unavailable at ${CHROME_PUBLIC_KEY_PATH}. Create or restore the existing public key before building.`,
+      { cause: error },
+    );
+  }
+  try {
+    const publicKey = createPublicKey({
+      key: Buffer.from(encoded, "base64"),
+      format: "der",
+      type: "spki",
+    });
+    if (publicKey.asymmetricKeyType !== "rsa") {
+      throw new Error("Expected an RSA public key");
+    }
+    const canonical = publicKey
+      .export({ format: "der", type: "spki" })
+      .toString("base64");
+    if (canonical !== encoded) {
+      throw new Error("Expected canonical base64-encoded DER SPKI");
+    }
+    return canonical;
+  } catch (error) {
+    throw new Error(`Invalid Chrome public key in ${CHROME_PUBLIC_KEY_PATH}`, {
+      cause: error,
+    });
+  }
+}
+
+function buildManifestChrome(
+  options: Parameters<typeof buildManifestBase>[0],
+): Record<string, unknown> {
+  return {
+    ...buildManifestBase(options),
+    key: getChromeManifestKey(),
   };
 }
 
@@ -703,7 +753,7 @@ function buildManifestFirefox({
   headers: ExtensionHeaders;
   includeWorld: boolean;
 }): Record<string, unknown> {
-  const manifest = buildManifestChrome({ headers, includeWorld });
+  const manifest = buildManifestBase({ headers, includeWorld });
   const dataCollectionPermissions = getFirefoxDataCollectionPermissions();
 
   const action = manifest.action as Record<string, unknown> | undefined;
@@ -969,6 +1019,14 @@ async function verifyOne(browserName: "chrome" | "firefox"): Promise<void> {
   }
   if (browserName === "chrome" && manifest.update_url) {
     throw new Error(`${browserName}: update_url must not be set`);
+  }
+  if (browserName === "chrome" && manifest.key !== getChromeManifestKey()) {
+    throw new Error(
+      `${browserName}: manifest.key must match the stable public key`,
+    );
+  }
+  if (browserName === "firefox" && "key" in manifest) {
+    throw new Error(`${browserName}: Chrome manifest.key must not be set`);
   }
   if (
     browserName === "firefox" &&

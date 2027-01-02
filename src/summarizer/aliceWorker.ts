@@ -1,15 +1,26 @@
 // @ts-nocheck -- isolated port of the browser-tested 0.11 page adapter.
 // Runs only in the dedicated top-level Alice tab, before normal VOT bootstrap.
-import { aliceStorage } from "./aliceStorage";
 
-const MESSAGE = '[data-testid="message"]';
-const BUBBLE = '[data-testid="message-bubble"]';
+import {
+  activateAliceSend,
+  aliceCanSend,
+  aliceEditor,
+  alicePromptBubble,
+  aliceSendButton,
+  ALICE_MESSAGE as MESSAGE,
+  normalizeAliceText as normalizeMessage,
+  sendAliceDraft,
+  writeAliceDraft,
+} from "./aliceSend";
+import { aliceStorage } from "./aliceStorage";
+import {
+  detectProviderDocument,
+  isFirefoxAndroid,
+  saveProviderReadiness,
+} from "./providerReadiness";
+
 const COMPLETED = '[data-testid="message-completion-marker"]';
 const ANSWER = '[data-testid="futuris-card-renderer-progressive-markdown"]';
-
-function normalizeMessage(text: string): string {
-  return text.replace(/\s+/gu, " ").trim();
-}
 
 export function readCompletedAliceReply(
   doc: Document,
@@ -22,9 +33,9 @@ export function readCompletedAliceReply(
   for (const message of messages) {
     if (previousMessages.has(message)) continue;
     const author = message.querySelector("h1")?.textContent?.trim() ?? "";
-    if (/^(я|you)$/iu.test(author)) {
-      const bubble = message.querySelector<HTMLElement>(BUBBLE);
-      matchesPrompt = normalizeMessage(bubble?.innerText ?? "") === prompt;
+    const userText = alicePromptBubble(message);
+    if (userText !== undefined) {
+      matchesPrompt = userText === prompt;
     } else if (matchesPrompt && /^(алиса|alice)$/iu.test(author)) {
       if (!message.querySelector(COMPLETED)) return undefined;
       return (
@@ -41,17 +52,16 @@ export function readCompletedAliceReply(
 export function startAliceWorker(): boolean {
   if (location.hostname !== "alice.yandex.ru" || window.top !== window)
     return false;
-  const id = new URLSearchParams(location.hash.slice(1)).get("votjob");
-  if (!id || !/^[a-f0-9-]{36}$/i.test(id)) return false;
   if (
     typeof GM_getValue !== "function" &&
     (typeof GM === "undefined" || typeof GM.getValue !== "function")
   )
     return false;
-  const key = `vot-alice-worker-v1:${id}`;
-  const initial = aliceStorage.get(key);
+  let key = "";
+  let pageOpenedAt = 0;
   const LIMIT = 10000;
   let job = null;
+  const mobile = isFirefoxAndroid();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const debug = typeof DEBUG_MODE !== "undefined" && DEBUG_MODE;
   const say = (s) => {
@@ -114,6 +124,9 @@ export function startAliceWorker(): boolean {
         q.id = h.messageId;
         q.rid = p.header?.request_id;
         q.phase = "waiting";
+        q.confirmation = "websocket";
+        q.outboundSeen = true;
+        log("send confirmed", { source: q.confirmation, seq: job?.seq });
         say(`${q.label}: отправлено ${actual.length} символов.`);
       }
       return;
@@ -146,19 +159,45 @@ export function startAliceWorker(): boolean {
   }
   const page = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   const log = (stage, meta = {}) => {
-    if (/error|failed/.test(stage)) console.warn("[VOT Alice]", stage, meta);
-    else if (debug) console.info("[VOT Alice]", stage, meta);
+    if (/error|failed|uncertain/.test(stage))
+      console.warn("[VOT Alice]", stage, meta);
+    else if (key || debug) console.info("[VOT Alice]", stage, meta);
   };
   const Native = page.WebSocket;
   const wrap = (fn) =>
     typeof exportFunction === "function" ? exportFunction(fn, page) : fn;
   let socketCount = 0;
+  const sockets = new Set<WebSocket>();
   function attach(ws) {
     if (new URL(ws.url).hostname !== "alice.yandex.ru") return ws;
     const number = ++socketCount;
+    sockets.add(ws);
+    ws.addEventListener(
+      "close",
+      wrap(() => sockets.delete(ws)),
+      { once: true },
+    );
     log("socket attached", { number });
     const send = ws.send;
     ws.send = wrap(function (raw) {
+      const current = job?.q;
+      if (current?.outboundSeen && typeof raw === "string") {
+        try {
+          const event = JSON.parse(raw)?.event;
+          if (
+            event?.header?.name === "TextInput" &&
+            !compareMessage(
+              current.message,
+              event.payload?.request?.event?.text,
+            )
+          ) {
+            log("duplicate TextInput suppressed", { seq: job?.seq });
+            return;
+          }
+        } catch {
+          /* Leave unrelated frames to the native socket. */
+        }
+      }
       const ret = Reflect.apply(send, this, [raw]);
       observe(ws, raw, true, number);
       return ret;
@@ -195,38 +234,29 @@ export function startAliceWorker(): boolean {
       log("observer error", { type: e.name });
     }
   }
-  try {
-    const Wrapped = new Proxy(Native, {
-      construct(target, args) {
-        return attach(Reflect.construct(target, args));
-      },
-    });
-    page.WebSocket = Wrapped;
-    log("hook installed", { same: page.WebSocket === Wrapped });
-  } catch (e) {
-    log("hook installation failed", { type: e.name });
+  let hookInstalled = false;
+  function installSocketHook() {
+    if (hookInstalled) return;
+    try {
+      const Wrapped = new Proxy(Native, {
+        construct(target, args) {
+          return attach(Reflect.construct(target, args));
+        },
+      });
+      page.WebSocket = Wrapped;
+      hookInstalled = page.WebSocket === Wrapped;
+      log("hook installed", { installed: hookInstalled });
+    } catch (e) {
+      log("hook installation failed", { type: e.name });
+    }
   }
 
-  const editor = () =>
-    document.querySelector(
-      'textarea[data-testid="inputbase-textarea"],textarea[placeholder="Спросите о чём угодно"]',
-    );
-  function sendButton() {
-    const candidates = [...document.querySelectorAll("button")].filter(
-      (b) =>
-        b.getClientRects().length &&
-        /^(отправить( сообщение)?|send( message)?)$/i.test(
-          (b.getAttribute("aria-label") || b.title || "").trim(),
-        ),
-    );
-    return candidates.length === 1 ? candidates[0] : null;
-  }
   async function waitFor(fn, token, ms, stage = "Подготовка") {
     const end = Date.now() + ms;
     while (job === token && (await aliceStorage.get(key)) && Date.now() < end) {
       const v = fn();
       if (v) return v;
-      await sleep(250);
+      await sleep(150);
     }
     throw Error(
       job !== token
@@ -246,42 +276,110 @@ export function startAliceWorker(): boolean {
       text: "",
       done: false,
       error: "",
+      confirmation: undefined,
     };
     token.q = q;
+    log("preparing draft", {
+      seq: token.seq,
+      chars: message.length,
+      mobile,
+      visibility: document.visibilityState,
+    });
+    if (mobile && document.visibilityState === "hidden") {
+      await waitFor(
+        () => document.visibilityState === "visible",
+        token,
+        10000,
+        "Откройте вкладку Алисы для отправки в Firefox Android",
+      );
+    }
     const e = await waitFor(
       () => {
-        const x = editor();
-        return x && !x.value.trim() ? x : null;
+        const x = aliceEditor(document);
+        return x && !x.disabled && !x.readOnly && !x.value.trim() ? x : null;
       },
       token,
       15000,
     );
     if (document.querySelector('[data-testid="file-stack-item-file"]'))
       throw Error("Обнаружено вложение.");
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value",
-    ).set.call(e, message);
-    e.dispatchEvent(new Event("input", { bubbles: true }));
-    await sleep(500);
-    if (job !== token || compareMessage(message, editor()?.value))
-      throw Error("Текст изменён или операция остановлена.");
-    const b = await waitFor(
+    writeAliceDraft(e, message);
+    log("draft input and change dispatched", { seq: token.seq });
+    const buttonReady = Date.now() + 7000;
+    await waitFor(
       () => {
-        const x = sendButton();
-        return x && !x.disabled && x.getAttribute("aria-disabled") !== "true"
-          ? x
-          : null;
+        const current = aliceEditor(document);
+        if (!current || compareMessage(message, current.value)) return false;
+        const button = aliceSendButton(current);
+        if (aliceCanSend(button)) return true;
+        // Enter is a fallback for the site composer if the button cannot be identified.
+        return !button && Date.now() >= buttonReady;
       },
       token,
-      15000,
+      11000,
+      "Кнопка отправки Алисы не стала доступна",
     );
-    if (compareMessage(message, editor()?.value)) throw Error("Текст изменён.");
     const previousMessages = new Set(document.querySelectorAll(MESSAGE));
     q.phase = "sending";
-    say(`${label}: ожидаю регистрацию отправки`);
-    log("send clicked", { sockets: socketCount });
-    b.click();
+    let uiChanged = false;
+    const sameDraft = () => {
+      const current = aliceEditor(document);
+      return (
+        current === e &&
+        !current.disabled &&
+        !current.readOnly &&
+        !compareMessage(message, current.value)
+      );
+    };
+    const evidence = () => {
+      if (q.error) throw Error(q.error);
+      if (q.confirmation) return "confirmed";
+      for (const node of document.querySelectorAll(MESSAGE)) {
+        if (previousMessages.has(node)) continue;
+        if (alicePromptBubble(node) === normalizeMessage(message)) {
+          q.confirmation = "dom";
+          log("send confirmed", { source: q.confirmation, seq: token.seq });
+          return "confirmed";
+        }
+        uiChanged = true;
+      }
+      if (!sameDraft() || !aliceCanSend(aliceSendButton(e))) uiChanged = true;
+      // Retrying needs both an unchanged composer and a live intercepted socket.
+      return !uiChanged &&
+        Array.from(sockets).some((socket) => socket.readyState === 1) &&
+        (!mobile || document.visibilityState === "visible")
+        ? "not-sent"
+        : "uncertain";
+    };
+    await sendAliceDraft({
+      attempt: (method) =>
+        sameDraft() &&
+        (!mobile || document.visibilityState === "visible") &&
+        activateAliceSend(e, method),
+      evidence,
+      async waitForEvidence() {
+        const deadline = Date.now() + 2300;
+        do {
+          if (job !== token || (await aliceStorage.get(key))?.seq !== token.seq)
+            throw Error("Операция отменена.");
+          if (evidence() === "confirmed") return "confirmed";
+          await sleep(120);
+        } while (Date.now() < deadline);
+        return evidence();
+      },
+      log: (attempt, method, result) =>
+        log("send attempt", {
+          seq: token.seq,
+          attempt,
+          method,
+          result,
+          visibility: document.visibilityState,
+          sockets: sockets.size,
+        }),
+    });
+    if (job !== token || (await aliceStorage.get(key))?.seq !== token.seq)
+      throw Error("Операция отменена.");
+    await aliceStorage.set(key, { state: "sent", seq: token.seq });
     const response = await waitFor(
       () => {
         if (q.error) throw Error(q.error);
@@ -295,6 +393,7 @@ export function startAliceWorker(): boolean {
       "Получение финального ответа",
     );
     token.q = null;
+    log("reply complete", { seq: token.seq, chars: response.length });
     return response;
   }
 
@@ -307,11 +406,49 @@ export function startAliceWorker(): boolean {
     if (!entry) {
       job = null;
       clearInterval(timer);
+      timer = undefined;
       return;
     }
-    if (busy || entry.state !== "request") return;
+    if (entry.state === "queued" || entry.state === "setup") {
+      const readiness = detectProviderDocument("alice", document);
+      if (
+        !readiness &&
+        entry.state === "queued" &&
+        Date.now() - pageOpenedAt >= 25000
+      ) {
+        await aliceStorage.set(key, {
+          state: "error",
+          error:
+            "Алиса не показала доступное поле ввода. Проверьте вкладку и вход в аккаунт.",
+        });
+        log("page readiness failed", {
+          visibility: document.visibilityState,
+          mobile,
+        });
+        return;
+      }
+      if (readiness && readiness !== entry.readiness) {
+        busy = true;
+        try {
+          await saveProviderReadiness("alice", readiness);
+          await aliceStorage.set(key, {
+            state: readiness === "ready" ? "ready" : "setup",
+            readiness,
+          });
+          log("page readiness", {
+            readiness,
+            visibility: document.visibilityState,
+            mobile,
+          });
+        } finally {
+          busy = false;
+        }
+      }
+      return;
+    }
+    if (entry.state !== "request") return;
     busy = true;
-    const token = { q: null };
+    const token = { q: null, seq: entry.seq };
     job = token;
     try {
       if (typeof entry.prompt !== "string" || !entry.prompt.trim())
@@ -321,6 +458,11 @@ export function startAliceWorker(): boolean {
       if (job === token && (await aliceStorage.get(key))?.seq === entry.seq)
         await aliceStorage.set(key, { state: "done", seq: entry.seq, text });
     } catch (e) {
+      log("request failed", {
+        seq: entry.seq,
+        phase: token.q?.phase ?? "preparing",
+        confirmed: Boolean(token.q?.confirmation),
+      });
       if ((await aliceStorage.get(key))?.seq === entry.seq)
         await aliceStorage.set(key, {
           state: "error",
@@ -333,17 +475,21 @@ export function startAliceWorker(): boolean {
     }
   };
   let timer: ReturnType<typeof setInterval> | undefined;
-  void initial
-    .then(async (entry) => {
-      if (entry?.state !== "queued" || Date.now() - entry.created > 60000)
-        return;
-      await aliceStorage.set(key, { state: "ready" });
-      timer = setInterval(() => {
-        void tick().catch(() =>
-          console.warn("[VOT Alice] Worker storage error"),
-        );
-      }, 250);
-    })
-    .catch(() => console.warn("[VOT Alice] Worker initialization failed"));
+  const start = () => {
+    const id = new URLSearchParams(location.hash.slice(1)).get("votjob");
+    if (!id || !/^[a-f0-9-]{36}$/i.test(id) || timer) return;
+    key = `vot-alice-worker-v1:${id}`;
+    pageOpenedAt = Date.now();
+    installSocketHook();
+    const poll = () => void tick().catch(() => log("worker storage error"));
+    timer = setInterval(poll, 250);
+    poll();
+  };
+  window.addEventListener("hashchange", start);
+  document.addEventListener("visibilitychange", () => {
+    if (key)
+      log("tab visibility", { visibility: document.visibilityState, mobile });
+  });
+  start();
   return true;
 }

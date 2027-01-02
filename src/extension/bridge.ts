@@ -12,6 +12,7 @@ import {
   type BridgeWireMessage,
   isOurMessage,
   PORT_NAME,
+  TYPE_AI_JOB_CHANGED,
   TYPE_NOTIFY,
   TYPE_REQ,
   TYPE_RES,
@@ -21,8 +22,8 @@ import {
   TYPE_XHR_START,
 } from "./constants";
 import {
-  aliceRuntimeMessage,
   ext,
+  providerRuntimeMessage,
   storageGet,
   storageRemove,
   storageSet,
@@ -30,6 +31,17 @@ import {
 import { isYandexApiHostname, shouldStripYandexHeader } from "./yandexHeaders";
 
 const BRIDGE_BOOT_KEY = "__VOT_EXT_BRIDGE_BOOTED__";
+const watchedAIJobs = new Set<string>();
+const AI_JOB_KEY =
+  /^vot-(?:alice-worker|gemini-setup|ai-provider-navigation)-v1:[a-f0-9-]{36}$/iu;
+
+ext?.storage?.onChanged?.addListener?.((changes, area) => {
+  if (area !== "local") return;
+  for (const key of watchedAIJobs) {
+    if (Object.hasOwn(changes, key))
+      postToPage({ type: TYPE_AI_JOB_CHANGED, key });
+  }
+});
 
 function injectPageModule(fileName: string): void {
   const parent = document.head ?? document.documentElement;
@@ -608,14 +620,28 @@ async function handleRequest(
   payload: AnyObject,
 ): Promise<unknown> {
   switch (action) {
-    case "alice_open":
-    case "alice_close": {
-      const result = await aliceRuntimeMessage({
-        type: action,
-        job: payload.job,
-      });
-      if (!result?.ok) throw new Error(result?.error || "Alice tab API failed");
+    case "ai_watch_job": {
+      const { key, enabled } = payload;
+      if (typeof key !== "string" || !AI_JOB_KEY.test(key))
+        throw new Error("Invalid AI job key");
+      if (enabled === true) {
+        if (watchedAIJobs.size >= 24)
+          throw new Error("Too many watched AI jobs");
+        watchedAIJobs.add(key);
+      } else watchedAIJobs.delete(key);
       return true;
+    }
+    case "ai_provider_tab": {
+      const result = await providerRuntimeMessage({
+        type: "ai_provider_tab",
+        job: payload.job,
+        provider: payload.provider,
+        action: payload.action,
+        active: payload.active,
+      });
+      if (!result?.ok)
+        throw new Error(result?.error || "AI provider tab API failed");
+      return { status: result.status, hasJob: result.hasJob };
     }
     case "handshake": {
       // Provide manifest metadata to the MAIN-world prelude.
